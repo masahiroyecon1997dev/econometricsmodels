@@ -23,7 +23,6 @@ from econometricsmodels import (
     ErrorCode,
     FEOptions,
     REOptions,
-    ValidationError,
 )
 
 from benchmark.panel.constants import (
@@ -170,7 +169,14 @@ def test_cluster_validation_counts_the_identified_columns():
         df,
     )
     assert ok.hausman_df == 1
-    with pytest.raises(ValidationError):
+    with raises_error(
+        ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES,
+        setting="cov_type",
+        n_clusters=4,
+        n_slopes=4,
+        min_clusters=5,
+        stage="HAUSMAN_REGRESSION",
+    ):
         _fit(
             ["x1", "x2", "x1_bar"],
             REOptions(cov_type="cluster", cluster="g4"),

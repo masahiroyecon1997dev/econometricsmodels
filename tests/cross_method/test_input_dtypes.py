@@ -26,6 +26,7 @@ from _helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
+    FEIV,
     IV,
     OLS,
     RE,
@@ -343,15 +344,38 @@ def test_all_null_column_reports_missing_values(base):
 
 # ── 数値として使う全ロール × dtype ──────────────────────────────────
 #
-# 列の抽出は手法・ロールごとに別の呼び出し箇所を持つため、`weight`・IVの各変数・
-# FE/REの`y`/`x`・MLEの`y`についても、許可と拒否の両方を確認する。
+# 列の抽出は手法・ロールごとに別の呼び出し箇所を持つため、`weight`・IV/FEIVの各変数・
+# OLS/WLS/FE/REの`y`/`x`・MLEの`y`/`x`についても、許可と拒否の両方を確認する。
 
 # ロール名 → `fit()`（列名`col`をそのロールに使う）。
 ROLE_FITS = {
+    "wls.y": lambda d: WLS(d, "col", ["x1"], "w").fit(),
+    "wls.x": lambda d: WLS(d, "y", ["col"], "w").fit(),
     "wls.weight": lambda d: WLS(d, "y", ["x1"], "col").fit(),
+    "iv.y": lambda d: IV(d, "col", ["x2"], ["x1"], ["z", "z2"]).fit(),
     "iv.x_exog": lambda d: IV(d, "y", ["col"], ["x1"], ["z", "z2"]).fit(),
     "iv.x_endog": lambda d: IV(d, "y", ["x2"], ["col"], ["z", "z2"]).fit(),
     "iv.instruments": lambda d: IV(d, "y", ["x2"], ["x1"], ["z", "col"]).fit(),
+    "iv.weight": lambda d: IV(
+        d,
+        "y",
+        ["x2"],
+        ["x1"],
+        ["z", "z2"],
+        options=IVOptions(weight="col"),
+    ).fit(),
+    "feiv.y": lambda d: FEIV(
+        d, "col", ["x2"], ["x1"], ["z", "z2"], ["entity"]
+    ).fit(),
+    "feiv.x_exog": lambda d: FEIV(
+        d, "y", ["col"], ["x1"], ["z", "z2"], ["entity"]
+    ).fit(),
+    "feiv.x_endog": lambda d: FEIV(
+        d, "y", ["x2"], ["col"], ["z", "z2"], ["entity"]
+    ).fit(),
+    "feiv.instruments": lambda d: FEIV(
+        d, "y", ["x2"], ["x1"], ["z", "col"], ["entity"]
+    ).fit(),
     "fe.y": lambda d: FE(d, "col", ["x1"], ["entity"]).fit(),
     "fe.x": lambda d: FE(d, "y", ["col"], ["entity"]).fit(),
     "re.y": lambda d: RE(d, "col", ["x1"], ["entity"]).fit(),
@@ -359,6 +383,9 @@ ROLE_FITS = {
     "logit.y": lambda d: Logit(d, "col", ["x1"]).fit(),
     "probit.y": lambda d: Probit(d, "col", ["x1"]).fit(),
     "tobit.y": lambda d: Tobit(d, "col", ["x1"]).fit(),
+    "logit.x": lambda d: Logit(d, "y01", ["col"]).fit(),
+    "probit.x": lambda d: Probit(d, "y01", ["col"]).fit(),
+    "tobit.x": lambda d: Tobit(d, "yc", ["col"]).fit(),
     # `y`・`x`は選択されない行のnullを許す別の抽出箇所を通る。
     "heckman.y": lambda d: Heckman(
         d.with_columns(col=pl.when(pl.col("s")).then(pl.col("col"))),
@@ -377,9 +404,15 @@ ROLE_FITS = {
     "multinomial_logit.y": lambda d: MultinomialLogit(d, "col", ["x1"]).fit(),
     "ordered_logit.y": lambda d: OrderedLogit(d, "col", ["x1"]).fit(),
     "ordered_probit.y": lambda d: OrderedProbit(d, "col", ["x1"]).fit(),
+    "multinomial_logit.x": lambda d: MultinomialLogit(d, "yo", ["col"]).fit(),
+    "ordered_logit.x": lambda d: OrderedLogit(d, "yo", ["col"]).fit(),
+    "ordered_probit.x": lambda d: OrderedProbit(d, "yo", ["col"]).fit(),
+    "ols.y": lambda d: OLS(d, "col", ["x1"]).fit(),
     "ols.x": lambda d: OLS(d, "y", ["col"]).fit(),
 }
 
+# 正の重みだけを取るロール。0（`Boolean`の`False`）は重みの検証で拒否される。
+WEIGHT_ROLES = {"wls.weight", "iv.weight"}
 BINARY_Y_ROLES = {"logit.y", "probit.y"}
 # カテゴリのコード（1〜4の整数）を取るロールと、カテゴリ数の上限。2値にすると2カテゴリで拒否される。
 CATEGORICAL_Y_MAX = {
@@ -417,7 +450,7 @@ def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
         values = np.where(rng.random(N) < 0.5, values, 1 - values)
     elif role in CATEGORICAL_Y_ROLES:
         values = rng.integers(1, 5, N)
-    elif role == "wls.weight":
+    elif role in WEIGHT_ROLES:
         values = rng.integers(1, 100, N)
     else:
         values = rng.integers(0, 100, N)
@@ -457,7 +490,7 @@ def test_numeric_dtypes_are_accepted_in_every_numeric_role(
     [
         r
         for r in ROLE_FITS
-        if r != "wls.weight" and r not in CATEGORICAL_Y_ROLES
+        if r not in WEIGHT_ROLES and r not in CATEGORICAL_Y_ROLES
     ],
 )
 def test_boolean_is_accepted_in_every_numeric_role_except_weight(
@@ -495,12 +528,13 @@ def test_boolean_categorical_outcome_is_rejected_as_two_categories(
         ROLE_FITS[role](df)
 
 
+@pytest.mark.parametrize("role", sorted(WEIGHT_ROLES))
 def test_boolean_weight_is_accepted_when_all_true_and_rejected_with_false(
-    roles_frame,
+    roles_frame, role
 ):
     """`Boolean`の重みは、全て`True`（=1）なら通り、`False`（=0）を含むと重みの検証で拒否する。"""
     all_true = roles_frame.with_columns(pl.lit(True).alias("col"))
-    assert ROLE_FITS["wls.weight"](all_true).n_obs == N
+    assert ROLE_FITS[role](all_true).n_obs == N
 
     with_false = roles_frame.with_columns(
         (pl.int_range(pl.len()) > 0).alias("col")
@@ -513,7 +547,7 @@ def test_boolean_weight_is_accepted_when_all_true_and_rejected_with_false(
         row=0,
         value=0.0,
     ):
-        ROLE_FITS["wls.weight"](with_false)
+        ROLE_FITS[role](with_false)
 
 
 @pytest.mark.parametrize("role", list(ROLE_FITS))

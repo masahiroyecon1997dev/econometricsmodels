@@ -22,9 +22,11 @@ import pytest
 import statsmodels.api as sm
 from _assertions import (
     assert_close,
+    assert_dict_close,
     assert_hac_time_reorders_rows,
     assert_option_case_insensitive,
     assert_same_estimates,
+    indexed,
 )
 from _constants import DATA_DIR, WIDE_X
 from _helpers import (
@@ -71,6 +73,11 @@ from benchmark.linear.constants import (
 # 広がっても誤差は増えない。
 _assert_close = partial(
     assert_close,
+    rtol=TOLERANCES["wls_reference"]["rtol"],
+    atol=TOLERANCES["wls_reference"]["atol"],
+)
+_assert_dict_close = partial(
+    assert_dict_close,
     rtol=TOLERANCES["wls_reference"]["rtol"],
     atol=TOLERANCES["wls_reference"]["atol"],
 )
@@ -139,10 +146,9 @@ def test_residuals_are_original_scale_not_weighted(dataset):
     # 元スケールの残差は「予測値からの素の差」であり、重みを掛けたスケール
     # （`sqrt(CONSTANT_WEIGHT)`倍）にはならないはず。
     ols_res = OLS(dataset, y="y", x=["x1", "x2"]).fit()
-    for i, (wls_r, ols_r) in enumerate(
-        zip(res.residuals.to_list(), ols_res.residuals.to_list())
-    ):
-        _assert_rounding_close(wls_r, ols_r, f"residuals[{i}]")
+    _assert_rounding_dict_close(
+        indexed(res.residuals), indexed(ols_res.residuals), "residuals"
+    )
 
 
 def test_params_follow_the_column_order_of_the_true_coefficients(
@@ -155,7 +161,7 @@ def test_params_follow_the_column_order_of_the_true_coefficients(
     res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
 
     assert res.param_names == ["const", *WIDE_X]
-    for name, true_value in zip(res.param_names, WIDE_BETA):
+    for name, true_value in zip(res.param_names, WIDE_BETA, strict=True):
         assert abs(res.params[name] - true_value) < 5 * res.std_errors[name], (
             name
         )
@@ -333,8 +339,9 @@ def test_predict_none_matches_statsmodels_fitted_values(wide_dataset):
     predicted = res.predict().to_list()
 
     assert len(predicted) == len(df)
-    for i, (value, expected) in enumerate(zip(predicted, sm_res.fittedvalues)):
-        _assert_close(value, expected, f"predicted/{i}")
+    _assert_dict_close(
+        indexed(predicted), indexed(sm_res.fittedvalues), "predicted"
+    )
 
 
 def test_predict_new_data_matches_statsmodels(wide_dataset):
@@ -356,8 +363,7 @@ def test_predict_new_data_matches_statsmodels(wide_dataset):
     expected = sm_res.predict(sm.add_constant(new_data.to_numpy()))
 
     assert len(predicted) == 3
-    for i, (value, exp) in enumerate(zip(predicted, expected)):
-        _assert_close(value, exp, f"predicted/{i}")
+    _assert_dict_close(indexed(predicted), indexed(expected), "predicted")
 
 
 def test_predict_none_with_regressor_dependent_weight_matches_statsmodels(
@@ -373,8 +379,9 @@ def test_predict_none_with_regressor_dependent_weight_matches_statsmodels(
     predicted = res.predict().to_list()
 
     assert len(predicted) == len(df)
-    for i, (value, expected) in enumerate(zip(predicted, sm_res.fittedvalues)):
-        _assert_close(value, expected, f"predicted/{i}")
+    _assert_dict_close(
+        indexed(predicted), indexed(sm_res.fittedvalues), "predicted"
+    )
 
 
 def test_predict_new_data_with_regressor_dependent_weight_matches_statsmodels(
@@ -398,8 +405,7 @@ def test_predict_new_data_with_regressor_dependent_weight_matches_statsmodels(
     expected = sm_res.predict(sm.add_constant(new_data.to_numpy()))
 
     assert len(predicted) == 3
-    for i, (value, exp) in enumerate(zip(predicted, expected)):
-        _assert_close(value, exp, f"predicted/{i}")
+    _assert_dict_close(indexed(predicted), indexed(expected), "predicted")
 
 
 def test_predict_with_include_intercept_false_and_x_named_const():
@@ -527,10 +533,11 @@ def test_augment_none_with_regressor_dependent_weight_matches_statsmodels(
     assert augmented.columns == [*df.columns, "residuals", "predicted"]
     for col in df.columns:
         assert augmented[col].to_list() == df[col].to_list(), col
-    for i, (value, expected) in enumerate(
-        zip(augmented["predicted"], sm_res.fittedvalues)
-    ):
-        _assert_close(value, expected, f"predicted/{i}")
+    _assert_dict_close(
+        indexed(augmented["predicted"]),
+        indexed(sm_res.fittedvalues),
+        "predicted",
+    )
 
 
 def test_augment_new_data_with_regressor_dependent_weight_matches_statsmodels(
@@ -555,8 +562,9 @@ def test_augment_new_data_with_regressor_dependent_weight_matches_statsmodels(
         assert augmented[col].to_list() == new_data[col].to_list(), col
     expected = sm_res.predict(sm.add_constant(new_data.to_numpy()))
     assert augmented.height == 3
-    for i, (value, exp) in enumerate(zip(augmented["predicted"], expected)):
-        _assert_close(value, exp, f"predicted/{i}")
+    _assert_dict_close(
+        indexed(augmented["predicted"]), indexed(expected), "predicted"
+    )
 
 
 def test_augment_without_intercept_matches_predict():
@@ -866,6 +874,11 @@ def test_augment_interval_with_empty_and_single_row_new_data(
 _assert_rounding_close = partial(
     assert_close, rtol=0.0, atol=TOLERANCES["wls_api"]["atol_ols_invariant"]
 )
+_assert_rounding_dict_close = partial(
+    assert_dict_close,
+    rtol=0.0,
+    atol=TOLERANCES["wls_api"]["atol_ols_invariant"],
+)
 
 
 @pytest.mark.parametrize(
@@ -921,10 +934,9 @@ def test_weight_one_matches_ols(unit_weight_dataset, option_kwargs):
         _assert_rounding_close(
             getattr(wls_res, stat), getattr(ols_res, stat), stat
         )
-    for i, (wls_r, ols_r) in enumerate(
-        zip(wls_res.residuals.to_list(), ols_res.residuals.to_list())
-    ):
-        _assert_rounding_close(wls_r, ols_r, f"residuals[{i}]")
+    _assert_rounding_dict_close(
+        indexed(wls_res.residuals), indexed(ols_res.residuals), "residuals"
+    )
 
 
 def test_weight_one_matches_ols_params_table(unit_weight_dataset):
@@ -939,7 +951,7 @@ def test_weight_one_matches_ols_params_table(unit_weight_dataset):
     assert [row["param_name"] for row in wls_table] == [
         row["param_name"] for row in ols_table
     ]
-    for wls_row, ols_row in zip(wls_table, ols_table):
+    for wls_row, ols_row in zip(wls_table, ols_table, strict=True):
         assert wls_row["param"] == ols_row["param"]
         assert wls_row["std_error"] == ols_row["std_error"]
 
@@ -961,15 +973,15 @@ def test_weight_one_matches_ols_predict(unit_weight_dataset):
     ols_res = OLS(df, y="y", x=["x1", "x2"]).fit()
     wls_res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
 
-    for i, (wls_val, ols_val) in enumerate(
-        zip(wls_res.predict().to_list(), ols_res.predict().to_list())
-    ):
-        _assert_rounding_close(wls_val, ols_val, f"predict()[{i}]")
+    _assert_rounding_dict_close(
+        indexed(wls_res.predict()), indexed(ols_res.predict()), "predict()"
+    )
 
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
     for wls_val, ols_val in zip(
         wls_res.predict(new_data=new_data).to_list(),
         ols_res.predict(new_data=new_data).to_list(),
+        strict=True,
     ):
         assert wls_val == ols_val
 

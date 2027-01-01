@@ -116,7 +116,7 @@ def _effects(res, at: str, target: str | None):
 
 def _assert_same_rows(rows, ref_rows, label: str, rtol: float) -> None:
     assert len(rows) == len(ref_rows) > 0, label
-    for row, ref_row in zip(rows, ref_rows):
+    for row, ref_row in zip(rows, ref_rows, strict=True):
         assert row["param_name"] == ref_row["param_name"], label
         # p値はz値の2乗倍に誤差が増幅されるので、z値で確かめる。
         for key in ("effect", "std_error", "test_stat"):

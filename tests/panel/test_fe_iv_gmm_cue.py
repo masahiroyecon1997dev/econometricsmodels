@@ -14,7 +14,6 @@ from _errors import approx_param, raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FEIV,
-    ComputationError,
     ErrorCode,
     FEIVOptions,
 )
@@ -220,7 +219,11 @@ def test_iterated_and_cue_need_more_clusters_than_instruments(
 def test_cue_non_convergence_raises_or_is_returned(df) -> None:
     """収束しないときは既定で`ComputationError`、`raise_on_non_convergence=False`なら`converged=False`。"""
     tight = {"gmm_weight_type": "robust", "gmm_max_iter": 3, "gmm_tol": 1e-300}
-    with pytest.raises(ComputationError):
+    with raises_error(
+        ErrorCode.NOT_CONVERGED,
+        n_iter=tight["gmm_max_iter"],
+        iter_option="gmm_max_iter",
+    ):
         _fit(df, **tight)
     res = _fit(df, raise_on_non_convergence=False, **tight)
     assert not res.converged

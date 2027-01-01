@@ -40,6 +40,7 @@ from _assertions import (
     assert_inference_close,
     assert_option_case_insensitive,
     assert_same_estimates,
+    indexed,
 )
 from _constants import APPLE_CLUSTER, APPLE_X, DATA_DIR, MROZ_X
 from _error_expectations import escaped
@@ -1811,8 +1812,13 @@ def check_predict_new_data_matches_statsmodels(
     expected = sm_fitted.predict(sm_new_x)
 
     assert len(predicted) == 2
-    for i, (prob, exp) in enumerate(zip(predicted, expected)):
-        config.assert_close(prob, exp, f"predict_new_data/{i}")
+    assert_dict_close(
+        indexed(predicted),
+        indexed(expected),
+        "predict_new_data",
+        rtol=config.rtol,
+        atol=config.atol,
+    )
 
 
 def check_predict_new_data_without_intercept_matches_statsmodels(
@@ -1836,8 +1842,13 @@ def check_predict_new_data_without_intercept_matches_statsmodels(
     expected = sm_fitted.predict([[v] for v in new_x1])
 
     assert len(predicted) == 3
-    for i, (prob, exp) in enumerate(zip(predicted, expected)):
-        config.assert_close(prob, exp, f"predict_new_data_no_intercept/{i}")
+    assert_dict_close(
+        indexed(predicted),
+        indexed(expected),
+        "predict_new_data_no_intercept",
+        rtol=config.rtol,
+        atol=config.atol,
+    )
 
 
 def check_predict_with_include_intercept_false_and_x_named_const(
@@ -1876,12 +1887,17 @@ def check_predict_with_include_intercept_false_and_x_named_const(
 
     coef_const = res.params["const"]
     coef_x2 = res.params["x2"]
-    for i, (prob, (c, x2)) in enumerate(
-        zip(predicted, [(100.0, 10.0), (200.0, 20.0)])
-    ):
-        z = coef_const * c + coef_x2 * x2
-        expected = link(z)
-        assert_close(prob, expected, f"probability/{i}", rtol=rtol, atol=0.0)
+    expected = [
+        link(coef_const * c + coef_x2 * x2)
+        for c, x2 in [(100.0, 10.0), (200.0, 20.0)]
+    ]
+    assert_dict_close(
+        indexed(predicted),
+        indexed(expected),
+        "probability",
+        rtol=rtol,
+        atol=0.0,
+    )
 
 
 def check_cluster_unused_by_cov_type_raises(

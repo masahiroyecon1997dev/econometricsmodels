@@ -53,6 +53,7 @@ from _assertions import (
     assert_dict_close,
     assert_fields_close,
     assert_inference_close,
+    indexed,
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov, mark_cov_consumed
@@ -136,10 +137,11 @@ def test_matches_fixest(fixtures, scenario, key):
 
     # 行ごとの残差の一致は、固定効果の和の一致と同値（モジュールdoc）。
     assert len(res.residuals) == len(ref["residuals"])
-    for row, (ours, theirs) in enumerate(
-        zip(res.residuals.to_list(), ref["residuals"])
-    ):
-        _assert_close(ours, theirs, f"{label}/residuals/{row}")
+    _assert_dict_close(
+        indexed(res.residuals),
+        indexed(ref["residuals"]),
+        f"{label}/residuals",
+    )
 
     if (scenario, key) == DIFFERS_FROM_FIXEST_BY_K:
         # 標準誤差・共分散行列・それに依存する量はKの数え方が違う（下のテストで説明する）。

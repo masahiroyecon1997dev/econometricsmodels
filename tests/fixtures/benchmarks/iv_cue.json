@@ -2263,6 +2263,6 @@
     "generated_at": "2026-12-26T01:37:59.537708+00:00",
     "primary_reference": "linearmodels.iv.IVGMMCUE (center=False)",
     "linearmodels_version": "7.1",
-    "note": "IVGMMCUEはcenter=Falseで呼ぶ（既定は中心化したモーメントで重みを作り、Hansen Jが本実装と一致しない）。gmm_weight_type='classical'のケースはIVLIMLの係数をliml_paramsに持つ（CUEは古典的な重みでLIMLに一致）。目的関数は最適点の近くで平坦で、linearmodelsも本実装も数値最適化なので、参照との照合の許容誤差は相対5e-5・絶対1e-5（tests/support/_tolerances_iv.pyのiv_cue_reference。card・LIMLは別。数値最適化同士の比較）。z分布・カイ二乗形式の検定統計量はlinearmodelsのdebiasedに依存するため、run_gmm()が係数と標準誤差から独自に計算し直す。範囲: baseline×classical/robust/cluster/hac重み、heteroskedastic・autocorrelated・small_n・weak_instruments・just_identified・high_condition_number・many_regressors・outlier_regressor、baseline_cluster_imbalanced、multi_endog（baseline）、card。just_identifiedは最適化せず2SLSの解を返す経路の照合。"
+    "note": "IVGMMCUEはcenter=Falseで呼ぶ（既定は中心化したモーメントで重みを作り、Hansen Jが本実装と一致しない）。gmm_weight_type='classical'のケースはIVLIMLの係数をliml_paramsに持つ（CUEは古典的な重みでLIMLに一致）。目的関数は最適点の近くで平坦で、linearmodelsも本実装も数値最適化なので、参照との照合の許容誤差は相対5e-5・絶対1e-5（tests/support/common/_tolerances_iv.pyのiv_cue_reference。card・LIMLは別。数値最適化同士の比較）。z分布・カイ二乗形式の検定統計量はlinearmodelsのdebiasedに依存するため、run_gmm()が係数と標準誤差から独自に計算し直す。範囲: baseline×classical/robust/cluster/hac重み、heteroskedastic・autocorrelated・small_n・weak_instruments・just_identified・high_condition_number・many_regressors・outlier_regressor、baseline_cluster_imbalanced、multi_endog（baseline）、card。just_identifiedは最適化せず2SLSの解を返す経路の照合。"
   }
 }

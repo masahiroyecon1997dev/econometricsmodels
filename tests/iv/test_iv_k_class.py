@@ -20,7 +20,8 @@ from _assertions import (
 )
 from _constants import DATA_DIR
 from _errors import raises_error
-from _helpers import ROW_TIME, hac_time_for, with_cluster_groups
+from _hac_helpers import ROW_TIME, hac_time_for
+from _helpers import with_cluster_groups
 from _iv_helpers import our_fit
 from _tolerances import TOLERANCES
 from econometricsmodels import OLS, IVOptions, OLSOptions

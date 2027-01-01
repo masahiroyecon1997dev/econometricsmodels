@@ -28,7 +28,8 @@ import polars as pl
 import pytest
 from _assertions import assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
-from _helpers import hac_time_for, load_wooldridge_dataset, with_row_time
+from _hac_helpers import hac_time_for, with_row_time
+from _helpers import load_wooldridge_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
 

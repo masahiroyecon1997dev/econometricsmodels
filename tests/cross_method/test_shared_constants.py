@@ -27,14 +27,18 @@ import polars as pl
 import pytest
 from _constants import DATA_DIR, MARGEFF_AT
 from _dtype_helpers import make_frame
+from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
+    ErrorCode,
     FEIVOptions,
     FEOptions,
     Heckman,
@@ -54,10 +58,11 @@ from econometricsmodels import (
     REOptions,
     Tobit,
     TobitOptions,
-    ValidationError,
     WLSOptions,
 )
 
+from benchmark.causal import datasets as did_datasets
+from benchmark.causal import did_cases
 from benchmark.common import hac_kernel_keys
 from benchmark.iv import (
     constants as iv_constants,
@@ -193,6 +198,12 @@ def _feiv(df, **options):
     ).fit()
 
 
+def _did(df, **options):
+    return DID(
+        df, "y", "d", "start", "entity", "t", options=DIDOptions(**options)
+    ).fit()
+
+
 PANEL_FITS = {
     "fe": _fe,
     "re": _re,
@@ -217,9 +228,11 @@ MLE_FITS = {
 }
 
 
-def _allowed(call) -> list[str]:
-    """未知の値を渡す`call`のエラーが持つ、受け付ける値の一覧。"""
-    with pytest.raises(ValidationError) as caught:
+def _allowed(option: str, call) -> list[str]:
+    """`option`に未知の値を渡す`call`のエラーが持つ、受け付ける値の一覧。"""
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option=option, value=UNKNOWN
+    ) as caught:
         call()
     return sorted(caught.value.params["allowed"])
 
@@ -230,20 +243,24 @@ def _allowed(call) -> list[str]:
 @pytest.mark.parametrize("fit", [_ols, _wls], ids=["ols", "wls"])
 def test_linear_cov_types_are_every_accepted_value_except_cluster(fit):
     df = make_frame()
-    allowed = _allowed(lambda: fit(df, cov_type=UNKNOWN))
+    allowed = _allowed("cov_type", lambda: fit(df, cov_type=UNKNOWN))
     assert sorted([*linear_constants.COV_TYPES, "cluster"]) == allowed
 
 
 def test_iv_cov_types_are_every_accepted_value():
     df = make_frame()
-    assert sorted(IV_COV_TYPES) == _allowed(lambda: _iv(df, cov_type=UNKNOWN))
+    assert sorted(IV_COV_TYPES) == _allowed(
+        "cov_type", lambda: _iv(df, cov_type=UNKNOWN)
+    )
 
 
 @pytest.mark.parametrize("method", list(MLE_FITS))
 def test_mle_cov_types_are_every_accepted_value(method):
     df = make_frame()
     fit = MLE_FITS[method]
-    assert sorted(MLE_COV_TYPES) == _allowed(lambda: fit(df, cov_type=UNKNOWN))
+    assert sorted(MLE_COV_TYPES) == _allowed(
+        "cov_type", lambda: fit(df, cov_type=UNKNOWN)
+    )
 
 
 def test_iv_linearmodels_and_ivreg_only_cov_types_split_the_non_cluster_ones():
@@ -281,7 +298,7 @@ def test_mle_statsmodels_cov_types_are_the_non_cluster_ones_it_implements():
 def test_heckman_cov_types_are_every_accepted_value(estimator, cov_types):
     df = make_frame()
     allowed = _allowed(
-        lambda: _heckman(df, estimator=estimator, cov_type=UNKNOWN)
+        "cov_type", lambda: _heckman(df, estimator=estimator, cov_type=UNKNOWN)
     )
     assert sorted(cov_types) == allowed
 
@@ -294,21 +311,23 @@ SOLVER_FITS = {**MLE_FITS, "heckman": _heckman}
 def test_mle_solvers_are_every_accepted_value(method):
     df = make_frame()
     fit = SOLVER_FITS[method]
-    assert sorted(MLE_SOLVERS) == _allowed(lambda: fit(df, solver=UNKNOWN))
+    assert sorted(MLE_SOLVERS) == _allowed(
+        "solver", lambda: fit(df, solver=UNKNOWN)
+    )
 
 
 @pytest.mark.parametrize("method", list(SOLVER_FITS))
 def test_marginal_effects_at_values_are_every_accepted_value(method):
     res = SOLVER_FITS[method](make_frame())
     assert sorted(MARGEFF_AT) == _allowed(
-        lambda: res.marginal_effects(at=UNKNOWN)
+        "at", lambda: res.marginal_effects(at=UNKNOWN)
     )
 
 
 def test_dk_kernel_cases_cover_every_accepted_kernel_except_bartlett():
     # Bartlettは各手法のfixest・plmの照合が持つ。
     df = make_frame()
-    allowed = _allowed(lambda: _fe_dk(df, dk_kernel=UNKNOWN))
+    allowed = _allowed("dk_kernel", lambda: _fe_dk(df, dk_kernel=UNKNOWN))
     assert sorted(["bartlett", *dk_kernel_cases.KERNELS]) == allowed
 
 
@@ -316,7 +335,8 @@ def test_hac_kernel_cases_cover_every_accepted_kernel_except_bartlett():
     # Bartlettは各手法のstatsmodels・linearmodels・Rの照合が持つ。
     df = make_frame()
     allowed = _allowed(
-        lambda: _ols(df, cov_type="hac", hac_time="t", hac_kernel=UNKNOWN)
+        "hac_kernel",
+        lambda: _ols(df, cov_type="hac", hac_time="t", hac_kernel=UNKNOWN),
     )
     assert sorted(["bartlett", *hac_kernel_keys.KERNELS]) == allowed
 
@@ -326,19 +346,21 @@ def test_panel_cov_types_are_every_accepted_value(method):
     df = make_frame()
     fit = PANEL_FITS[method]
     assert sorted(PANEL_COV_TYPES) == _allowed(
-        lambda: fit(df, cov_type=UNKNOWN)
+        "cov_type", lambda: fit(df, cov_type=UNKNOWN)
     )
 
 
 def test_re_variance_methods_are_every_accepted_value():
     df = make_frame()
-    allowed = _allowed(lambda: _re(df, variance_method=UNKNOWN))
+    allowed = _allowed(
+        "variance_method", lambda: _re(df, variance_method=UNKNOWN)
+    )
     assert sorted(re_variance_method_cases.ALL_METHODS) == allowed
 
 
 def test_iv_k_class_estimators_cover_every_k_class_estimator():
     df = make_frame()
-    allowed = _allowed(lambda: _iv(df, estimator=UNKNOWN))
+    allowed = _allowed("estimator", lambda: _iv(df, estimator=UNKNOWN))
     k_class = {s["estimator"] for s in K_CLASS_ESTIMATORS.values()}
     # `2sls`・`gmm`は別のフィクスチャが持つ。
     assert sorted({*k_class, "2sls", "gmm"}) == allowed
@@ -347,7 +369,8 @@ def test_iv_k_class_estimators_cover_every_k_class_estimator():
 def test_iv_gmm_weight_types_are_every_accepted_value():
     df = make_frame()
     allowed = _allowed(
-        lambda: _iv(df, estimator="gmm", gmm_weight_type=UNKNOWN)
+        "gmm_weight_type",
+        lambda: _iv(df, estimator="gmm", gmm_weight_type=UNKNOWN),
     )
     assert sorted(["classical", *iv_constants.OTHER_WEIGHT_TYPES]) == allowed
 
@@ -358,13 +381,29 @@ def test_iv_gmm_weight_types_are_every_accepted_value():
 )
 def test_fe_gmm_specs_use_every_accepted_value(option, field):
     df = make_frame()
-    allowed = _allowed(lambda: _feiv(df, estimator="gmm", **{option: UNKNOWN}))
+    allowed = _allowed(
+        option, lambda: _feiv(df, estimator="gmm", **{option: UNKNOWN})
+    )
     used = {
         getattr(spec, field)
         for spec in [*fe_iv_gmm_cases.ALL_SPECS, *fe_iv_gmm_cases.CUE_SPECS]
     }
     # `one_step`は重み行列を使わない（`weight=None`）。
     assert sorted(used - {None}) == allowed
+
+
+@pytest.mark.parametrize(
+    ("option", "values"),
+    [
+        ("cov_type", did_cases.COV_TYPES),
+        ("control_group", did_cases.CONTROL_GROUPS),
+        ("relative_time", did_cases.RELATIVE_TIMES),
+    ],
+)
+def test_did_cases_use_every_accepted_value(option, values):
+    df = make_frame()
+    allowed = _allowed(option, lambda: _did(df, **{option: UNKNOWN}))
+    assert sorted(values) == allowed
 
 
 # ── 突き合わせる相手がない一覧 ────────────────────────────────────────
@@ -383,6 +422,86 @@ def _variance_cases(cases):
 
 
 PINNED_LISTS = {
+    # DIDの参照値のシナリオ・実データと、全ての組み合わせを調べるシナリオ。
+    "did.SCENARIOS": (
+        list(did_cases.SCENARIOS),
+        [
+            "baseline",
+            "small_n",
+            "high_variance",
+            "heteroskedastic",
+            "autocorrelated",
+            "heavy_tails",
+            "large_level",
+            "single_unit_cohort",
+            "many_cohorts",
+            "two_by_two",
+            "common_timing",
+            "unequal_spacing",
+            "coinciding_relative_time",
+            "no_never_treated",
+            "cluster_imbalanced",
+            "two_clusters",
+            "unbalanced",
+            "unbalanced_small",
+            "rcs_baseline",
+            "rcs_common_timing",
+        ],
+    ),
+    "did.REAL_DATASETS": (
+        list(did_datasets.REAL_DATASETS),
+        ["kielmc", "injury_ky", "ezunem", "jtrain_hrsemp", "jtrain_lscrap"],
+    ),
+    "did.FULL_GRID_SCENARIOS": (
+        list(did_cases.FULL_GRID_SCENARIOS),
+        [
+            "baseline",
+            "unequal_spacing",
+            "coinciding_relative_time",
+            "unbalanced",
+            "rcs_baseline",
+        ],
+    ),
+    "did.ANTICIPATIONS": (list(did_cases.ANTICIPATIONS), [0, 1]),
+    "did.LONG_ANTICIPATION": (
+        [
+            list(did_cases.LONG_ANTICIPATION_SCENARIOS),
+            did_cases.LONG_ANTICIPATION,
+        ],
+        [["baseline", "unbalanced", "rcs_baseline"], 2],
+    ),
+    "did.NOT_YET_TREATED_ONLY": (
+        list(did_cases.NOT_YET_TREATED_ONLY),
+        ["no_never_treated"],
+    ),
+    "did.NO_ANTICIPATION": (
+        list(did_cases.NO_ANTICIPATION),
+        [
+            "two_by_two",
+            "kielmc",
+            "injury_ky",
+            "jtrain_hrsemp",
+            "jtrain_lscrap",
+        ],
+    ),
+    "did.REAL_VALUES_RELATIVE_TIME": (
+        list(did_cases.REAL_VALUES_RELATIVE_TIME),
+        ["kielmc"],
+    ),
+    "did.CONFIDENCE_LEVEL": (
+        [did_cases.CONFIDENCE_LEVEL_SCENARIO, did_cases.CONFIDENCE_LEVEL],
+        ["baseline", 0.9],
+    ),
+    "did.CROSSCHECK_SCENARIOS": (
+        list(did_cases.CROSSCHECK_SCENARIOS),
+        [
+            "two_by_two",
+            "common_timing",
+            "rcs_common_timing",
+            "kielmc",
+            "injury_ky",
+        ],
+    ),
     # LIML・Fuller・k-classの照合（linearmodels・ivreg2r）の推定量の設定と、ケースの数。
     "iv.K_CLASS_ESTIMATORS": (
         list(K_CLASS_ESTIMATORS),

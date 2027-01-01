@@ -110,17 +110,16 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
   分離なら`raise_on_non_convergence=true`で`MleError::SeparationDetected`（`ComputationError`）、
   `false`なら`converged=false`のまま結果を返す。標準化後の設計行列は複製せず、元の`x`と
   `ColumnScale`から行を都度計算する。
-  - **分離検出の行は切片ありで平均を引く**（`fit()`の標準化と同じ座標。切片なしは引かない。Tobitの
-    行と多項ロジットの行も同じ）: 平均を引く操作は切片の係数の置き換えなので分離の有無は変わらない。
+  - **分離検出の行は切片ありで平均を引く**（`fit()`の標準化と同じ座標。切片なしは引かない。多項ロジットの
+    行も同じ。Tobitも切片ありは同じで、切片なしは直交座標の行を使う。[`tobit-spec.md`](./tobit-spec.md)3.2節）: 平均を引く操作は切片の係数の置き換えなので分離の有無は変わらない。
     引かないと、平均が標準偏差に比べて大きい列があるときに行が互いにほぼ平行になり、分離のマージンが
     閾値`1e-6`を下回って、分離したデータが`converged=True`で返る。分離させる列自体の平均が大きい
     場合（平均÷標準偏差が約2,000以上）だけでなく、分離と無関係な列の平均が極端に大きい場合
     （約3×10⁶以上。ごく短い期間に集中したタイムスタンプなど）にも起きる。回帰ガードは`separation/lp.rs`の
     `a_large_column_mean_does_not_change_the_verdict`と`tests/cross_method/test_large_offset.py`。
-    **切片なしのモデルは平均を引かないので、平均の大きい列があるとこの見逃しが残る**（定数の列の
-    有無に依らない）。試した範囲では、Logit・Probit・多項ロジットは最適化の側がエラーになったが、
-    Tobitは打ち切りの分離を見逃して`converged=True`を返す例があった（平均÷標準偏差が約10⁷。
-    約3×10⁷では、ノイズのあるデータを`LIKELIHOOD_UNBOUNDED`にする誤検知もある）。
+    **Logit・Probit・多項ロジットの切片なしのモデルは平均を引かないので、平均の大きい列があるとこの
+    見逃しが残る**（定数の列の有無に依らない）。試した範囲では最適化の側がエラーになり、
+    `converged=True`は返らなかった（保証ではない）。
   - **常にLP（制約生成）で判定する。事前スクリーニングは採らない**: LPは全観測を一度に制約に
     入れず、小さな作業集合の制約で解き、違反した制約（最大64本/ラウンド）だけを足して繰り返す。
     作業集合の上限は2000本（超えたら数値的な異常として扱う）。
@@ -176,7 +175,7 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
     `NOT_CONVERGED`・`DESIGN_MATRIX_SINGULAR`になる）。
   - **境界の実測（1観測だけが分離を壊すデータ）**: 完全分離データ（`x`が`±0.01〜±1.00`、
     `n=201`）に`y=1`の観測を1つ、分離を壊す側へ`overlap`だけずらして足し、`overlap`を変えて
-    判定を測った（`tests/support/_nonlinear_helpers.py`の`single_overlap_binary_dataset`）。`overlap=1e-4`以上は
+    判定を測った（`tests/support/nonlinear/_nonlinear_helpers.py`の`single_overlap_binary_dataset`）。`overlap=1e-4`以上は
     分離とみなさず収束する（係数は`x1`で500前後と大きいが有限のMLE、`1e-3`で約300、`1e-4`で約530）。
     `overlap=1e-5`以下は分離として`ComputationError`（`raise_on_non_convergence=false`なら
     `converged=false`、係数は760〜990に達している）。境界はこのデータで`overlap`が`1e-5`〜`3e-5`
@@ -400,7 +399,7 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
 - **`solver`の組み合わせ**: `newton`は全シナリオ×`cov_type`で数値照合する。`bfgs`/`lbfgs`は
   baseline×classicalに加え、代表的な組み合わせ（`near_separation`×classical/opg/hc0、cluster・
   cluster_imbalanced、`apple`のcluster）を、statsmodelsの`newton`で生成した同じシナリオ・
-  `cov_type`の全統計量に対して`rtol=2e-5`で照合する（`tests/support/_tolerances_nonlinear.py`の
+  `cov_type`の全統計量に対して`rtol=2e-5`で照合する（`tests/support/common/_tolerances_nonlinear.py`の
   `logit_reference.rtol_solver_vs_newton`、実測最大~3.6e-6）。statsmodels自身の`bfgs`/`lbfgs`を
   参照にしないのは、`near_separation`で収束許容が緩く本実装とLogitで最大~7e-3（Probitは~8e-4）乖離する
   （statsmodels側の誤差）ため。

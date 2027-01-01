@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import _error_expectations as msgs
 import numpy as np
 import polars as pl
 import pytest
@@ -15,11 +16,13 @@ from _assertions import (
     assert_dict_close,
     assert_option_case_insensitive,
 )
+from _errors import raises_error
 from _helpers import CASE_SPELLINGS, effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FEIV,
     CStatisticResult,
+    ErrorCode,
     FEIVOptions,
     FEIVResults,
     _lib,
@@ -266,7 +269,12 @@ def test_options_are_not_read_before_fit(data):
         effects=["entity"],
         options=FEIVOptions(estimator="gmm", cov_type="hc0"),
     )
-    with pytest.raises(ValueError):
+    with raises_error(
+        ErrorCode.COV_TYPE_NOT_AVAILABLE_FOR_MODEL,
+        value="hc0",
+        model="FEIV",
+        allowed=msgs.ALLOWED_COV_TYPES_PANEL,
+    ):
         estimator.fit()
 
 

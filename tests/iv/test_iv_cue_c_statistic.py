@@ -28,7 +28,8 @@ import pytest
 from _assertions import assert_close
 from _constants import DATA_DIR
 from _cue_cap_data import cap_frame, overidentified_frame
-from _helpers import ROW_TIME, load_wooldridge_dataset, with_row_time
+from _hac_helpers import ROW_TIME, with_row_time
+from _helpers import load_wooldridge_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
 

@@ -27,7 +27,7 @@ import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
-from _helpers import CASE_SPELLINGS, wooldridge_loader
+from _helpers import CASE_SPELLINGS, load_wooldridge_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     OLS,
@@ -83,10 +83,10 @@ def _parse_formula(formula: str) -> tuple[str, list[str]]:
     return lhs.strip(), [t.strip() for t in rhs.split("+")]
 
 
-def _fit_wooldridge_case(case: str, load_wooldridge):
+def _fit_wooldridge_case(case: str):
     dataset, formula = RESET_WOOLDRIDGE_CASES[case]
     y, x_cols = _parse_formula(formula)
-    return OLS(load_wooldridge(dataset), y=y, x=x_cols).fit()
+    return OLS(load_wooldridge_dataset(dataset), y=y, x=x_cols).fit()
 
 
 @pytest.fixture(scope="module")
@@ -99,11 +99,6 @@ def crosscheck() -> dict:
     return json.loads(
         (BENCHMARKS_DIR / "ols_reset_crosscheck.json").read_text()
     )
-
-
-@pytest.fixture(scope="module")
-def load_wooldridge():
-    return wooldridge_loader()
 
 
 @pytest.fixture
@@ -459,8 +454,8 @@ def test_matches_statsmodels(reference, case):
 
 
 @pytest.mark.parametrize("case", list(RESET_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_statsmodels(reference, load_wooldridge, case):
-    fitted = _fit_wooldridge_case(case, load_wooldridge)
+def test_wooldridge_matches_statsmodels(reference, case):
+    fitted = _fit_wooldridge_case(case)
 
     _check_against(fitted, (2, 3), reference["wooldridge"][case], case)
 
@@ -495,7 +490,7 @@ def test_matches_r(crosscheck, case):
 
 
 @pytest.mark.parametrize("case", list(RESET_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_r(crosscheck, load_wooldridge, case):
-    fitted = _fit_wooldridge_case(case, load_wooldridge)
+def test_wooldridge_matches_r(crosscheck, case):
+    fitted = _fit_wooldridge_case(case)
 
     _check_against_r(fitted, (2, 3), crosscheck["wooldridge"][case], case)

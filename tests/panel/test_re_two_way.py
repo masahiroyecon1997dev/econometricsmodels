@@ -24,11 +24,12 @@ from _assertions import (
     assert_close,
     assert_dict_close,
     assert_differs,
+    assert_unit_change_invariant,
     indexed,
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import approx_param, raises_error
-from _helpers import assert_unit_change_invariant, levels_to_dict
+from _helpers import levels_to_dict
 from _re_oracle import hand_computed
 from _tolerances import TOLERANCES
 from econometricsmodels import (

@@ -9,9 +9,9 @@ import numpy as np
 import polars as pl
 import pytest
 from _errors import raises_error
+from _heckman_data import heckman_dataset
 from _nonlinear_helpers import (
     heckman_bound_dataset,
-    heckman_dataset,
     heckman_quasi_separated_dataset,
     heckman_saddle_dataset,
 )

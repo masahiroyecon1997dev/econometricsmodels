@@ -269,8 +269,8 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 | 集約・全体ATT・イベントスタディの共分散（engine） | #840 | #887 | `feat/did`へマージ済み |
 | 事前トレンド検定（engine） | #841 | #888 | `feat/did`へマージ済み |
 | engine_pybind | #842 | #891 | `feat/did`へマージ済み |
-| Pythonラッパー | #843 | | 実装済み（`feat/did`向けPR） |
-| 参照値とpytest（共変量なし） | #844 | | **次** |
+| Pythonラッパー | #843 | #899 | `feat/did`へマージ済み |
+| 参照値とpytest（共変量なし） | #844 | #902 | `feat/did`向けのdraft PR（マージ待ち） |
 | 二重頑健推定（engine） | #845 | | 未着手 |
 | 共変量の公開 | #846 | | 未着手 |
 | ドキュメント | #847 | | 未着手 |
@@ -290,22 +290,20 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
   CARGO_PROFILE_TEST_DEBUG=0`で実行する。拡張は`export VIRTUAL_ENV="$PWD/.venv"`してから
   `uv run --no-sync maturin develop`でビルドする。
 
-### 10.3 次の作業（#844: 参照値とpytest）
+### 10.3 次の作業
 
-1. #843のPRが`feat/did`にマージされたことを確かめ、worktree `did`で`origin/feat/did`から作業ブランチを切る。
-2. Issue #844の本文とコメント（落としやすい項目）を確認する。
-
-手元の検査で時間がかかるもの: `cargo test -p engine_pybind`は初回のコンパイルが10分を超えるので
-バックグラウンドで実行する（`PYO3_PYTHON`と`LD_LIBRARY_PATH`が要る。`CLAUDE.md`5章）。
+- PR #902のCIを確認し、`feat/did`へマージする（`dev`の#890・#897・#898・#901の取り込みを含む）。
+- マージ後は二重頑健推定（#845）に進む。
+- `generate_did_fixtures`は約5分かかる。
 
 ### 10.4 後の段階に残した点
 
-- **横断テスト（#844で判断）**: `_did`は`tests/cross_method/`の署名・型・順序・構造の検査に登録した。
-  数値の不変性を確かめる検査（`test_large_offset.py`・`test_unit_invariance.py`等）には足していない。
+- **横断テスト**: `_did`は`tests/cross_method/`の署名・型・順序・構造の検査に登録した。
+  `test_large_offset.py`・`test_unit_invariance.py`は説明変数の列を対象にした検査なので足さず、`y`の水準と
+  単位の不変性は`test_did_api.py`の`test_shifting_and_rescaling_the_outcome`で確かめる。
 - **公開ドキュメント（#847）**: `docs/guide/`の引数一覧・検査順・エラー分類・分布・列の型の表は#843で
   追記した。`usage/`・`api/`・`methods/`のページができたら、引数一覧の`DID`にリンクを付ける。
 - **`n_trimmed`列**: 共変量の段階で足す（共変量が無ければ出さない状態で、#842時点の表には無い）。
-- **pytest**: 落としやすい項目はIssue #844のコメントにまとめた。
 - **事前トレンド検定の数値精度の限界**: 単位の数が係数の数より多いのにランクが足りない場合（処置が
   クラスター単位など）は、固有値の判定だけで検出する。`y`の水準が変動の1e10倍以上だと、丸め誤差で判定を
   通り、エラーにならず値を返すことがある（水準1e7までの試行ではすべてエラー）。

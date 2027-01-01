@@ -11,7 +11,7 @@
 
 不均衡パネルの2-wayの`plm`の`vcov`は`σ_ε²`が掛かっていないため、classical・HC・clusterの
 標準誤差などは`plm`から取らない。それらはテスト側が、密行列で変換した列のstatsmodelsの
-OLSと比べる（`tests/support/_re_oracle.py`）。
+OLSと比べる（`tests/support/panel/_re_oracle.py`）。
 
 `plm`が推定できない入力（同じ個体と時点の組の行が複数あるパネル）はフィクスチャを持たない。
 時点数が傾き係数の数以下の入力（Mundlak型）は`dk`を持たない。

@@ -81,7 +81,6 @@ from econometricsmodels import (
     RE,
     ErrorCode,
     REOptions,
-    ValidationError,
 )
 
 from benchmark.common import (
@@ -468,7 +467,29 @@ def test_hausman_matches_plm(crosscheck, scenario, cov_type):
         # （`generate_re_crosscheck_fixtures.py`の`_STRUCTURALLY_SINGULAR`）。
         # 本実装は`None`ではなくfit()が入力から判定できる`ValidationError`に
         # なる（cluster: `G <= 2k`、dk: `T <= k`。`re-spec.md`3.7節）。
-        with pytest.raises(ValidationError):
+        k = len(x_cols)
+        code, params = {
+            "cluster": (
+                ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES,
+                {
+                    "setting": "cov_type",
+                    "n_clusters": df["entity"].n_unique(),
+                    "n_slopes": 2 * k,
+                    "min_clusters": 2 * k + 1,
+                    "stage": "HAUSMAN_REGRESSION",
+                },
+            ),
+            "dk": (
+                ErrorCode.DK_PERIODS_NOT_ABOVE_COEFFICIENTS,
+                {
+                    "n_periods": df["time"].n_unique(),
+                    "n_coefficients": k,
+                    "min_periods": k + 1,
+                    "stage": "OVERALL_F_TEST",
+                },
+            ),
+        }[cov_type]
+        with raises_error(code, **params):
             model.fit()
         return
 

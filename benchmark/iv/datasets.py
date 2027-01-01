@@ -470,7 +470,7 @@ if __name__ == "__main__":
 # `y_it = ρ y_{i,t-1} + β x_it + η_i + e_it`（`x`は`η`と相関する外生変数、`e`は`x`に依存する
 # 不均一分散）。階差を取った式`Δy_it`を`Δy_{i,t-1}`と`Δx_it`で説明し、操作変数は`y_{i,1..t-2}`
 # （各期・各ラグを別の列にした標準のArellano-Bond操作変数）と`Δx_it`。`plm::pgmm`の階差GMMと
-# 同じ推定問題になり、`IV(estimator="gmm")`に写せる（`tests/support/_iv_windmeijer_helpers.py`）。
+# 同じ推定問題になり、`IV(estimator="gmm")`に写せる（`tests/support/iv/_iv_windmeijer_helpers.py`）。
 WINDMEIJER_PANEL_RHO = 0.5
 WINDMEIJER_PANEL_BETA = 0.8
 

@@ -28,22 +28,22 @@ import pytest
 import statsmodels.api as sm
 from _assertions import (
     assert_close,
+    assert_dict_close,
     assert_hac_time_reorders_rows,
     assert_option_case_insensitive,
     assert_same_estimates,
+    indexed,
 )
 from _constants import DATA_DIR, WIDE_X
-from _helpers import (
-    CASE_SPELLINGS,
+from _hac_helpers import (
     HAC_AUTO_LAG_SAMPLE_SIZES,
     ROW_TIME,
     hac_lag_frame,
     hac_time_for,
-    load_wooldridge_dataset,
     reorder_rows,
-    respell,
     with_row_time,
 )
+from _helpers import CASE_SPELLINGS, load_wooldridge_dataset, respell
 from _ols_helpers import (
     HAC_REORDER_ORDER,
     hac_reorder_frame,
@@ -68,6 +68,11 @@ from benchmark.linear.constants import (
 # （`tol = max(rtol*|ref|, atol)`）に統一し、独自の絶対誤差定数は持たない。
 _assert_close = partial(
     assert_close,
+    rtol=TOLERANCES["ols_reference"]["rtol"],
+    atol=TOLERANCES["ols_reference"]["atol"],
+)
+_assert_dict_close = partial(
+    assert_dict_close,
     rtol=TOLERANCES["ols_reference"]["rtol"],
     atol=TOLERANCES["ols_reference"]["atol"],
 )
@@ -111,7 +116,7 @@ def test_params_follow_the_column_order_of_the_true_coefficients(
     res = our_fit(wide_dataset, x=WIDE_X)
 
     assert res.param_names == ["const", *WIDE_X]
-    for name, true_value in zip(res.param_names, WIDE_BETA):
+    for name, true_value in zip(res.param_names, WIDE_BETA, strict=True):
         assert abs(res.params[name] - true_value) < 5 * res.std_errors[name], (
             name
         )
@@ -285,8 +290,9 @@ def test_predict_none_matches_statsmodels_fitted_values(wide_dataset):
     predicted = res.predict().to_list()
 
     assert len(predicted) == len(wide_dataset)
-    for i, (value, expected) in enumerate(zip(predicted, sm_res.fittedvalues)):
-        _assert_close(value, expected, f"predicted/{i}")
+    _assert_dict_close(
+        indexed(predicted), indexed(sm_res.fittedvalues), "predicted"
+    )
 
 
 def test_predict_new_data_matches_statsmodels(wide_dataset):
@@ -306,8 +312,7 @@ def test_predict_new_data_matches_statsmodels(wide_dataset):
     expected = sm_res.predict(sm.add_constant(new_data.to_numpy()))
 
     assert len(predicted) == 3
-    for i, (value, exp) in enumerate(zip(predicted, expected)):
-        _assert_close(value, exp, f"predicted/{i}")
+    _assert_dict_close(indexed(predicted), indexed(expected), "predicted")
 
 
 def test_predict_new_data_without_intercept_matches_statsmodels():
@@ -327,8 +332,7 @@ def test_predict_new_data_without_intercept_matches_statsmodels():
     predicted = res.predict(new_data=new_data).to_list()
     expected = sm_res.predict(new_x1.reshape(-1, 1))
 
-    for i, (value, exp) in enumerate(zip(predicted, expected)):
-        _assert_close(value, exp, f"predicted/{i}")
+    _assert_dict_close(indexed(predicted), indexed(expected), "predicted")
 
 
 def test_predict_with_include_intercept_false_and_x_named_const():
@@ -357,11 +361,11 @@ def test_predict_with_include_intercept_false_and_x_named_const():
 
     coef_const = res.params["const"]
     coef_x2 = res.params["x2"]
-    for i, (value, (c, x2)) in enumerate(
-        zip(predicted, [(100.0, 10.0), (200.0, 20.0)])
-    ):
-        expected = coef_const * c + coef_x2 * x2
-        _assert_close(value, expected, f"predicted/{i}")
+    expected = [
+        coef_const * c + coef_x2 * x2
+        for c, x2 in [(100.0, 10.0), (200.0, 20.0)]
+    ]
+    _assert_dict_close(indexed(predicted), indexed(expected), "predicted")
 
 
 def test_predict_new_data_structure(wide_dataset):

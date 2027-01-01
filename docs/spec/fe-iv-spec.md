@@ -317,7 +317,7 @@ GMMも第一段階を点推定の前に回すので、共線な外生変数・�
 
 ## 5. 公開ドキュメント
 
-`docs/usage`・`docs/api`・`docs/methods`に各1ページ（navはPanel models配下）。`methods`は差分のみ（FE・IVのDefinitionsへリンクし、固有の式だけ書く）。`api/fe_iv.md`は`CraggDonaldResult`等を
+`docs/usage`・`docs/api`・`docs/methods`に各1ページ（navはPanel data models配下）。`methods`は差分のみ（FE・IVのDefinitionsへリンクし、固有の式だけ書く）。`api/fe_iv.md`は`CraggDonaldResult`等を
 再描画せずIVのページへリンクする（再描画するとautorefsの重複警告が出る）。公開時に書くこと: `Robust`重みの`J`・`C`は小`T`の不均一分散に頑健でないこと、過剰識別のGMMのHC2・HC3は他の実装と比較していないこと（丁度識別はFE-2SLSへの還元でR `ivreg` + `sandwich`と比べる）、
 クラスターの`K`が`fixest`流であること、`fit`と`c_stat`のクラスター数不足のクラス差、`n_absorbed`の診断別の違い、DKの`T ≤ d`。
 
@@ -326,7 +326,7 @@ GMMも第一段階を点推定の前に回すので、共線な外生変数・�
 ### 6.1 構成
 
 `tests/panel/test_fe_iv_{api,binding,reference,dummy_crosscheck,plm_crosscheck,weak_diagnostics_crosscheck,dk_diagnostics_crosscheck,dk_kernel_ivreg2r_crosscheck,validation}.py`、
-`test_fe_iv_gmm_{api,binding,reference,crosscheck,ivreg2r_crosscheck,c_statistic,reduction,validation,first_stage,fixed_effects,cue,cue_reference,cue_crosscheck,windmeijer,windmeijer_crosscheck}.py`、`test_fe_iv_c_statistic_2sls.py`、`tests/support/_fe_iv_helpers.py`（`overidentified_panel`: 過剰識別の合成パネル）・`_fe_iv_gmm_helpers.py`、許容誤差は`_tolerances_panel.py`のキー。
+`test_fe_iv_gmm_{api,binding,reference,crosscheck,ivreg2r_crosscheck,c_statistic,reduction,validation,first_stage,fixed_effects,cue,cue_reference,cue_crosscheck,windmeijer,windmeijer_crosscheck}.py`、`test_fe_iv_c_statistic_2sls.py`、`tests/support/panel/_fe_iv_helpers.py`（`overidentified_panel`: 過剰識別の合成パネル）・`_fe_iv_gmm_helpers.py`、許容誤差は`_tolerances_panel.py`のキー。
 過剰識別検定のengineのテストは`two_sls/fit/tests/overid.rs`（`cov_type`ごと）と`sargan.rs`。
 `test_*_binding.py`は`_lib`を直接見る（ダミー変数を明示したnumpy実装との照合・配線）、`test_*_validation.py`は入力検証。engineの単体テストは`engine/src/panel/fe_iv/`の`mod tests`
 （`fe_iv/two_sls/fit/tests/`の`lsdv`・`overid`・`sargan`・`wu_hausman`・`weak_instruments`、`gmm/`）。
@@ -343,7 +343,7 @@ engineの単体テストの軸（FE-GMM）: FE-2SLSへの還元、ダミー変�
 横断テストへの登録先（足し忘れ注意）: `test_call_signatures`・`test_gil_release`（`FITS`・`ROWS`・`CASES`。メソッドは自動検出されないので明示）・`test_results_repr`・
 `test_keyword_only_arguments`・`test_validation_order`・`test_effects_argument`・`test_argument_types`・`test_data_input_types`・`test_numeric_column_values`・`test_key_columns`・
 `test_cov_params`・`test_stat_dist`・`test_unit_invariance`・`test_pickle`・`test_option_types`・`test_options_repr`・`test_option_value_echo`・`test_results_docstrings`（「Fields by purpose」）・
-`test_doc_examples`・`test_docstring_examples`・`test_public_docs`、`tests/support/_errors.py`の`MIGRATED_CODES`。
+`test_doc_examples`・`test_docstring_examples`・`test_public_docs`、`tests/support/common/_errors.py`の`MIGRATED_CODES`。
 
 ### 6.2 リファレンス
 

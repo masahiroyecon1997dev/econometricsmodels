@@ -7,7 +7,7 @@ generate_ordered_logit_fixtures.py`で生成）と、係数の分散共分散行
 的中表・カテゴリ別確率を比べる。statsmodels の閾値（`τ_1`と`log`増分）は生成時に
 直接の`τ`の尺度へデルタ法で変換してある。
 
-許容誤差（`tests/support/_tolerances_nonlinear.py`の`ordered_logit_reference`）は3区分:
+許容誤差（`tests/support/common/_tolerances_nonlinear.py`の`ordered_logit_reference`）は3区分:
 点推定・適合度・確率は厳密に、SE 系は statsmodels の Hessian・スコアが数値微分であることの
 誤差を見込んだ値（`large_means`は平均の大きい列で数値 Hessian が悪条件になるので別の値）。
 `cov_type`は`ORDERED_STATSMODELS_COV_TYPES`と`cluster`（`hc1`・`opg`は statsmodels に

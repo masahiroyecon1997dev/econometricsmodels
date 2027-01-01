@@ -11,8 +11,8 @@ use super::problem::{TobitProblem, TobitScoreRows};
 use super::scaling::TobitScaling;
 use super::statistics::{log_likelihood, validate_has_uncensored_observations};
 use crate::nonlinear::common::{
-    MleError, MleFitOptions, ScoreRows, cov_params_for_type, run_solver_keeping_problem,
-    scores_needed, validate_cluster_cov_type, validate_mle_options,
+    ColumnScale, MleError, MleFitOptions, ScoreRows, cov_params_for_type,
+    run_solver_keeping_problem, scores_needed, validate_cluster_cov_type, validate_mle_options,
     validate_observations_for_cov_type, validate_outcome_not_constant,
     validate_sufficient_observations,
 };
@@ -77,15 +77,29 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
     let upper_std = scaling.standardize_bound(input.upper());
     // 標準化した設計行列を直交座標`Q = X̃R⁻¹`に移し、`Q`の座標`b = Rβ̃`で最適化する
     // （`DesignCoordinates`のdocコメント）。ランク判定と条件数のガードもここで行う。
-    let (coordinates, q) = DesignCoordinates::new(x_std, input.x(), input.param_names())?;
+    let (coordinates, mut q) = DesignCoordinates::new(x_std, input.x(), input.param_names())?;
+    // 切片なしでは下の判定が`Q`の行を使うので、先頭の行を行ごとに正確な値にする。
+    if !input.has_intercept() {
+        let leading = Mat::from_fn(k, k, |i, j| *input.x().get(i, j) / scaling.x.stds()[j]);
+        coordinates.solve_leading_rows(&mut q, &leading);
+    }
     let initial_params = coordinates.initial_params(&q, &y_std);
+    // 分離と`σ→0`の退化の判定（下の2つ）は、説明変数の列の線形変換で結果が変わらないので、行を作る
+    // 座標は数値の都合で選ぶ。切片ありは平均を引いた列で作る。切片なしは平均を引けず、平均の大きい列が
+    // あると単位長の行がその列に支配されて見逃すので、直交座標`Q`の行で作る。
+    let identity = ColumnScale::identity(k);
+    let (check_x, check_scale) = if input.has_intercept() {
+        (input.x(), &scaling.x)
+    } else {
+        (&q, &identity)
+    };
     // 打ち切りの有無が説明変数で（準）完全に分離していると有限の最尤推定量は存在しない。推定値に
     // 依らない厳密な判定なので最適化の前に行う（`bfgs`・`lbfgs`の原因不明の`NonConvergence`や、
     // `newton`の誤った収束報告を避ける）。分離なら`raise_on_non_convergence`に応じてエラー、または
     // 最適化の結果によらず`converged=false`で続行する。ランクの確認（上の`DesignCoordinates::new`）の後。
     let separation = check_censoring_separation(
-        input.x(),
-        &scaling.x,
+        check_x,
+        check_scale,
         input.y(),
         input.lower(),
         input.upper(),
@@ -95,8 +109,8 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
     // 非打ち切りの観測を厳密に当てはめられ、打ち切りの観測がそれと矛盾しないと`σ→0`で尤度が
     // 非有界になる。分離と同じく推定値に依らない判定なので最適化の前に行い、同じ方針で扱う。
     let degeneracy = check_exact_fit_degeneracy(
-        input.x(),
-        &scaling.x,
+        check_x,
+        check_scale,
         input.y(),
         input.lower(),
         input.upper(),

@@ -8,7 +8,7 @@ engine_pybind経由で反映されることを確認する。`ValidationError`/
 `test_fe_crosscheck.py`（OLS/WLS/IVの`test_<手法>_api.py`等と同じ4分割）。
 
 `fe_dataset`フィクスチャと`our_fit`ヘルパーは`tests/panel/conftest.py`／
-`tests/support/_fe_helpers.py`。
+`tests/support/panel/_fe_helpers.py`。
 """
 
 from __future__ import annotations
@@ -23,12 +23,8 @@ from _assertions import (
 )
 from _constants import DATA_DIR
 from _fe_helpers import our_fit
-from _helpers import (
-    CASE_SPELLINGS,
-    HAC_AUTO_LAG_SAMPLE_SIZES,
-    effects_by_label,
-    respell,
-)
+from _hac_helpers import HAC_AUTO_LAG_SAMPLE_SIZES
+from _helpers import CASE_SPELLINGS, effects_by_label, respell
 from _panel_helpers import hac_lag_panel_frame
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions, FEResults

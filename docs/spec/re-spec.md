@@ -432,7 +432,7 @@ Wald二次形式は`V`が正定値である限り負値にならず、FEのF統�
 - 検証は`plm::pwaldtest(test = "F", vcov = ...)`の統計量（hc2/hc3/cluster/dk、
   `tests/panel/test_re_crosscheck.py`）と`linearmodels`の`f_statistic_robust`
   （classical/hc1、バランスパネル、`tests/panel/test_re_reference.py`）との数値比較。`plm`とは
-  バランス・不均衡とも全`cov_type`で機械精度で一致する（`tests/support/_tolerances_panel.py`の
+  バランス・不均衡とも全`cov_type`で機械精度で一致する（`tests/support/common/_tolerances_panel.py`の
   `re_crosscheck.rtol`）。
   `linearmodels`の`res.f_statistic`（SST/SSR方式、`cov_type`非依存）はバランスパネルの
   classicalでのみ一致するため比較に使わない。
@@ -470,7 +470,7 @@ FEの`r_squared_between`/`r_squared_overall`をそのまま流用できず、RE�
 `linearmodels`（`cov_type="unadjusted"`）の`rsquared_within`/`rsquared_between`/`rsquared_overall`と
 直接数値比較し（不均衡パネルは`rsquared_within`/`rsquared_overall`だけ）、不均衡パネルの
 `r_squared_between`は外部の参照が無いため、手計算
-（`tests/support/_re_oracle.py`の`r_squared`。個体平均を観測に展開した値への当てはめとして書く）と、
+（`tests/support/panel/_re_oracle.py`の`r_squared`。個体平均を観測に展開した値への当てはめとして書く）と、
 engineの単体テスト（`plm`の係数から定義どおりに計算した値、全平方和の分解との整合）で確かめる。
 
 ### 3.7 ハウスマン検定
@@ -614,7 +614,7 @@ pyerr`、FE/RE共有）を使う。RE固有の追加バリアントは`EffectGro
   `plm`と全`cov_type`・ハウスマン検定・分散成分で比べる（`re_crosscheck.json`）。statsmodelsの`GLS`は`Ω⁻¹`のCholesky分解で白色化し、本実装の準偏差変換
   （`Ω^{-1/2}`に比例）とは個体ごとの直交変換だけ異なる。classicalと個体クラスターの共分散はこの変換で
   変わらないが、HC1〜HC3は観測ごとのスコアが変わるため比べられない。σ_u²そのものの参照は`plm`と
-  `linearmodels`（`small_sample=True`）で、手計算（`tests/support/_re_oracle.py`の`swamy_arora_one_way_sigma2_u`、`plm`と同じ定義の式を
+  `linearmodels`（`small_sample=True`）で、手計算（`tests/support/panel/_re_oracle.py`の`swamy_arora_one_way_sigma2_u`、`plm`と同じ定義の式を
   観測ごとの行列で書いたもの）は補助の検算。
 - **【例外】** `cov_type="cluster"`/`"dk"`の標準誤差・推論統計量は
   `linearmodels`ではなく`plm`を正とする（本実装のStata・R型の補正（3.4節参照）が、`linearmodels`独自の
@@ -633,10 +633,10 @@ pyerr`、FE/RE共有）を使う。RE固有の追加バリアントは`EffectGro
   cadjust = TRUE)`を当てた値を参照値にする（entityクラスターでは`vcovHC(arellano, sss)`と
   機械精度で一致を確認済み）。クラスター不均衡（サイズ[2,3,5,10,30,50]）と、境界の成功パス
   （ハウスマン検定の補助回帰が`G > 2k`を要するため`k=1`・`G=3`）を持つ。
-- 許容誤差: Classical/HC1は`linearmodels`と相対誤差`1e-8`（`tests/support/_tolerances_panel.py`の
+- 許容誤差: Classical/HC1は`linearmodels`と相対誤差`1e-8`（`tests/support/common/_tolerances_panel.py`の
   `re_reference`。実測は`1e-9`〜`1e-14`程度、不均衡パネルも同じ水準）で数値完全一致。Cluster/DK・
   HC2/HC3の`plm`クロスチェックは、標準誤差・推論統計量・F統計量を全シナリオ`1e-8`で
-  比べる（`tests/support/_tolerances_panel.py`の`re_crosscheck.rtol`）。不均衡パネルも`plm`自身のREと
+  比べる（`tests/support/common/_tolerances_panel.py`の`re_crosscheck.rtol`）。不均衡パネルも`plm`自身のREと
   機械精度で一致し、clusterの`G/(G-1)`欠落（seに約1.3%）のような補正式の取り違えも検出できる。
 - **ハウスマン検定は`plm::phtest(method = "aux", effect = "individual", vcov = ...)`のみを参照値と
   する例外規定**（`linearmodels`のソースに`hausman`という文字列が一切登場せず専用実装が
@@ -654,8 +654,8 @@ pyerr`、FE/RE共有）を使う。RE固有の追加バリアントは`EffectGro
   `re_variance_method.json`（`benchmark/panel/fixtures/generate_re_variance_method_fixtures.py`、1-wayは
   バランス・不均衡（トレース項の式）・準バランス・時間不変の列・時点間のみ変わる列・実データ、2-wayは
   バランス）の分散成分・θ・係数・標準誤差・F統計量・ハウスマン検定を代表ケースで全`cov_type`照合し、
-  plmと同じ定義の式を観測ごとの行列で書いた手計算（`tests/support/_re_oracle.py`）とも比べる。許容誤差は
-  `tests/support/_tolerances_panel.py`の`re_variance_method`（機械精度。絶対年の列を含む入力のみ丸め誤差が拡大する統計量で
+  plmと同じ定義の式を観測ごとの行列で書いた手計算（`tests/support/panel/_re_oracle.py`）とも比べる。許容誤差は
+  `tests/support/common/_tolerances_panel.py`の`re_variance_method`（機械精度。絶対年の列を含む入力のみ丸め誤差が拡大する統計量で
   `1e-6`）。手計算との照合は全ケース×全`cov_type`で行い、plmの準偏差変換済みデータへのstatsmodels
   OLSで対数尤度・AIC・BICとクラスターロバスト推論（`G-1`の自由度）を全ケースで照合する（パネル固有R²は
   手計算だけが参照）。個体効果なし・時点効果なしのDGPで`σ_u²`・`σ_λ²`が0に切り上げられる場合
@@ -676,14 +676,14 @@ pyerr`、FE/RE共有）を使う。RE固有の追加バリアントは`EffectGro
   ハウスマン検定を比べる。ハウスマン検定は補助回帰を再現して`X̃`を名前で選んだ値（3.7節）。対数尤度・AIC・BIC・
   パネル固有R²は`plm`が持たず`plm`の係数からの手計算（独立性は限定的）で、対数尤度・AIC・BICは`plm`の重みで
   変換したデータのstatsmodels OLSとも比べる。説明変数がすべて一次元でしか変わらない入力は`plm`が失敗するため、
-  手計算（`tests/support/_re_oracle.py`）だけが参照。許容誤差は`tests/support/_tolerances_panel.py`の
+  手計算（`tests/support/panel/_re_oracle.py`）だけが参照。許容誤差は`tests/support/common/_tolerances_panel.py`の
   `re_two_way`（機械精度。絶対年の列を含む入力の丸め誤差に敏感な統計量だけ緩める）。
 - **不均衡の2-way**（重複行を含む）: `plm`の`vcov`・F統計量・`phtest`が使えないので参照を3つに分ける
   （`re_two_way_unbalanced.json`・`re_two_way_unbalanced_cov.json`、`tests/panel/test_re_two_way_unbalanced_reference.py`、
   生成は`benchmark/panel/fixtures/generate_re_two_way_unbalanced_fixtures.py`）。
   ① `plm`: 3法の係数・分散成分・`theta`、およびDriscoll-Kraay（`plm`の分散成分から密な行列の固有値分解で対称平方根を作って
   変換した列に、`plm`のpoolingモデルの`vcovSCC`を当てる。ハウスマン検定は`w`列を足した補助回帰のWald）。
-  ② 独立な手計算（`tests/support/_re_oracle.py`）: 同じ密な固有値分解の変換に、classical・HC1〜HC3・clusterは
+  ② 独立な手計算（`tests/support/panel/_re_oracle.py`）: 同じ密な固有値分解の変換に、classical・HC1〜HC3・clusterは
   statsmodelsのOLS、DKはnumpy（カーネルの重みはlinearmodelsの関数）。分散成分は二乗和の期待値
   `Σ_c σ_c² ‖F R D_c‖²`を観測数×観測数の行列で直接書いて解く（`plm`のトレース形は使わない）。全統計量・全`cov_type`・
   3法を比べ、`cluster`の別列・時点クラスター、`dk_time`の別列、カーネル（Bartlett・Parzen・QS）・バンド幅・

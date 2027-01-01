@@ -32,7 +32,8 @@ import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close
 from _constants import DATA_DIR
-from _helpers import ROW_TIME, hac_time_for, with_cluster_groups, with_row_time
+from _hac_helpers import ROW_TIME, hac_time_for, with_row_time
+from _helpers import with_cluster_groups
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, OLS, IVOptions, OLSOptions
 

@@ -53,6 +53,7 @@ from _assertions import (
     assert_dict_close,
     assert_fields_close,
     assert_inference_close,
+    indexed,
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR, WIDE_X
 from _exact_cluster import (
@@ -62,12 +63,8 @@ from _exact_cluster import (
     load_exact_cluster_case,
 )
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import (
-    ROW_TIME,
-    with_cluster_groups,
-    with_row_time,
-    wooldridge_loader,
-)
+from _hac_helpers import ROW_TIME, with_row_time
+from _helpers import load_wooldridge_dataset, with_cluster_groups
 from _ols_helpers import (
     our_fit,
     sm_fit,
@@ -177,10 +174,11 @@ def test_predict_none_matches_frozen_statsmodels(fixtures, scenario):
     ref = fixtures["synthetic"][scenario]["predict"]["fitted"]
 
     assert len(predicted) == len(ref)
-    for i, (our_val, ref_val) in enumerate(zip(predicted, ref)):
-        _assert_close(
-            our_val, ref_val, f"{scenario}/predict(None)/statsmodels row {i}"
-        )
+    _assert_dict_close(
+        indexed(predicted),
+        indexed(ref),
+        f"{scenario}/predict(None)/statsmodels row",
+    )
 
 
 def test_predict_new_data_matches_frozen_statsmodels(fixtures):
@@ -205,12 +203,11 @@ def test_predict_new_data_matches_frozen_statsmodels(fixtures):
     ref = fixtures["synthetic"]["baseline"]["predict"]["predicted"]
 
     assert len(predicted) == len(ref)
-    for i, (our_val, ref_val) in enumerate(zip(predicted, ref)):
-        _assert_close(
-            our_val,
-            ref_val,
-            f"baseline/predict(new_data)/statsmodels row {i}",
-        )
+    _assert_dict_close(
+        indexed(predicted),
+        indexed(ref),
+        "baseline/predict(new_data)/statsmodels row",
+    )
 
 
 def test_cluster_matches_statsmodels(fixtures):
@@ -420,21 +417,14 @@ def test_hac_bandwidth_matches_statsmodels(fixtures, hac_bandwidth):
 # ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
 
 
-@pytest.fixture(scope="module")
-def load_wooldridge():
-    return wooldridge_loader()
-
-
 @pytest.mark.parametrize("cov_type", NON_HAC_COV_TYPES)
 @pytest.mark.parametrize("dataset_name", list(WOOLDRIDGE_CASES))
-def test_wooldridge_matches_statsmodels(
-    fixtures, load_wooldridge, dataset_name, cov_type
-):
+def test_wooldridge_matches_statsmodels(fixtures, dataset_name, cov_type):
     """Wooldridge実データ（wage1/gpa2/mroz）でのstatsmodels照合
     （Rとの照合は`test_ols_crosscheck.py::test_wooldridge_matches_r`）。
     """
     y, x = WOOLDRIDGE_CASES[dataset_name]
-    df = load_wooldridge(dataset_name)
+    df = load_wooldridge_dataset(dataset_name)
     options = OLSOptions(cov_type=cov_type)
     res = OLS(with_row_time(df), y=y, x=x, options=options).fit()
 
@@ -445,9 +435,7 @@ def test_wooldridge_matches_statsmodels(
     )
 
 
-def test_wooldridge_wage1_region_cluster_matches_statsmodels(
-    fixtures, load_wooldridge
-):
+def test_wooldridge_wage1_region_cluster_matches_statsmodels(fixtures):
     """wage1の実カテゴリ列（northcen/south/westダミーから合成したregion、
     基準カテゴリnortheast、4グループ・不均衡サイズ）でのクラスターロバストSE。
     疑似グループ（行番号%N）ではなく実データに由来するグループ構造での検証
@@ -455,7 +443,7 @@ def test_wooldridge_wage1_region_cluster_matches_statsmodels(
     と同じ発想、こちらはstatsmodels側）。params/std_errorsに加えt値・p値・信頼区間・
     適合度統計量も検証する。
     """
-    df = load_wooldridge("wage1")
+    df = load_wooldridge_dataset("wage1")
     wage1_y, wage1_x = WOOLDRIDGE_CASES["wage1"]
     df = with_wage1_region(df)
     options = OLSOptions(cov_type="cluster", cluster="region")
@@ -473,15 +461,13 @@ def test_wooldridge_wage1_region_cluster_matches_statsmodels(
     )
 
 
-def test_wooldridge_prminwge_hac_matches_statsmodels(
-    fixtures, load_wooldridge
-):
+def test_wooldridge_prminwge_hac_matches_statsmodels(fixtures):
     """時系列の実データ（Wooldridge `prminwge`、年次昇順でn=38）でのHAC。
     横断面データ（wage1/gpa2/mroz）では検証できないHACを実データで確認する。ラグは
     自動選択に任せ、行順をそのまま時間順（`hac_time`）にする（Rとの照合は
     `test_ols_crosscheck.py::test_wooldridge_prminwge_hac_matches_r`）。
     """
-    df = load_wooldridge("prminwge")
+    df = load_wooldridge_dataset("prminwge")
     y, x = WOOLDRIDGE_HAC_CASES["prminwge"]
     options = OLSOptions(cov_type="hac", hac_time=ROW_TIME)
     res = OLS(
@@ -510,14 +496,17 @@ def test_statistics_match_live_statsmodels(dataset, cov_type):
     sm_res = sm_fit(dataset, cov_type)
     our_res = our_fit(dataset, cov_type)
 
-    for name, sm_val in zip(["const", "x1", "x2"], sm_res.params):
-        _assert_close(
-            our_res.params[name], sm_val, f"[{cov_type}] params/{name}"
-        )
-    for name, sm_val in zip(["const", "x1", "x2"], sm_res.bse):
-        _assert_close(
-            our_res.std_errors[name], sm_val, f"[{cov_type}] se/{name}"
-        )
+    names = ["const", "x1", "x2"]
+    _assert_dict_close(
+        our_res.params,
+        dict(zip(names, sm_res.params, strict=True)),
+        f"[{cov_type}] params",
+    )
+    _assert_dict_close(
+        our_res.std_errors,
+        dict(zip(names, sm_res.bse, strict=True)),
+        f"[{cov_type}] se",
+    )
     if cov_type == "classical":
         _assert_close(our_res.r_squared, sm_res.rsquared, "r_squared")
         _assert_close(
@@ -553,14 +542,12 @@ def test_wide_dataset_per_name_statistics_match_statsmodels(
 
 
 @pytest.mark.parametrize("case_name", list(EXACT_CLUSTER_CASES))
-def test_cluster_badly_scaled_real_data_matches_exact_values(
-    load_wooldridge, case_name
-):
+def test_cluster_badly_scaled_real_data_matches_exact_values(case_name):
     """列のスケール・相関が大きい実データで、クラスターロバストの係数・標準誤差・全体Fが
     有理数の厳密値と一致すること。`card_poly`（経験年数の4次多項式）は、`X'X`を明示的に
     反転してサンドイッチを組む経路では全体Fがずれる設計で、その経路の再発を検出する。
     """
-    df, case = load_exact_cluster_case(load_wooldridge, case_name)
+    df, case = load_exact_cluster_case(case_name)
     assert df[REGION].n_unique() == case.n_clusters
     exact, f_exact = exact_cluster_inference(df, case, weighted=False)
 
@@ -573,7 +560,9 @@ def test_cluster_badly_scaled_real_data_matches_exact_values(
 
     assert res.param_names == ["const", *case.x]
     label = f"{case_name}/cluster/exact"
-    for name, beta, se in zip(res.param_names, exact.beta, exact.se):
+    for name, beta, se in zip(
+        res.param_names, exact.beta, exact.se, strict=True
+    ):
         assert_close(
             res.params[name],
             beta,

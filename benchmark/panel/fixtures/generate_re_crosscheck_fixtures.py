@@ -64,7 +64,7 @@ classical/hc1はバランスパネルでは`re.json`側の`linearmodels`の`f_st
 
 全シナリオでplm自身のREが参照値のため、標準誤差・推論統計量・F統計量・ハウスマン検定は
 全シナリオ機械精度で比較する
-（`tests/support/_tolerances_panel.py`の`re_crosscheck`参照。ハウスマン検定の
+（`tests/support/common/_tolerances_panel.py`の`re_crosscheck`参照。ハウスマン検定の
 `high_condition_number`だけは専用の許容誤差）。
 
 ## aic/bic/log_likelihoodを含まない理由
@@ -396,7 +396,7 @@ def build_fixtures() -> dict:
             "sandwich::vcovCL(HC1, cadjust)を当てた値（クラスター列は"
             "都度動的付与、バランスパネルのみ）。"
             "テストコード側では標準誤差・推論統計量・ハウスマン検定を全シナリオ"
-            "機械精度で比較する（tests/support/_tolerances_panel.pyの"
+            "機械精度で比較する（tests/support/common/_tolerances_panel.pyの"
             "re_crosscheck参照）。t検定"
             "（test_stats/p_values/conf_int）はplmの既定であるz検定（漸近正規"
             "近似）ではなく、本実装と同じt分布（hc2/hc3はdf_resid、clusterはG-1、"

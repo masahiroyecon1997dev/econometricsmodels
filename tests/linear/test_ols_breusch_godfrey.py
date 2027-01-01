@@ -27,12 +27,11 @@ import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import approx_param, raises_error
+from _hac_helpers import ROW_TIME, with_row_time
 from _helpers import (
     CASE_SPELLINGS,
-    ROW_TIME,
+    load_wooldridge_dataset,
     with_cluster_groups,
-    with_row_time,
-    wooldridge_loader,
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (
@@ -101,11 +100,6 @@ def reference() -> dict:
 def crosscheck() -> dict:
     path = BENCHMARKS_DIR / "ols_breusch_godfrey_crosscheck.json"
     return json.loads(path.read_text())
-
-
-@pytest.fixture(scope="module")
-def load_wooldridge():
-    return wooldridge_loader()
 
 
 @pytest.fixture
@@ -555,12 +549,14 @@ def test_matches_statsmodels(reference, scenario):
 
 
 @pytest.mark.parametrize("case", list(BG_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_statsmodels(reference, load_wooldridge, case):
+def test_wooldridge_matches_statsmodels(reference, case):
     """時間列で並べ替えたデータ（行を無作為に並べ替えて時間列を渡す）でも、時間順に
     並べたstatsmodelsと一致する。"""
     dataset, formula, time = BG_WOOLDRIDGE_CASES[case]
     y, x_cols = _parse_formula(formula)
-    df = load_wooldridge(dataset).sample(fraction=1.0, shuffle=True, seed=3)
+    df = load_wooldridge_dataset(dataset).sample(
+        fraction=1.0, shuffle=True, seed=3
+    )
     fitted = OLS(df, y=y, x=x_cols).fit()
     _check_against(fitted, time, reference["wooldridge"][case], case)
 
@@ -614,10 +610,12 @@ def test_no_intercept_matches_r(crosscheck, scenario):
 
 
 @pytest.mark.parametrize("case", list(BG_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_r(crosscheck, load_wooldridge, case):
+def test_wooldridge_matches_r(crosscheck, case):
     dataset, formula, time = BG_WOOLDRIDGE_CASES[case]
     y, x_cols = _parse_formula(formula)
-    df = load_wooldridge(dataset).sample(fraction=1.0, shuffle=True, seed=3)
+    df = load_wooldridge_dataset(dataset).sample(
+        fraction=1.0, shuffle=True, seed=3
+    )
     fitted = OLS(df, y=y, x=x_cols).fit()
     _check_against_r(fitted, time, crosscheck["wooldridge"][case], case)
 

@@ -25,7 +25,7 @@ exclude_docs: |
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
-  # 系統（engine/src/の linear・nonlinear・iv・panel）ごとにまとめる。
+  # 教科書の区分（手法が扱う問題）でまとめる。engine/src/の系統には合わせない。
   - Models:
       - Linear models:
           - OLS:
@@ -36,7 +36,7 @@ nav:
               - Usage: usage/wls.md
               - Options and results: api/wls.md
               - Definitions: methods/wls.md
-      - Nonlinear models:
+      - Discrete choice models:
           - Logit:
               - Usage: usage/logit.md
               - Options and results: api/logit.md
@@ -45,14 +45,6 @@ nav:
               - Usage: usage/probit.md
               - Options and results: api/probit.md
               - Definitions: methods/probit.md
-          - Tobit:
-              - Usage: usage/tobit.md
-              - Options and results: api/tobit.md
-              - Definitions: methods/tobit.md
-          - Heckman:
-              - Usage: usage/heckman.md
-              - Options and results: api/heckman.md
-              - Definitions: methods/heckman.md
           - MultinomialLogit:
               - Usage: usage/multinomial_logit.md
               - Options and results: api/multinomial_logit.md
@@ -65,12 +57,21 @@ nav:
               - Usage: usage/ordered_probit.md
               - Options and results: api/ordered_probit.md
               - Definitions: methods/ordered_probit.md
+      - Censoring and sample selection:
+          - Tobit:
+              - Usage: usage/tobit.md
+              - Options and results: api/tobit.md
+              - Definitions: methods/tobit.md
+          - Heckman:
+              - Usage: usage/heckman.md
+              - Options and results: api/heckman.md
+              - Definitions: methods/heckman.md
       - Instrumental variables:
           - IV:
               - Usage: usage/iv.md
               - Options and results: api/iv.md
               - Definitions: methods/iv.md
-      - Panel models:
+      - Panel data models:
           - FE:
               - Usage: usage/fe.md
               - Options and results: api/fe.md

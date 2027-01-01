@@ -79,8 +79,8 @@ test = [
     # 直接importするため明示し、数値が変わらないよう`==`で固定する。
     "scipy==1.18.1",
     "ruff==0.17.8",
-    # Wooldridge実データでのクロスチェックテスト用（tests/support/_helpers.pyの
-    # wooldridge_loader）。標準CIで確実に実行されるよう
+    # Wooldridge実データでのクロスチェックテスト用（tests/support/common/_helpers.pyの
+    # load_wooldridge_dataset）。標準CIで確実に実行されるよう
     # 専用グループからここへ移した。依存はpandasのみで、statsmodels/linearmodels経由で既に
     # 間接的に入っているため追加コストはwooldridge本体のwheelのみ。実データ
     # 自体はこのパッケージのwheel内に留まりリポジトリへは再配布しないため、
@@ -126,7 +126,7 @@ line-length = 79
 [tool.ruff.format]
 exclude = ["docs/**/*.md"]
 
-# テストの数値比較は`tests/support/_assertions.py`の`assert_close`等と、
+# テストの数値比較は`tests/support/common/_assertions.py`の`assert_close`等と、
 # `TOLERANCES`の名前付き許容誤差で行う（`.claude/rules/testing-layout.md`「数値の比較」）。
 [tool.ruff.lint]
 extend-select = ["TID251"]
@@ -137,13 +137,23 @@ extend-select = ["TID251"]
 # pytest実行時にsys.pathへ載せるパス。
 # - "."   : `import benchmark.<系統>....` を1経路で解決（旧: 各テストファイルの
 #           `sys.path.insert`＋devcontainerのPYTHONPATHを全廃したもの）。
-# - "tests/support": 共有ヘルパー・系統別ヘルパー（`tests/support/_helpers.py` 等）の置き場。
-#           `tests/` の全サブディレクトリのテストが `from _helpers import ...` 等の
-#           裸importで解決できるようにする（サブディレクトリからでも1経路）。
+# - "tests/support/*": テストのヘルパーの置き場。1つの系統だけが使うものはその系統の
+#           ディレクトリ、2系統以上が使うものは`common/`に置く。`tests/` の全サブ
+#           ディレクトリのテストが `from _helpers import ...` 等の裸importで解決できる
+#           ようにする（モジュール名は全ディレクトリを通して一意にする）。
 # `pythonpath`はpytestだけが読み、VSCodeのPylanceは読まない。ディレクトリを足すときは
 # .vscode/settings.jsonの`python.analysis.extraPaths`にも足す（直下の"."は不要）。
 [tool.pytest.ini_options]
-pythonpath = [".", "tests/support"]
+pythonpath = [
+    ".",
+    "tests/support/common",
+    "tests/support/linear",
+    "tests/support/nonlinear",
+    "tests/support/iv",
+    "tests/support/panel",
+    "tests/support/causal",
+    "tests/support/cross_method",
+]
 # 1テストの上限（秒）。最も遅いテスト（test_gil_release.py）がローカルで約27秒、CIは数倍遅いので、
 # 十分に余裕を持たせた値にする。超えると全スレッドのスタックを出してプロセスごと終了する。
 # `thread`方式にするのは、Rustの反復で止まっていると、PythonのSIGALRMのハンドラが

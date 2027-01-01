@@ -440,6 +440,12 @@ FE-GMM has no single clean reference: `fixest` and `linearmodels.PanelOLS` have 
     - The cluster `G - 1` degrees of freedom are additionally checked against statsmodels, but the Driscoll-Kraay `t_periods - 1` degrees of freedom have no second reference.
     - Within / between / overall R² are checked against linearmodels and against the hand-written implementation (plm has no equivalent). The between R² on an unbalanced panel weights the entity means by their number of observations, which linearmodels does not, so there the hand-written implementation is its only reference.
 
+### DID
+
+- **Staggered adoption has one reference.** The `fixest` cross-check is a two-way fixed effects event study, which equals ATT(g,t) only when all treated units start in the same period, on a balanced panel or repeated cross sections, with never-treated controls. Staggered designs, unbalanced panels, the effects by cohort and by calendar period and the counts are compared with `did` only.
+- **Values computed from the definitions in R, with limited independence.** The reference script computes every aggregation from the definitions, and where `aggte` of `did` computes the same quantity it checks that the two agree and stores the value of `aggte`. Three cases have no such counterpart, so the stored aggregations are the script's own computation: unbalanced panels (`did` averages all observations of each cell there, which is a different estimand; each ATT(g,t) is `DRDID::drdid_panel` on the units observed in both periods); `relative_time="values"` with unequally spaced periods and `anticipation` above 0 (`did` counts `anticipation` in time values); and the same with a base period of one cohort and an estimate of another on the same relative time (`did` also averages the zero of the base period).
+- **`event_study_cov` and `pre_trend_test()`** are not outputs of `did`. The reference script computes the covariance matrix from the influence functions (those of `aggte` where it applies) and the Wald statistic from that matrix. `fixest` is a second reference for both, for the designs of the cross-check.
+
 ## Where to look next
 
 - [Verification](verification.md): the reference implementations, the statistics compared, the tolerances and the test data.

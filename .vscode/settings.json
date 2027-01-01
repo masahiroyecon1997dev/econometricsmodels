@@ -5,7 +5,13 @@
     "benchmark/nonlinear",
     "benchmark/iv",
     "benchmark/performance",
-    "tests/support"
+    "tests/support/common",
+    "tests/support/linear",
+    "tests/support/nonlinear",
+    "tests/support/iv",
+    "tests/support/panel",
+    "tests/support/causal",
+    "tests/support/cross_method"
   ],
   "r.lsp.enabled": false
 }

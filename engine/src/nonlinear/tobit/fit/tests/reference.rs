@@ -5,6 +5,7 @@ use crate::nonlinear::common::MleFitOptions;
 use crate::nonlinear::common::SolverType;
 use crate::nonlinear::tobit::TobitEstimator;
 use crate::nonlinear::tobit::test_support::*;
+use crate::shared::normal::normal_sf;
 use statrs::distribution::ChiSquared;
 use statrs::distribution::ContinuousCDF;
 use statrs::distribution::Normal;
@@ -59,13 +60,13 @@ fn fit_computes_std_errors_test_stats_p_values_and_ci_matching_closed_form_for_i
     assert!((estimator.std_errors()[0] - expected_se_beta).abs() < 1e-6);
     assert!((estimator.std_errors()[1] - expected_se_sigma).abs() < 1e-6);
 
-    // z値・p値・信頼区間はstatrsのNormalで独立に検算する（本体実装と同じ計算式を
-    // 繰り返すのではなく、標準正規分布の性質から直接導出する）。
+    // z値・p値・信頼区間は標準正規分布の性質から直接導出して検算する。許容誤差が`1e-6`と緩いのは
+    // `expected_z`が解析解の値で、推定値の収束の誤差を含むため（`Φ`の精度は`shared/normal.rs`が固定する）。
     let normal = Normal::new(0.0, 1.0).unwrap();
     let z_crit = normal.inverse_cdf(0.975);
 
     let expected_z_beta = estimator.params()[0] / expected_se_beta;
-    let expected_p_beta = 2.0 * (1.0 - normal.cdf(expected_z_beta.abs()));
+    let expected_p_beta = 2.0 * normal_sf(expected_z_beta.abs());
     assert!((estimator.test_stats()[0] - expected_z_beta).abs() < 1e-6);
     assert!((estimator.p_values()[0] - expected_p_beta).abs() < 1e-6);
     assert!(
@@ -78,7 +79,7 @@ fn fit_computes_std_errors_test_stats_p_values_and_ci_matching_closed_form_for_i
     );
 
     let expected_z_sigma = estimator.sigma() / expected_se_sigma;
-    let expected_p_sigma = 2.0 * (1.0 - normal.cdf(expected_z_sigma.abs()));
+    let expected_p_sigma = 2.0 * normal_sf(expected_z_sigma.abs());
     assert!((estimator.test_stats()[1] - expected_z_sigma).abs() < 1e-6);
     assert!((estimator.p_values()[1] - expected_p_sigma).abs() < 1e-6);
     assert!(

@@ -7,6 +7,7 @@ use crate::nonlinear::logit::LogitEstimator;
 use crate::nonlinear::logit::LogitInput;
 use crate::nonlinear::logit::model::logistic;
 use crate::nonlinear::logit::test_support::*;
+use crate::shared::normal::normal_sf;
 use statrs::distribution::ChiSquared;
 use statrs::distribution::ContinuousCDF;
 use statrs::distribution::Normal;
@@ -125,7 +126,7 @@ fn fit_lr_statistic_can_be_negative_when_include_intercept_is_false() {
 /// 切片のみモデルは観測情報行列も閉じた形で書ける: 全観測で`p_i=ȳ`（closed form）
 /// なので、Hessianは`-Σp_i(1-p_i) = -n*ȳ*(1-ȳ)`というスカラーになり、
 /// `Var(θ̂) = -H⁻¹ = 1/(n*ȳ*(1-ȳ))`。z値・p値・信頼区間はこの分散から
-/// 標準正規分布（統計独立に`statrs::Normal`で検算）で導出できる。
+/// 標準正規分布（独立に`shared::normal`の`normal_sf`と`statrs`の分位点で検算）で導出できる。
 #[test]
 fn fit_computes_std_errors_test_stats_p_values_and_ci_matching_closed_form_for_intercept_only_model()
  {
@@ -157,10 +158,10 @@ fn fit_computes_std_errors_test_stats_p_values_and_ci_matching_closed_form_for_i
     let expected_z = estimator.params()[0] / expected_se;
     assert!((estimator.test_stats()[0] - expected_z).abs() < 1e-6);
 
-    // p値・信頼区間はstatrsのNormalで独立に検算する（本体実装と同じ計算式を
-    // 繰り返すのではなく、標準正規分布の性質から直接導出する）。
+    // p値・信頼区間は標準正規分布の性質から直接導出して検算する。許容誤差が`1e-6`と緩いのは
+    // `expected_z`が解析解の値で、推定値の収束の誤差を含むため（`Φ`の精度は`shared/normal.rs`が固定する）。
     let normal = Normal::new(0.0, 1.0).unwrap();
-    let expected_p = 2.0 * (1.0 - normal.cdf(expected_z.abs()));
+    let expected_p = 2.0 * normal_sf(expected_z.abs());
     assert!((estimator.p_values()[0] - expected_p).abs() < 1e-6);
 
     let z_crit = normal.inverse_cdf(0.975);

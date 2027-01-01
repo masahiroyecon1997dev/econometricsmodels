@@ -13,6 +13,7 @@ use crate::nonlinear::tobit::problem::TobitProblem;
 use crate::nonlinear::tobit::scaling::TobitScaling;
 use crate::nonlinear::tobit::test_support::*;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::normal::normal_sf;
 use argmin::core::Hessian;
 use faer::Mat;
 use statrs::distribution::ChiSquared;
@@ -145,11 +146,8 @@ fn fit_cov_params_is_symmetric_and_stats_are_internally_consistent() {
         let se = estimator.std_errors()[j];
         assert!((se - estimator.cov_params().get(j, j).sqrt()).abs() < 1e-9);
         assert!((estimator.test_stats()[j] - coef / se).abs() < 1e-9);
-        assert!(
-            (estimator.p_values()[j] - 2.0 * (1.0 - normal.cdf(estimator.test_stats()[j].abs())))
-                .abs()
-                < 1e-9
-        );
+        let expected_p = 2.0 * normal_sf(estimator.test_stats()[j].abs());
+        assert!((estimator.p_values()[j] - expected_p).abs() <= 1e-13 * expected_p);
         assert!((estimator.conf_lower()[j] - (coef - z_crit * se)).abs() < 1e-9);
         assert!((estimator.conf_upper()[j] - (coef + z_crit * se)).abs() < 1e-9);
     }

@@ -14,6 +14,7 @@
 use crate::panel::common::cluster_on_entity;
 use crate::shared::error::ClusterSetting;
 use crate::shared::kernel::HacKernel;
+use crate::shared::normal::normal_sf;
 use faer::Mat;
 use faer::prelude::Solve;
 use statrs::distribution::{ContinuousCDF, Normal};
@@ -483,8 +484,8 @@ fn inference_table_uses_the_normal_distribution() {
                 assert!((se - estimator.cov_params().get(j, j).sqrt()).abs() <= 1e-12 * se);
                 let z = beta / se;
                 assert!((estimator.test_stats().get(j, 0) - z).abs() <= 1e-12 * z.abs().max(1.0));
-                let p = 2.0 * (1.0 - normal.cdf(z.abs()));
-                assert!((estimator.p_values().get(j, 0) - p).abs() <= 1e-10);
+                let p = 2.0 * normal_sf(z.abs());
+                assert!((estimator.p_values().get(j, 0) - p).abs() <= 1e-12 * p);
                 assert!((estimator.conf_lower().get(j, 0) - (beta - z_crit * se)).abs() <= 1e-10);
                 assert!((estimator.conf_upper().get(j, 0) - (beta + z_crit * se)).abs() <= 1e-10);
             }

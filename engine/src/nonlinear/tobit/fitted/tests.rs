@@ -5,8 +5,8 @@
 //! - `censoring_check.rs`: 打ち切りの適合度確認
 
 use crate::nonlinear::tobit::TobitInput;
+use crate::shared::normal::{normal_cdf, normal_sf};
 use statrs::distribution::Continuous;
-use statrs::distribution::ContinuousCDF;
 use statrs::distribution::Normal;
 
 mod censoring_check;
@@ -67,18 +67,16 @@ pub(super) fn expected_observed_closed_form(
     match (lower, upper) {
         (Some(c), None) => {
             let z = (mu - c) / sigma;
-            normal.cdf(z) * mu + sigma * normal.pdf(z) + (1.0 - normal.cdf(z)) * c
+            normal_cdf(z) * mu + sigma * normal.pdf(z) + normal_sf(z) * c
         }
         (None, Some(c)) => {
             let z = (c - mu) / sigma;
-            normal.cdf(z) * mu - sigma * normal.pdf(z) + (1.0 - normal.cdf(z)) * c
+            normal_cdf(z) * mu - sigma * normal.pdf(z) + normal_sf(z) * c
         }
         (Some(c1), Some(c2)) => {
             let za = (c1 - mu) / sigma;
             let zb = (c2 - mu) / sigma;
-            normal.cdf(za) * c1
-                + (1.0 - normal.cdf(zb)) * c2
-                + (normal.cdf(zb) - normal.cdf(za)) * mu
+            normal_cdf(za) * c1 + normal_sf(zb) * c2 + (normal_cdf(zb) - normal_cdf(za)) * mu
                 - sigma * (normal.pdf(zb) - normal.pdf(za))
         }
         (None, None) => unreachable!("TobitInput::from_columns rejects both-None bounds"),
@@ -93,11 +91,10 @@ pub(super) fn prob_uncensored_closed_form(
     lower: Option<f64>,
     upper: Option<f64>,
 ) -> f64 {
-    let normal = Normal::new(0.0, 1.0).unwrap();
     match (lower, upper) {
-        (Some(c), None) => normal.cdf((mu - c) / sigma),
-        (None, Some(c)) => normal.cdf((c - mu) / sigma),
-        (Some(c1), Some(c2)) => normal.cdf((c2 - mu) / sigma) - normal.cdf((c1 - mu) / sigma),
+        (Some(c), None) => normal_cdf((mu - c) / sigma),
+        (None, Some(c)) => normal_cdf((c - mu) / sigma),
+        (Some(c1), Some(c2)) => normal_cdf((c2 - mu) / sigma) - normal_cdf((c1 - mu) / sigma),
         (None, None) => unreachable!("TobitInput::from_columns rejects both-None bounds"),
     }
 }

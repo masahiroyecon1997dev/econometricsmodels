@@ -408,6 +408,31 @@ cross-checking results against a trusted, established package.
 Before 1.0, breaking changes may be introduced in minor version releases,
 not just major ones.
 
+## Attribution and Rights
+
+econometricsmodels is an independent project. It is not affiliated with or
+endorsed by any of the software projects, authors or publishers named in its
+documentation. Product and package names belong to their respective owners.
+
+- **Reference implementations.** statsmodels, linearmodels, the R packages and
+  other software named in the documentation are used to check numerical
+  results. Their source code is not included in this package, and each remains
+  under its own license.
+- **Data.** Some tests load datasets that accompany J. M. Wooldridge's
+  *Introductory Econometrics* through the third-party `wooldridge` package.
+  The datasets are not included in this repository or in the distributed
+  packages; only values computed from them are stored. Rights to the data
+  remain with their original owners.
+- **Published tables.** The Stock-Yogo critical values are transcribed from
+  Tables 1 and 2 of Stock and Yogo, NBER Technical Working Paper 284.
+- **Dependencies.** The licenses of the Rust crates compiled into the package
+  are listed in `THIRD-PARTY-LICENSES.html`, shipped with each distribution.
+
+If you hold rights to any material here and believe that it is used or
+credited incorrectly, please open a
+[GitHub issue](https://github.com/masahiroyecon1997dev/econometricsmodels/issues).
+It will be reviewed, and corrected or removed where appropriate.
+
 ## Documentation / Links
 
 - [Documentation](https://masahiroyecon1997dev.github.io/econometricsmodels/) — usage guides and full API reference

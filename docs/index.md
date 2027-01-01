@@ -57,6 +57,7 @@ print(result.params_table())  # a list of dicts, ready for polars or json.dumps
 | FE | Panel data, with entity (and optionally time) effects, given as `effects`, that may be correlated with the regressors | [Usage](usage/fe.md) | [Options and results](api/fe.md) | [Definitions](methods/fe.md) |
 | RE | Panel data, with entity (and optionally time) effects, given as `effects`, assumed uncorrelated with the regressors; time-invariant regressors are allowed; also fits a model without regressors for the intraclass correlation | [Usage](usage/re.md) | [Options and results](api/re.md) | [Definitions](methods/re.md) |
 | FEIV | As FE, but one or more regressors are endogenous and you have excluded instruments (fixed effects two-stage least squares or GMM, with the `estimator` option as in IV) | [Usage](usage/fe_iv.md) | [Options and results](api/fe_iv.md) | [Definitions](methods/fe_iv.md) |
+| DID | A treatment starts at some time for some units and not for others (a policy, a program), possibly at different times, and the outcome is observed before and after (panel data or repeated cross sections) | [Usage](usage/did.md) | [Options and results](api/did.md) | [Definitions](methods/did.md) |
 
 Each method has three pages: **Usage** (examples), **Options and results** (the arguments, options and result fields) and **Definitions** (the estimator, the covariance types, the test distributions, the fit statistics and the diagnostics). [Getting Started](getting-started.md) introduces the conventions all of them share.
 

@@ -39,16 +39,21 @@ pub fn check_dataframe(ob: &Bound<'_, PyAny>, param_name: &str) -> PyResult<()> 
     )))
 }
 
-/// polarsの`DataFrame`の全列を取り込もうとすると、panicまたは失敗するdtype（Pythonの
-/// クラス名）。取り込めないので、推定に使う列として指名されたときは`ValidationError`にし、
-/// 指名されなければ読まない（`docs/guide/accepted-data.md`「指名した列だけ読む」）。
-/// `pyo3-polars`が列の取り込みで使うpolarsの機能（`engine_pybind/Cargo.toml`の`dtype-*`）に
-/// 合わせて保つ。
+/// 取り込まないdtype（Pythonのクラス名）。推定に使う列として指名されたときは
+/// `ValidationError`にし、指名されなければ読まない（`docs/guide/accepted-data.md`
+/// 「指名した列だけ読む」）。
 ///
-/// `Extension`（`pl.Extension(name, storage)`）は、`dtype-*`の機能とは関係なく、ストレージ型に
-/// かかわらず取り込めない（`pyo3-polars`が使うFFIの取り込みで、polarsが`ComputeError`にする）
-/// ので、全体を1つのdtypeとして拒否する。
-const UNREADABLE_DTYPES: &[&str] = &["UInt128", EXTENSION_LABEL];
+/// `UInt128`と`Extension`は、取り込むとpanicまたは失敗する。`pyo3-polars`が列の取り込みで使う
+/// polarsの機能（`engine_pybind/Cargo.toml`の`dtype-*`）に合わせて保つ。`Extension`
+/// （`pl.Extension(name, storage)`）は、`dtype-*`の機能とは関係なく、ストレージ型にかかわらず
+/// 取り込めない（`pyo3-polars`が使うFFIの取り込みで、polarsが`ComputeError`にする）。
+///
+/// ネスト型（`List`・`Array`・`Struct`・`Map`）は数値・キー・時刻順のどの役割にも使えないので、
+/// 内側の型にかかわらず取り込まない。取り込むと、内側の型やチャンクの分かれ方によって失敗する。
+/// `List`・`Array`は、内側の値が`Enum`・`Categorical`で値の無いチャンクがあると、polarsの取り込みで
+/// 行数が壊れるかpanicする（内側の値のチャンクから空のものが落ち、外側のチャンクと対応しなく
+/// なる）。`Map`は、キー・値が`UInt128`・`Extension`だとpanicする。
+const UNREADABLE_DTYPES: &[&str] = &["UInt128", "List", "Array", "Struct", "Map", EXTENSION_LABEL];
 
 /// `Extension`のdtypeの呼び名（エラーメッセージに出す）。
 const EXTENSION_LABEL: &str = "Extension";
@@ -67,54 +72,24 @@ fn is_registered_extension(class: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(false)
 }
 
-/// polarsのdtype（Pythonのオブジェクト）が、取り込めないdtype（[`UNREADABLE_DTYPES`]）そのもの、
-/// または`List`・`Array`の内側の型・`Struct`のフィールドの型として含んでいれば、エラーに出す
-/// dtypeの呼び名を返す。`UInt128`そのものは`UInt128`、`List(UInt128)`のように中に含むネスト型は
-/// `List`（最上位の型名。ネスト型は数値・キーのどの役割にも使えない）。
+/// polarsのdtype（Pythonのオブジェクト）が取り込まないdtype（[`UNREADABLE_DTYPES`]）なら、
+/// エラーに出すdtypeの呼び名を返す。ネスト型は内側の型を辿らず、`List(UInt128)`は`List`の
+/// ように最上位の型名になる。登録した拡張型は、クラス名によらず`Extension`になる。
 ///
-/// dtypeの文字列表現（`str(dtype)`）の部分一致では判定しない。`Enum`のカテゴリ名や`Struct`の
-/// フィールド名のように、利用者が決めた文字列が表現に入るdtypeがあり、`UInt128`という名前の
-/// カテゴリを持つ`Enum`を取り込めないdtypeと取り違えるため。クラス名と型の構造だけを見る。
-/// 内側の型を持つのは組み込みの`List`・`Array`・`Struct`だけ。`Extension`はストレージ型を
-/// 辿らずに拒否し（登録した拡張型も`Extension`として）、`List`・`Array`・`Struct`の中にあれば
-/// 外側の型名で拒否する。
+/// dtypeの文字列表現（`str(dtype)`）の部分一致では判定しない。`Enum`のカテゴリ名のように、
+/// 利用者が決めた文字列が表現に入るdtypeがあり、`UInt128`という名前のカテゴリを持つ`Enum`を
+/// 取り込めないdtypeと取り違えるため。クラス名だけを見る。
 ///
 /// Pythonのオブジェクトを受けるので、Rustの単体テストは書けない。検証は
 /// `tests/cross_method/test_key_columns.py`と`tests/cross_method/test_input_dtypes.py`にある。
 fn unreadable_label(dtype: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
     let class = dtype.call_method0("base_type")?;
-    let name: String = class.getattr("__name__")?.extract()?;
-    if UNREADABLE_DTYPES.contains(&name.as_str()) {
-        return Ok(Some(name));
-    }
+    // 登録した拡張型のクラス名は利用者が決めるので、クラス名より先に継承関係で判定する。
     if is_registered_extension(&class)? {
         return Ok(Some(EXTENSION_LABEL.to_string()));
     }
-    // `List`・`Array`は`inner`、`Struct`は`fields`（各`Field`の`dtype`）に内側の型を持つ。
-    // 型名で絞るのは、他のdtypeにたまたま同名の属性があっても辿らないため。
-    match name.as_str() {
-        "List" | "Array" => {
-            if let Some(inner) = dtype.getattr_opt("inner")?
-                && !inner.is_none()
-                && unreadable_label(&inner)?.is_some()
-            {
-                return Ok(Some(name));
-            }
-        }
-        "Struct" => {
-            if let Some(fields) = dtype.getattr_opt("fields")?
-                && !fields.is_none()
-            {
-                for field in fields.try_iter()? {
-                    if unreadable_label(&field?.getattr("dtype")?)?.is_some() {
-                        return Ok(Some(name));
-                    }
-                }
-            }
-        }
-        _ => {}
-    }
-    Ok(None)
+    let name: String = class.getattr("__name__")?.extract()?;
+    Ok(UNREADABLE_DTYPES.contains(&name.as_str()).then_some(name))
 }
 
 /// 目印の列の名前（[`UNREADABLE_MARKER`]に続けてdtypeの呼び名と元の列名を`\u{1}`で区切る）。
@@ -148,7 +123,7 @@ pub struct SelectedData {
 ///
 /// 指名されない列は、dtypeにかかわらず読まない（`pyo3-polars`が全列を取り込むと、ネスト列や
 /// 取り込めないdtypeの列が未使用でも失敗するため）。`columns`にあって`ob`に無い列は取り込まない
-/// （後で列を引く側が`COLUMN_NOT_FOUND`にする）。取り込めないdtype（[`UNREADABLE_DTYPES`]）の列は
+/// （後で列を引く側が`COLUMN_NOT_FOUND`にする）。取り込まないdtype（[`UNREADABLE_DTYPES`]）の列は
 /// 目印の列に置き換え、引く側が`COLUMN_UNSUPPORTED_DTYPE`にする。どちらも、検査の順序は列を引く
 /// 位置で決まる。
 ///

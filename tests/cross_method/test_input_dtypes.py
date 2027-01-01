@@ -8,11 +8,14 @@ dtypeごとの許可・拒否の方針は`docs/guide/accepted-data.md`が正本�
 
 from __future__ import annotations
 
+import io
+
 import numpy as np
 import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close
 from _dtype_helpers import (
+    MAP_DTYPES,
     NON_NUMERIC_DTYPES,
     NUMERIC_DTYPES,
     UNUSED_COLUMN_DTYPES,
@@ -795,6 +798,7 @@ def test_hac_time_keeps_order_of_values_that_collapse_in_float64(
         (pl.List(pl.UInt128), "List"),
         (pl.Array(pl.UInt128, 2), "Array"),
         (pl.Struct({"a": pl.UInt128}), "Struct"),
+        *MAP_DTYPES,
     ],
     ids=lambda v: v if isinstance(v, str) else None,
 )
@@ -1071,3 +1075,178 @@ def _assert_hac_dependent_stats_match(result, expected) -> None:
 
 def _assert_hac_close(ours, ref, label) -> None:
     assert_dict_close(ours, ref, label, rtol=RTOL_HAC_TIME, atol=0.0)
+
+
+# ── 複数のチャンクに分かれたネスト型の列 ─────────────────────────────
+# `List`・`Array`の列を指名したとき、チャンクの分かれ方によらず
+# `COLUMN_UNSUPPORTED_DTYPE`になる。内側の値が`Enum`・`Categorical`で、値の
+# 無いチャンクがある列は、取り込むとpolarsの中で行数が壊れるかpanicする。
+
+_ENUM_LIST = pl.List(pl.Enum(["a", "b"]))
+
+
+def _chunked(dtype: pl.DataType, *parts: list) -> pl.Series:
+    """`parts`の値を持つチャンクを連結し直さずに並べた`dtype`の列`col`。"""
+    return pl.concat(
+        [pl.Series("col", part, dtype=dtype) for part in parts],
+        rechunk=False,
+    )
+
+
+CHUNKED_NESTED_COLUMNS = {
+    # `shift`は、欠損値1行と残りの2チャンクになる
+    "shift": (
+        lambda: pl.Series("col", [["a"]] * N, dtype=_ENUM_LIST).shift(1),
+        "List",
+    ),
+    "categorical-null-last": (
+        lambda: _chunked(pl.List(pl.Categorical), [["a"]] * (N - 1), [None]),
+        "List",
+    ),
+    "empty-list-first": (
+        lambda: _chunked(_ENUM_LIST, [[]], [["a"]] * (N - 1)),
+        "List",
+    ),
+    # 欠損値の後ろのチャンクが、その次のチャンクより長い
+    "null-then-shorter-chunks": (
+        lambda: _chunked(_ENUM_LIST, [None], [["a"]] * 40, [["a"]] * (N - 41)),
+        "List",
+    ),
+    "nested-list-null-first": (
+        lambda: _chunked(pl.List(_ENUM_LIST), [None], [[["a"]]] * (N - 1)),
+        "List",
+    ),
+    "zero-width-array": (
+        lambda: _chunked(
+            pl.Array(pl.Enum(["a", "b"]), 0), [[]] * 30, [[]] * (N - 30)
+        ),
+        "Array",
+    ),
+}
+
+
+def _chunked_nested_column(name: str) -> tuple[pl.Series, str]:
+    build, label = CHUNKED_NESTED_COLUMNS[name]
+    column = build()
+    # 連結し直されると、このテストは何も確かめなくなる
+    assert column.n_chunks() > 1
+    assert len(column) == N
+    return column, label
+
+
+@pytest.mark.parametrize("name", list(CHUNKED_NESTED_COLUMNS))
+def test_chunked_nested_column_is_rejected_by_dtype(roles_frame, name):
+    column, label = _chunked_nested_column(name)
+    df = roles_frame.with_columns(column)
+
+    with raises_error(
+        ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
+        column="col",
+        dtype=label,
+        argument="x",
+        data_argument="data",
+    ):
+        OLS(df, "y", ["col"]).fit()
+
+
+# 列の使われ方ごとに、列を引く経路が異なる
+CHUNKED_ROLE_FITS = {
+    "cluster": (
+        "cluster",
+        lambda d: OLS(
+            d,
+            "y",
+            ["x1"],
+            options=OLSOptions(cov_type="cluster", cluster="col"),
+        ).fit(),
+    ),
+    "hac_time": (
+        "hac_time",
+        lambda d: HAC_FITS["OLS"](d, hac_time="col"),
+    ),
+    "entity-effects": (
+        "effects",
+        lambda d: FE(d, "y", ["x1"], ["col"]).fit(),
+    ),
+    "time-effects": (
+        "effects",
+        lambda d: FE(d, "y", ["x1"], ["entity", "col"]).fit(),
+    ),
+}
+
+
+@pytest.mark.parametrize("role", list(CHUNKED_ROLE_FITS))
+def test_chunked_nested_column_is_rejected_in_every_kind_of_role(
+    roles_frame, role
+):
+    argument, fit = CHUNKED_ROLE_FITS[role]
+    column, label = _chunked_nested_column("shift")
+
+    with raises_error(
+        ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
+        column="col",
+        dtype=label,
+        argument=argument,
+        data_argument="data",
+    ):
+        fit(roles_frame.with_columns(column))
+
+
+def test_chunked_nested_new_data_column_is_rejected_by_dtype(roles_frame):
+    result = OLS(roles_frame, "y", ["x1"]).fit()
+    column, label = _chunked_nested_column("shift")
+
+    with raises_error(
+        ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
+        column="x1",
+        dtype=label,
+        argument="x",
+        data_argument="new_data",
+    ):
+        result.predict(new_data=pl.DataFrame([column.alias("x1")]))
+
+
+# ── 組み込みのdtypeと同じ名前の拡張型 ────────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def extension_column_named_list() -> pl.Series:
+    """クラス名が`List`の拡張型の列`col`。
+
+    `pl.Series(dtype=...)`では作れないので、拡張型の列をIPCに書き、同じ拡張名で
+    クラスを登録してから読み戻す（登録はプロセスの間有効）。
+    """
+    extension_name = "extension_named_list"
+    buffer = io.BytesIO()
+    # NumPy配列から作ると、最古の対応版のpolarsでは拡張型が落ちて`Int64`になる
+    storage = pl.Series(
+        "col", list(range(N)), dtype=pl.Extension(extension_name, pl.Int64)
+    )
+    storage.to_frame().write_ipc(buffer)
+
+    def init(self) -> None:
+        pl.BaseExtension.__init__(self, extension_name, pl.Int64)
+
+    pl.register_extension_type(
+        extension_name,
+        type("List", (pl.BaseExtension,), {"__init__": init}),
+    )
+    buffer.seek(0)
+    column = pl.read_ipc(buffer)["col"]
+    assert column.dtype.base_type().__name__ == "List"
+    return column
+
+
+def test_extension_type_named_like_a_builtin_is_reported_as_extension(
+    roles_frame, extension_column_named_list
+):
+    df = roles_frame.with_columns(extension_column_named_list)
+
+    with raises_error(
+        ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
+        column="col",
+        dtype="Extension",
+        argument="x",
+        data_argument="data",
+    ):
+        OLS(df, "y", ["col"]).fit()

@@ -13,6 +13,7 @@ import pytest
 from _assertions import assert_dict_close, indexed
 from _dtype_helpers import (
     EXTENSION_DTYPES,
+    MAP_DTYPES,
     NESTED_LOOKALIKE_DTYPES,
     NESTED_UINT128_DTYPES,
     UNUSED_COLUMN_DTYPES,
@@ -422,6 +423,7 @@ def test_new_data_accepts_boolean_and_dummy_columns(
         *NESTED_UINT128_DTYPES,
         *NESTED_LOOKALIKE_DTYPES,
         *EXTENSION_DTYPES,
+        *MAP_DTYPES,
     ],
     ids=lambda v: str(v) if not isinstance(v, str) else None,
 )

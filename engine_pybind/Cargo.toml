@@ -42,11 +42,11 @@ pyo3 = { version = "=0.29.3" }
 # dtype featureは既定では無効で、無効なdtypeの列を取り込むと`PyDataFrame`への変換が
 # 失敗する（Int8/Int16/UInt8/UInt16/Float16/Array/Structは`cannot create series from ...`、
 # Int128/Decimal/UInt128はpanic）。ユーザーが数値データとして持ちうる型（`to_dummies()`が
-# 返すUInt8等）と、JSON/parquet由来のネスト列を読めるようにまとめて有効化する。有効化した型を
-# 推定に使えるかどうかは`column_extraction`のdtype検査が決める。UInt128は有効化せず（容量が
-# 増え、数値・キーの列として受け付ける方針でもない）、`column_extraction`が推定に指名された列
-# だけを取り込むことで、未使用の列にあっても影響しないようにしている（指名されたら
-# `COLUMN_UNSUPPORTED_DTYPE`。`UNREADABLE_DTYPES`）。
+# 返すUInt8等）を読めるようにまとめて有効化する。有効化した型を推定に使えるかどうかは
+# `column_extraction`のdtype検査が決める。UInt128は有効化せず（容量が増え、数値・キーの列
+# として受け付ける方針でもない）、`column_extraction`が推定に指名された列だけを取り込むことで、
+# 未使用の列にあっても影響しないようにしている。`UInt128`と、どの役割にも使えないネスト型は、
+# 指名されても取り込まずに`COLUMN_UNSUPPORTED_DTYPE`にする（`UNREADABLE_DTYPES`）。
 polars = { version = "=0.55.2", features = [
     "dtype-i8",
     "dtype-i16",

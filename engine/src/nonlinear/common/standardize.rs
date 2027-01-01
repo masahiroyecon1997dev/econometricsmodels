@@ -66,6 +66,16 @@ impl ColumnScale {
         }
     }
 
+    /// `k`列を何も変換しないスケール（平均0・標準偏差1、切片の列は無い）。すでに別の座標へ移した
+    /// 行列を、分離検出のように「列とそのスケール」を受け取る部品にそのまま渡すのに使う。
+    pub(crate) fn identity(k: usize) -> Self {
+        Self {
+            stds: vec![1.0; k],
+            means: vec![0.0; k],
+            has_intercept: false,
+        }
+    }
+
     /// 設計行列`x`を標準化する: `x̃ᵢⱼ = (xᵢⱼ - x̄ⱼ)/stdⱼ`（切片なしでは`x̄ⱼ=0`、切片列は無変換）。
     /// `fit`で求めたのと同じ`x`（または同じ列構成の設計行列）に適用する。
     pub fn standardize(&self, x: &Mat<f64>) -> Mat<f64> {

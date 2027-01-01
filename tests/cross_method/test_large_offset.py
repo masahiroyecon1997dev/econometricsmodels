@@ -12,7 +12,8 @@ OLS・WLSの区間は分散`x0'Vx0`が同じ桁落ちをするので、区間の
 
 分離検出は、切片（順序モデルは閾値）があれば列に定数を足しても判定が変わらないことを、分離した
 データが`code`付きのエラーになることで確かめる。分離していないデータは、上の照合が`fit()`の成功を
-前提にしているので兼ねる。
+前提にしているので兼ねる。切片なしのTobitは定数を足すと別のモデルになるが、分離させる列が残る限り
+分離は変わらないので、同じように確かめる。
 """
 
 from __future__ import annotations
@@ -364,6 +365,34 @@ def test_other_column_censoring_separation_is_detected_with_a_large_offset(
         pl.col("censored_only") - offset
     )
     _assert_censoring_separation(data, ["censored_only", "w_shifted"])
+
+
+@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize(
+    ("offset", "x"),
+    [
+        # 分離させる列の隣に、平均の大きい列。
+        (2**30, ["censored_only", "w_shifted"]),
+        # 定数の列を`x`に入れたモデル。
+        (2**23, ["one", "censored_only", "w_shifted"]),
+        # 平均の大きい2列の差が分離を作る。
+        (2**22, ["w_shifted", "w_plus_censored_only"]),
+    ],
+    ids=["dummy", "constant", "difference"],
+)
+def test_censoring_separation_is_detected_without_an_intercept(
+    offset: float, x: list[str], solver: str
+) -> None:
+    data = _separated_data(offset).with_columns(
+        pl.col("censored_only") - offset,
+        one=pl.lit(1.0),
+    )
+    data = data.with_columns(
+        w_plus_censored_only=pl.col("w_shifted") + pl.col("censored_only")
+    )
+    options = TobitOptions(lower=0.0, include_intercept=False, solver=solver)
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(data, y="censored", x=x, options=options).fit()
 
 
 @pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])

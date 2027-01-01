@@ -169,7 +169,8 @@ Driscoll-Kraay（DK）は入れない。期の数が大きいことを前提に�
 
 - **除く係数と、結果での知らせ方**: 次の係数は除き、除いた相対時点と理由を結果に載せる（パッケージは
   警告を出さないので、結果から分かるようにする）。engineの`PreTrendTest`は`relative_times`（検定した係数）と
-  `excluded`（相対時点と理由）を持つ。
+  `excluded`（相対時点と理由）を持つ。Pythonでは`excluded`を`list[dict]`にし、各行は`relative_time`と
+  `reason`（`"mixed_with_anticipation"`か`"zero_std_error"`）を持つ。
   - 予期の期の(g,t)も平均している係数（`relative_time="values"`で時点が不等間隔かつ`anticipation > 0`のときに
     起こる）。予期の期だけの係数は、初めから対象外なので載せない。
   - 標準誤差が丸め誤差の範囲で0の係数。
@@ -195,7 +196,9 @@ res.pre_trend_test()
 ```
 
 - **`params`は全体ATTの1件だけ**（キーは`"att"`）。`std_errors`・`test_stats`・`p_values`・`conf_int`・
-  `cov_params`・`params_table()`は他の手法と同じ形になる。
+  `cov_params`・`params_table()`は他の手法と同じ形になる。ただし、全体ATTの標準誤差が丸め誤差の範囲で0の
+  ときは、推論の値を`None`にする（内訳の表と同じ扱い。型は`float | None`になる。`params`の推定値は返し、
+  `fit()`はエラーにしない）。
 - **全体ATTは群ごとの集約**（群ごとに処置後の効果を平均し、群の大きさで重み付けする。R `did`の`aggte`の
   既定`type="group"`）。全体の値はこの1種類だけ。
 - **群の大きさは群の全単位**（パネルは個体、反復クロスセクションは行）。不均衡パネルでどの比較にも使われない
@@ -248,15 +251,13 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 
 ## 9. 実装時に確認する項目
 
-- 全体ATTの標準誤差が丸め誤差の範囲で0のとき、`std_errors`・`test_stats`・`p_values`・`conf_int`・
-  `cov_params`・`params_table()`が何を返すか（バインディングの段階で決める）。
 - `did`は、傾向スコアの最大値が0.999以上のセルと、対照の説明変数の積和が数値的に特異なセルを、警告して
   推定値なしにする。共変量のあるセルでこれに合わせるか（3.3節は、推定できないセルをエラーにし、対照は
   0.995で打ち切る）。
 
 ## 10. 進捗
 
-2026-12-31時点。全体の設計はIssue #391にも同じ内容がある（実装中の決定はコメントに記録した）。
+2027-01-01時点。全体の設計はIssue #391にも同じ内容がある（実装中の決定はコメントに記録した）。
 
 ### 10.1 段階
 
@@ -266,9 +267,9 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 | ATT(g,t)と標準誤差（バランスパネル、engine） | #838 | #880 | `feat/did`へマージ済み |
 | 不均衡パネル・反復クロスセクション（engine） | #839 | #883 | `feat/did`へマージ済み |
 | 集約・全体ATT・イベントスタディの共分散（engine） | #840 | #887 | `feat/did`へマージ済み |
-| 事前トレンド検定（engine） | #841 | | 実装済み（`feat/did-pre-trend`、PR前） |
-| engine_pybind | #842 | | **次** |
-| Pythonラッパー | #843 | | 未着手 |
+| 事前トレンド検定（engine） | #841 | #888 | `feat/did`へマージ済み |
+| engine_pybind | #842 | | 実装済み（`feat/did-bindings`、PR前） |
+| Pythonラッパー | #843 | | **次** |
 | 参照値とpytest（共変量なし） | #844 | | 未着手 |
 | 二重頑健推定（engine） | #845 | | 未着手 |
 | 共変量の公開 | #846 | | 未着手 |
@@ -279,7 +280,7 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 
 - worktreeは`.claude/worktrees/did`。作業ブランチは`feat/did`の先頭から切り、PRは`feat/did`向けのdraftで
   出す。
-- `dev`は`#840`の着手時に`feat/did`へ取り込んだ。バインディングの段階の前に、もう一度差分を確認する。
+- `dev`は`#840`と`#842`の着手時に`feat/did`へ取り込んだ。
 - コミット・push・PR・Issueへのコメントは、実行前に利用者の承認を得る。
 - コミット前に`rust-reviewer`と`testing-completeness-reviewer`の両方でレビューする。指摘を直したら、
   直した内容も再確認してもらう。
@@ -288,18 +289,29 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 - 別のセッションと並行するので、cargoは`CARGO_BUILD_JOBS=2 CARGO_PROFILE_DEV_DEBUG=0
   CARGO_PROFILE_TEST_DEBUG=0`で実行する。拡張は`export VIRTUAL_ENV="$PWD/.venv"`してから
   `uv run --no-sync maturin develop`でビルドする。
-- DIDのエラー`code`は、Pythonから送出できるまで`tests/support/_errors.py`の`UNREACHABLE_CODES`に置いている。
 
 ### 10.3 後の段階に残した点
 
-- **バインディング**: `y`の非有限値の拒否と、`relative_time="values"`を整数の時刻に限る検査はこの層で
-  行う。`time`と`treatment_time`の順位は2列の値を合わせて付ける（`engine/src/causal/CLAUDE.md`）。
-  `cohort_effects`の`n_treated`（群の全単位）と`group_time_effects`の`n_treated`（比較に使った件数）は
-  意味が違うので、docstringに書く。
-- **事前トレンド検定の公開（#842・#843）**: 結果は`ChiSquareFResult`の継承型にし、`excluded`と検定した
-  相対時点を落とさずに持たせる（5章）。docstringと公開ドキュメントに、係数が除かれる条件を書く。
-  `PRE_TREND_*`の3つの`code`も`UNREACHABLE_CODES`から移す。推定できない(g,t)は平均に入らず、相対時点ごと
-  消えると`excluded`にも載らないことも書く。
+- **Pythonラッパー（#843）**:
+  - `_lib.fit_did(data, y, treated, treatment_time, entity, time, options)`・`_lib.DIDOptions`・`DIDResult`がある。
+    表（`list[dict]`）と`event_study_cov`はそのまま公開できる形。時点の値（`cohort`・`time`）は元の列の値。
+  - `std_errors`・`test_stats`・`p_values`・`conf_lower`・`conf_upper`・`cov_params`は`None`を含みうる。
+    `params_table()`と`to_dict`系が`None`を通すことを確かめる。他の結果にある`cov_params_rank_deficient`は
+    持たせていないので、共通の基底クラスが読むかを確認する。
+  - `pre_trend_test()`の返り値（`PreTrendTestOutput`）は`ChiSquareFResult`の継承型に包み、
+    `relative_times`と`excluded`を落とさない（5章）。docstringに、係数が除かれる条件と、推定できない(g,t)は
+    平均に入らず、相対時点ごと消えると`excluded`にも載らないことを書く。
+  - `cohort_effects`の`n_treated`（群の全単位）と`group_time_effects`の`n_treated`（比較に使った件数）は
+    意味が違うので、docstringに書く。
+  - 空のデータは`TREATED_GROUP_EMPTY`になる（他の手法の行数不足の`code`とは異なる）。検証順の横断テストに
+    載せるときに扱いを確認する。
+  - 公開ガイド`docs/guide/validation.md`の検査順に、DIDの分を足す（`anticipation`の負値、
+    `repeated_cross_section`の指定、列の取り込み順`y`→`treated`→`time`→`treatment_time`→`entity`→`cluster`）。
+  - `Datetime("ns")`の時点は、結果の`cohort`・`time`の値がマイクロ秒に切り捨てられる（推定は区別する）。
+    公開ドキュメントに書くか決める。
+  - クラスを公開すると、横断テスト（署名の`entity: str | None`の例外、GILの`FITS`と
+    `docs/guide/performance.md`の表、結果の構造の`CASES`等）の対象になる。
+- **`n_trimmed`列**: 共変量の段階で足す（共変量が無ければ出さない状態で、#842時点の表には無い）。
 - **pytest**: 落としやすい項目はIssue #844のコメントにまとめた。
 - **事前トレンド検定の数値精度の限界**: 単位の数が係数の数より多いのにランクが足りない場合（処置が
   クラスター単位など）は、固有値の判定だけで検出する。`y`の水準が変動の1e10倍以上だと、丸め誤差で判定を

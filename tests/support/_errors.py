@@ -43,6 +43,21 @@ RAISED_CODES: set[str] = set()
 # 全`code`を対象にする。
 MIGRATED_CODES: frozenset[str] = frozenset(
     {
+        ErrorCode.ANTICIPATION_NEGATIVE,
+        ErrorCode.COLUMN_VARIES_WITHIN_ENTITY,
+        ErrorCode.NEVER_TREATED_GROUP_EMPTY,
+        ErrorCode.POST_TREATMENT_EFFECTS_NOT_ESTIMABLE,
+        ErrorCode.PRE_TREND_COEFFICIENTS_ALL_EXCLUDED,
+        ErrorCode.PRE_TREND_COVARIANCE_SINGULAR,
+        ErrorCode.PRE_TREND_PERIODS_EMPTY,
+        ErrorCode.RELATIVE_TIME_VALUES_UNSUPPORTED,
+        ErrorCode.REPEATED_CROSS_SECTION_REQUIRED,
+        ErrorCode.TIME_DUPLICATED_WITHIN_ENTITY,
+        ErrorCode.TREATED_GROUP_EMPTY,
+        ErrorCode.TREATED_OBSERVATIONS_WITHOUT_BASE_PERIOD,
+        ErrorCode.TREATMENT_INDICATOR_NOT_BINARY,
+        ErrorCode.TREATMENT_TIME_AFTER_LAST_PERIOD,
+        ErrorCode.TREATMENT_TIME_DTYPE_MISMATCH,
         ErrorCode.COLUMN_NOT_NULL_ON_UNSELECTED_ROWS,
         ErrorCode.COLUMN_NULL_ON_SELECTED_ROWS,
         ErrorCode.EXCLUSION_RESTRICTION_MISSING,
@@ -189,23 +204,6 @@ UNREACHABLE_CODES: dict[str, str] = {
     ErrorCode.SEPARATION_CHECK_FAILED: (
         "分離の判定の線形計画が数値的に完了しないときだけ。病的なデータでないと"
         "起きず、再現できる入力が作れない"
-    ),
-    # DIDはengineだけで、Pythonのクラスがまだ無い。クラスを公開するときに`MIGRATED_CODES`へ移す。
-    **dict.fromkeys(
-        (
-            ErrorCode.TREATMENT_INDICATOR_NOT_BINARY,
-            ErrorCode.TREATED_GROUP_EMPTY,
-            ErrorCode.COLUMN_VARIES_WITHIN_ENTITY,
-            ErrorCode.TREATMENT_TIME_AFTER_LAST_PERIOD,
-            ErrorCode.TIME_DUPLICATED_WITHIN_ENTITY,
-            ErrorCode.TREATED_OBSERVATIONS_WITHOUT_BASE_PERIOD,
-            ErrorCode.NEVER_TREATED_GROUP_EMPTY,
-            ErrorCode.POST_TREATMENT_EFFECTS_NOT_ESTIMABLE,
-            ErrorCode.PRE_TREND_PERIODS_EMPTY,
-            ErrorCode.PRE_TREND_COEFFICIENTS_ALL_EXCLUDED,
-            ErrorCode.PRE_TREND_COVARIANCE_SINGULAR,
-        ),
-        "DIDのPythonのAPIがまだ無いので送出できない（`engine`の単体テストが検査する）",
     ),
 }
 

@@ -1,3 +1,4 @@
+mod causal;
 mod iv;
 mod linear;
 mod nonlinear;
@@ -6,6 +7,7 @@ mod shared;
 
 use pyo3::prelude::*;
 
+use causal::did::{DIDOptions, DIDResult, DidColumns, PreTrendTestOutput};
 use iv::common::{IVOptions, IVResult};
 use linear::ols::{
     BreuschGodfreyTestOutput, BreuschPaganTestOutput, DurbinWatsonTestOutput, JarqueBeraTestOutput,
@@ -33,6 +35,66 @@ use shared::column_extraction::{
 };
 use shared::errors::{ComputationError, ValidationError, guard};
 use shared::option_values::extract_options;
+
+/// Entry point for DID (difference-in-differences) estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `treated`, `treatment_time`, `time`, and (if
+///     specified) `entity` and cluster columns.
+/// y : str
+///     Column name of the outcome.
+/// treated : str
+///     Column name of the 0/1 indicator of the treated group.
+/// treatment_time : str
+///     Column name of the time at which the treatment starts, with the same dtype as `time`.
+///     It must be null on the rows that are not treated.
+/// entity : str or None
+///     Column name of the entity, or `None` for repeated cross sections (together with
+///     `repeated_cross_section=True`).
+/// time : str
+///     Column name of the time period.
+/// options : DIDOptions
+///     Estimation options.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn fit_did(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    treated: &Bound<'_, PyAny>,
+    treatment_time: &Bound<'_, PyAny>,
+    entity: &Bound<'_, PyAny>,
+    time: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<DIDResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let columns = DidColumns {
+            y: extract_column_name(y, "y")?,
+            treated: extract_column_name(treated, "treated")?,
+            treatment_time: extract_column_name(treatment_time, "treatment_time")?,
+            entity: if entity.is_none() {
+                None
+            } else {
+                Some(extract_column_name(entity, "entity")?)
+            },
+            time: extract_column_name(time, "time")?,
+        };
+        let options: DIDOptions = extract_options(options, "options")?;
+        let mut names = vec![
+            columns.y.clone(),
+            columns.treated.clone(),
+            columns.treatment_time.clone(),
+            columns.time.clone(),
+        ];
+        names.extend(columns.entity.clone());
+        names.extend(options.data_columns());
+        let data = select_columns(data, "data", &names)?;
+        causal::did::fit(py, data, columns, &options)
+    })
+}
 
 /// Entry point for OLS estimation.
 ///
@@ -587,7 +649,7 @@ fn _restore_pickled(
             OrderedLogitOptions, OrderedLogitResult, OrderedProbitOptions, OrderedProbitResult,
             CategoryMarginalEffectsResult, MultinomialLogitOptions, MultinomialLogitResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
             IVOptions, IVResult, FEOptions, FEResult, FEIVOptions, FEIVResult, REOptions, REResult,
-            HeckmanOptions, HeckmanResult,
+            HeckmanOptions, HeckmanResult, DIDOptions, DIDResult,
         )
     })
 }
@@ -600,6 +662,10 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // 入口が増えても確実に適用される。
     engine::shared::parallelism::ensure_serial();
 
+    m.add_function(wrap_pyfunction!(fit_did, m)?)?;
+    m.add_class::<DIDOptions>()?;
+    m.add_class::<DIDResult>()?;
+    m.add_class::<PreTrendTestOutput>()?;
     m.add_function(wrap_pyfunction!(fit_ols, m)?)?;
     m.add_class::<OLSOptions>()?;
     m.add_class::<OLSResult>()?;

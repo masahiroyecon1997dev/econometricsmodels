@@ -122,6 +122,52 @@ fn returns_an_error_when_the_hac_bandwidth_is_out_of_range() {
     );
 }
 
+// ── CUEの設定 ───────────────────────────────────────────────────────
+
+#[test]
+fn rejects_a_cue_max_iter_out_of_range() {
+    for max_iter in [-1_i64, 0, 2, 10_001] {
+        let cue = Some(CueSettings {
+            max_iter,
+            tol: 1e-6,
+        });
+        let err = compute_c_statistic_with(&input(), &target(&[0], &[]), &WeightType::Robust, cue)
+            .unwrap_err();
+        assert_eq!(
+            err,
+            IvError::Common(CommonError::InvalidGmmMaxIter { max_iter })
+        );
+    }
+}
+
+#[test]
+fn rejects_a_cue_tol_that_is_not_positive_and_finite() {
+    for tol in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let cue = Some(CueSettings { max_iter: 100, tol });
+        let err = compute_c_statistic_with(&input(), &target(&[0], &[]), &WeightType::Robust, cue)
+            .unwrap_err();
+        assert!(
+            matches!(err, IvError::Common(CommonError::InvalidGmmTol { .. })),
+            "{tol}: {err:?}"
+        );
+    }
+}
+
+/// 設定値は、検定の対象より先に調べる（`fit`と同じ順）。
+#[test]
+fn checks_the_cue_settings_before_the_target() {
+    let cue = Some(CueSettings {
+        max_iter: -1,
+        tol: 1e-6,
+    });
+    let err = compute_c_statistic_with(&input(), &target(&[], &[]), &WeightType::Robust, cue)
+        .unwrap_err();
+    assert_eq!(
+        err,
+        IvError::Common(CommonError::InvalidGmmMaxIter { max_iter: -1 })
+    );
+}
+
 // ── 未定義 ──────────────────────────────────────────────────────────
 
 #[test]

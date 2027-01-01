@@ -139,12 +139,12 @@ pub struct FEIVOptions {
     #[pyo3(get)]
     pub gmm_max_iter: Option<i64>,
 
-    /// Convergence tolerance for `gmm_type="iterated"` and `"cue"`: iteration stops once every
+    /// Convergence tolerance for `gmm_type="iterated"`: iteration stops once every
     /// coefficient changes by at most `gmm_tol` relative to its previous value (with an
-    /// absolute floor of 1e-8, so that coefficients near zero converge). `"cue"` also
-    /// requires the Newton step from the final point, in units of the standard errors, to be
-    /// shorter than `gmm_tol`. `None` (default) means
-    /// 1e-6. Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
+    /// absolute floor of 1e-8, so that coefficients near zero converge). For
+    /// `gmm_type="cue"` it is instead the bound on the length of the Newton step from the
+    /// final point, in units of the standard errors. `None` (default) means 1e-6.
+    /// Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
     /// `ValidationError`.
     #[pyo3(get)]
     pub gmm_tol: Option<f64>,

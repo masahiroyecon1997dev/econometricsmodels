@@ -66,7 +66,8 @@ pub fn compute_c_statistic(
 ///
 /// # Errors
 ///
-/// [`compute_c_statistic`]と同じ。`cue`が`Some`のとき、最小化が収束しない場合も
+/// [`compute_c_statistic`]と同じ。加えて`cue`の`max_iter`・`tol`が`GmmType::Cue`の範囲外なら
+/// `CommonError::InvalidGmmMaxIter`・`InvalidGmmTol`。最小化が収束しない場合も
 /// `CommonError::CStatisticUndefined`（収束しない`J`は上に外れ、差が意味を持たない）。
 pub fn compute_c_statistic_with(
     input: &IvInput,

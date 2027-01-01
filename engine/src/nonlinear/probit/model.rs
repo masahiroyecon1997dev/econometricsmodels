@@ -1,8 +1,8 @@
 //! Probitの数式部品: 対数尤度、限界効果の`w`と`s`。
 
 use crate::nonlinear::common::{clamped_pdf_cdf, compensated_sum, linear_predictor};
+use crate::shared::normal::normal_pdf;
 use faer::Mat;
-use statrs::distribution::{Continuous, Normal};
 
 // `clamped_pdf_cdf`（`φ(u)`・`Φ(u)`評価前のクランプ）は`nonlinear/common/normal.rs`へ移設した
 // （Tobit実装時、打ち切り観測の尤度も同型の`λ=φ/Φ`を含むため共有。`probit.rs`のモジュールdoc
@@ -15,13 +15,12 @@ use statrs::distribution::{Continuous, Normal};
 /// （適合度統計量向け、収束後のパラメータで1回だけ評価する）のため、独立した
 /// 関数として切り出している（`LogitProblem`の`log_likelihood`と同じ位置づけ）。
 pub(super) fn log_likelihood(x: &Mat<f64>, y: &Mat<f64>, params: &[f64]) -> f64 {
-    let normal = Normal::standard();
     let n = x.nrows();
     // 補償和（`compensated_sum`のdocコメント参照。大標本のNewtonのコスト比較のため）。
     compensated_sum((0..n).map(|i| {
         let z = linear_predictor(x, i, params);
         let q = 2.0 * (*y.get(i, 0)) - 1.0;
-        let (_, big_phi) = clamped_pdf_cdf(&normal, q * z);
+        let (_, big_phi) = clamped_pdf_cdf(q * z);
         big_phi.ln()
     }))
 }
@@ -43,12 +42,11 @@ pub(super) fn log_likelihood(x: &Mat<f64>, y: &Mat<f64>, params: &[f64]) -> f64 
 pub(super) fn overall_w_and_s(x: &Mat<f64>, params: &[f64]) -> (f64, Vec<f64>) {
     let n = x.nrows();
     let k = x.ncols();
-    let normal = Normal::standard();
     let mut w = 0.0;
     let mut s = vec![0.0; k];
     for i in 0..n {
         let z = linear_predictor(x, i, params);
-        let phi = normal.pdf(z);
+        let phi = normal_pdf(z);
         w += phi;
         let coef = -z * phi;
         for (m, s_m) in s.iter_mut().enumerate() {
@@ -69,7 +67,7 @@ pub(super) fn overall_w_and_s(x: &Mat<f64>, params: &[f64]) -> (f64, Vec<f64>) {
 pub(super) fn at_point_w_and_s(x_bar: &[f64], params: &[f64]) -> (f64, Vec<f64>) {
     let k = x_bar.len();
     let z: f64 = (0..k).map(|m| x_bar[m] * params[m]).sum();
-    let phi = Normal::standard().pdf(z);
+    let phi = normal_pdf(z);
     let coef = -z * phi;
     let s: Vec<f64> = (0..k).map(|m| coef * x_bar[m]).collect();
     (phi, s)

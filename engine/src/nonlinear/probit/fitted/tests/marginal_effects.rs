@@ -9,6 +9,7 @@ use crate::nonlinear::probit::ProbitEstimator;
 use crate::nonlinear::probit::ProbitInput;
 use crate::nonlinear::probit::test_support::*;
 use crate::shared::error::CommonError;
+use crate::shared::normal::normal_sf;
 use statrs::distribution::Continuous;
 use statrs::distribution::ContinuousCDF;
 use statrs::distribution::Normal;
@@ -125,8 +126,8 @@ fn marginal_effects_overall_matches_independently_recomputed_dydx_and_delta_meth
     for idx in 0..2 {
         let se = effects.std_errors()[idx];
         assert!((effects.test_stats()[idx] - effects.effect()[idx] / se).abs() < 1e-9);
-        let expected_p = 2.0 * (1.0 - normal.cdf(effects.test_stats()[idx].abs()));
-        assert!((effects.p_values()[idx] - expected_p).abs() < 1e-9);
+        let expected_p = 2.0 * normal_sf(effects.test_stats()[idx].abs());
+        assert!((effects.p_values()[idx] - expected_p).abs() <= 1e-13 * expected_p);
         assert!(
             (effects.conf_upper()[idx] - effects.conf_lower()[idx] - 2.0 * z_crit * se).abs()
                 < 1e-9

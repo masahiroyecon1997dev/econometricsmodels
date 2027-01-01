@@ -36,7 +36,6 @@
 
 use argmin::core::{CostFunction, Error as OptimizerError, Gradient, Hessian};
 use faer::Mat;
-use statrs::distribution::Normal;
 
 use crate::nonlinear::common::{
     ScoreRows, compensated_sum, inverse_mills_ratio_and_gap, linear_predictor,
@@ -86,9 +85,9 @@ struct Selected {
     h_ss: f64,
 }
 
-fn unselected(normal: &Normal, eta: f64) -> Unselected {
+fn unselected(eta: f64) -> Unselected {
     // `λ0 = φ(η)/Φ(-η)`と`λ0 - η`。`∂λ0/∂η = λ0(λ0 - η)`。
-    let (lambda, gap) = inverse_mills_ratio_and_gap(normal, eta);
+    let (lambda, gap) = inverse_mills_ratio_and_gap(eta);
     Unselected {
         g_g: -lambda,
         h_gg: -lambda * gap,
@@ -101,14 +100,14 @@ fn selected_log_likelihood(v: f64, b: f64, s: f64) -> f64 {
 }
 
 /// `eta = z'γ`、`residual = y - x'β`。
-fn selected(normal: &Normal, eta: f64, residual: f64, alpha: f64, s: f64) -> Selected {
+fn selected(eta: f64, residual: f64, alpha: f64, s: f64) -> Selected {
     let (c, sinh) = (alpha.cosh(), alpha.sinh());
     let e = (-s).exp();
     let v = residual * e;
     let b = c * eta + sinh * v;
     let d = sinh * eta + c * v;
     // `λ = φ(B)/Φ(B)`と`λ + B`（`a = -B`と置いた右裾のハザード率と超過分）。
-    let (lambda, gap) = inverse_mills_ratio_and_gap(normal, -b);
+    let (lambda, gap) = inverse_mills_ratio_and_gap(-b);
     let delta = lambda * gap;
     Selected {
         g_g: lambda * c,
@@ -186,15 +185,14 @@ impl HeckmanProblem {
     }
 
     /// 観測`i`のスコア（対数尤度の勾配。`Gradient`とは符号が逆）を`out`（長さ`n_params()`）に書く。
-    fn score_row(&self, normal: &Normal, i: usize, params: &[f64], out: &mut [f64]) {
+    fn score_row(&self, i: usize, params: &[f64], out: &mut [f64]) {
         let (k_z, k_x) = (self.z.ncols(), self.x.ncols());
         let eta = linear_predictor(&self.z, i, self.gamma(params));
         out.fill(0.0);
         let g_g = match self.outcome_rows[i] {
-            None => unselected(normal, eta).g_g,
+            None => unselected(eta).g_g,
             Some(o) => {
                 let row = selected(
-                    normal,
                     eta,
                     self.residual(o, params),
                     self.alpha(params),
@@ -230,11 +228,9 @@ impl ScoreRows for HeckmanScoreRows<'_> {
     }
 
     fn fill_rows(&self, start: usize, out: &mut Mat<f64>) {
-        let normal = Normal::standard();
         let mut row = vec![0.0; out.ncols()];
         for r in 0..out.nrows() {
-            self.problem
-                .score_row(&normal, start + r, self.params, &mut row);
+            self.problem.score_row(start + r, self.params, &mut row);
             for (j, value) in row.iter().enumerate() {
                 *out.get_mut(r, j) = *value;
             }
@@ -259,11 +255,10 @@ impl Gradient for HeckmanProblem {
     type Gradient = Vec<f64>;
 
     fn gradient(&self, param: &Self::Param) -> Result<Self::Gradient, OptimizerError> {
-        let normal = Normal::standard();
         let mut gradient = vec![0.0; self.n_params()];
         let mut row = vec![0.0; self.n_params()];
         for i in 0..self.z.nrows() {
-            self.score_row(&normal, i, param, &mut row);
+            self.score_row(i, param, &mut row);
             for (g, s) in gradient.iter_mut().zip(&row) {
                 *g -= s;
             }
@@ -281,15 +276,13 @@ impl Hessian for HeckmanProblem {
         let (k_z, k_x) = (self.z.ncols(), self.x.ncols());
         let k = self.n_params();
         let (a, s) = (k - 2, k - 1);
-        let normal = Normal::standard();
         let mut h = vec![vec![0.0; k]; k];
         for i in 0..self.z.nrows() {
             let eta = linear_predictor(&self.z, i, self.gamma(param));
             let (h_gg, row) = match self.outcome_rows[i] {
-                None => (unselected(&normal, eta).h_gg, None),
+                None => (unselected(eta).h_gg, None),
                 Some(o) => {
                     let row = selected(
-                        &normal,
                         eta,
                         self.residual(o, param),
                         self.alpha(param),
@@ -368,6 +361,7 @@ impl Hessian for &HeckmanProblem {
 mod tests {
     use super::*;
     use crate::shared::normal::normal_cdf;
+    use statrs::distribution::Normal;
 
     /// 全ての列を使う小さな問題（3行に1行が非選択）。
     fn problem() -> HeckmanProblem {

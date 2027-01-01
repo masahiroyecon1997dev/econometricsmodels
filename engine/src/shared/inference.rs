@@ -7,7 +7,7 @@
 //! 係数の表全体は、`Vec`で返す`inference_columns`と、`(k, 1)`の行列で返す`inference_table`で作る。
 
 use faer::Mat;
-use statrs::distribution::{Continuous, ContinuousCDF, Normal};
+use statrs::distribution::{Continuous, ContinuousCDF};
 
 use crate::shared::large_df::StudentT;
 use crate::shared::normal::StandardNormal;
@@ -56,9 +56,12 @@ pub struct InferenceStat {
     pub conf_high: f64,
 }
 
-/// 信頼区間の臨界値の元になる上側分位点を、分布ごとの精度で返せる分布。
+/// 信頼区間の臨界値の元になる上側分位点を、分布ごとの精度で返せる分布。実装するのは0を中心に
+/// 対称な分布だけ。
 ///
-/// 既定は`inverse_cdf(1 - tail)`。`statrs`の`StudentsT::inverse_cdf`は自由度が大きいと
+/// 既定は`-inverse_cdf(tail)`。`inverse_cdf(1 - tail)`にすると`1 - tail`の丸めで`tail`の桁を失い
+/// （`confidence_level = 1 - 1e-15`のzで`2e-3`の相対誤差）、`tail ≤ 2⁻⁵⁴`では1になって`inf`になる。
+/// `statrs`の`StudentsT::inverse_cdf`は自由度が大きいと
 /// 精度が落ちる（AS 64のニュートン法が`1e-7`のステップで打ち切られ、`y = df/(df+t²)`の
 /// 絶対誤差が約`a = df/2`倍に増幅して残る。`1 - y`が小さいため`t`の相対誤差は
 /// `df=2e4`で約`2e-7`、`df=1e5`で`4e-6`、`df=1e6`で`3e-4`）ので、`StudentsT`だけ
@@ -66,11 +69,9 @@ pub struct InferenceStat {
 pub trait UpperQuantile: ContinuousCDF<f64, f64> {
     /// 上側確率`tail`（`P(T > t) = tail`）に対する`t`。
     fn upper_quantile(&self, tail: f64) -> f64 {
-        self.inverse_cdf(1.0 - tail)
+        -self.inverse_cdf(tail)
     }
 }
-
-impl UpperQuantile for Normal {}
 
 /// `inverse_cdf`が`statrs`の値で`2e-16`以内なので、仕上げは要らない。
 impl UpperQuantile for StandardNormal {}
@@ -83,19 +84,24 @@ const T_REFINE_MAX_STEPS: usize = 3;
 const T_REFINE_REL_TOL: f64 = 1e-12;
 
 impl UpperQuantile for StudentT {
-    /// `df < LARGE_DF`: `statrs`の`inverse_cdf`を初期値に、`sf(t) - tail = 0`をニュートン法（`sf' = -pdf`）で解く。
-    /// 反復中は`1 - tail`を作らず`tail`を直接使う（初期値だけ`inverse_cdf(1 - tail)`）。精度の
+    /// `df = 1`（コーシー分布）は閉じた式`cot(π·tail)`。`statrs`の`inverse_cdf`は`tail`が約`1e-8`を
+    /// 下回ると桁が合わなくなり（`tail = 5e-9`で相対誤差`2e16`）、仕上げの反復でも戻らない。
+    ///
+    /// それ以外の`df < LARGE_DF`: `statrs`の`inverse_cdf`を初期値に、`sf(t) - tail = 0`をニュートン法（`sf' = -pdf`）で解く。
+    /// `1 - tail`は作らない（初期値も`-inverse_cdf(tail)`）。精度の
     /// 下限は`statrs`の`sf`自身（`beta_reg`の絶対誤差約`1e-11`）で、通常の`tail`（0.005〜0.1）
     /// では`df ≲ 2e4`で約`5e-12`、`df=1e5`で約`2e-10`、`df=1e6`で約`1e-9`。
-    /// `sf`の絶対誤差が相対誤差に効く極端な`tail`（`1e-8`以下や`0.5`付近）と、`df`が1〜2の
-    /// ような極端な裾は対象外（3回で収束しないことがある）。`sf`・`pdf`が有限でないなど
-    /// 反復が成り立たないときは、そこまでの値をそのまま返す。
+    /// `df ≥ 2`は小さい`tail`（`5.5e-17`まで）でも初期値の時点で合う（`df`が2〜3000で相対`1e-12`以内）。
+    /// `sf`・`pdf`が有限でないなど反復が成り立たないときは、そこまでの値をそのまま返す。
     fn upper_quantile(&self, tail: f64) -> f64 {
         if self.is_large() {
             return self.upper_quantile_large(tail);
         }
+        if self.df() == 1.0 {
+            return 1.0 / (std::f64::consts::PI * tail).tan();
+        }
         let dist = self.statrs();
-        let mut t = dist.inverse_cdf(1.0 - tail);
+        let mut t = -dist.inverse_cdf(tail);
         for _ in 0..T_REFINE_MAX_STEPS {
             let pdf = dist.pdf(t);
             let step = (dist.sf(t) - tail) / pdf;
@@ -237,8 +243,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::normal::normal_sf;
     use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
-    use statrs::distribution::Normal;
 
     #[test]
     fn compute_inference_stat_keeps_precision_in_the_far_tail() {
@@ -253,7 +259,7 @@ mod tests {
         let t_neg = compute_inference_stat(&t_dist, -40.0, 1.0, crit);
         assert!((t_neg.p_value / t_result.p_value - 1.0).abs() < 1e-12);
 
-        let normal = Normal::new(0.0, 1.0).unwrap();
+        let normal = StandardNormal;
         let z_result = compute_inference_stat(&normal, 20.0, 1.0, critical_value(&normal, 0.95));
         assert!((z_result.p_value / 5.507_248_237_212_47e-89 - 1.0).abs() < 1e-8);
     }
@@ -344,7 +350,8 @@ mod tests {
         }
     }
 
-    /// 小さい自由度では仕上げは実質何もしない（`statrs`の値と`1e-13`で一致する）。
+    /// 小さい自由度の値は`scipy`と一致する（自由度2以上は`statrs`の値に仕上げが実質何もしない。
+    /// 自由度1は閉じた式）。
     #[test]
     fn critical_value_keeps_small_df_quantiles_accurate() {
         #[rustfmt::skip]
@@ -381,24 +388,93 @@ mod tests {
 
     #[test]
     fn critical_value_matches_known_normal_quantile() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
-        let crit = critical_value(&normal, 0.95);
-        assert!((crit - 1.959_963_984_540_054).abs() < 1e-9);
+        let crit = critical_value(&StandardNormal, 0.95);
+        assert!((crit - 1.959_963_984_540_054).abs() < 1e-15);
+    }
+
+    /// `confidence_level`が1に近くても臨界値の桁を失わない。参照値は90桁の10進演算で
+    /// `Φ(-z) = (1 - level) / 2`を解いた値（`level`は左の式の倍精度の値）。
+    /// 1未満の最大の`level`（`1 - 2⁻⁵³`）でも有限。
+    #[test]
+    fn critical_value_keeps_precision_as_the_confidence_level_approaches_one() {
+        for (level, expected) in [
+            (1.0 - 1e-6, 4.891_638_475_692_932),
+            (1.0 - 1e-9, 6.109_410_209_383_449),
+            (1.0 - 1e-12, 7.130_509_892_879_273),
+            (1.0 - 1e-15, 8.026_957_018_033_892),
+            (1.0 - f64::EPSILON / 2.0, 8.292_361_075_813_595),
+        ] {
+            let got = critical_value(&StandardNormal, level);
+            assert!(
+                ((got - expected) / expected).abs() < 1e-15,
+                "level={level}: {got} vs {expected}"
+            );
+        }
+    }
+
+    /// 極端な`confidence_level`のt臨界値の許容誤差（参照値との差の実測は最大`6e-15`）。
+    const T_EXTREME_RTOL: f64 = 1e-13;
+
+    /// `(df, level, scipy.stats.t.isf((1 - level) / 2, df))`。自由度1は、`statrs`の`inverse_cdf`が
+    /// 崩れ始める水準（`1 - 1e-8`付近）の前後を含む。
+    #[rustfmt::skip]
+    const T_EXTREME_SCIPY: [(f64, f64, f64); 13] = [
+        (1.0, 1.0 - 1e-7, 6366197.727026646),
+        (1.0, 1.0 - 1e-8, 63661976.916872025),
+        (1.0, 1.0 - 1e-9, 636619790.3724186),
+        (1.0, 1.0 - 1e-15, 637129015469184.4),
+        (1.0, 1.0 - f64::EPSILON / 2.0, 5734161139222659.0),
+        (5.0, 1.0 - 1e-9, 113.6550517195027),
+        (5.0, 1.0 - 1e-12, 452.5412265910898),
+        (5.0, 1.0 - 1e-15, 1801.8968989808452),
+        (5.0, 1.0 - f64::EPSILON / 2.0, 2796.2668064971162),
+        (100.0, 1.0 - 1e-9, 6.745962981421432),
+        (100.0, 1.0 - 1e-12, 8.165533278169526),
+        (100.0, 1.0 - 1e-15, 9.542114494152283),
+        (100.0, 1.0 - f64::EPSILON / 2.0, 9.977330537618855),
+    ];
+
+    /// t分布も同じ。自由度2は閉じた式（上側確率`p`で`(1-2p)/√(2p(1-p))`）、
+    /// 自由度1・5・100は`scipy.stats.t.isf`。
+    #[test]
+    fn critical_value_keeps_t_precision_as_the_confidence_level_approaches_one() {
+        let levels = [
+            1.0 - 1e-9,
+            1.0 - 1e-12,
+            1.0 - 1e-15,
+            1.0 - f64::EPSILON / 2.0,
+        ];
+        for level in levels {
+            let p = (1.0 - level) / 2.0;
+            let expected = (1.0 - 2.0 * p) / (2.0 * p * (1.0 - p)).sqrt();
+            let got = critical_value(&StudentT::new(2.0).unwrap(), level);
+            assert!(
+                ((got - expected) / expected).abs() < T_EXTREME_RTOL,
+                "df=2 level={level}: {got} vs {expected}"
+            );
+        }
+        for (df, level, expected) in T_EXTREME_SCIPY {
+            let got = critical_value(&StudentT::new(df).unwrap(), level);
+            assert!(
+                ((got - expected) / expected).abs() < T_EXTREME_RTOL,
+                "df={df} level={level}: {got} vs {expected}"
+            );
+        }
     }
 
     #[test]
     fn compute_inference_stat_matches_manual_normal_calculation() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
+        let normal = StandardNormal;
         let crit = critical_value(&normal, 0.95);
         let coef = 2.0;
         let se = 0.5;
         let result = compute_inference_stat(&normal, coef, se, crit);
 
         let expected_stat = coef / se;
-        let expected_p = 2.0 * (1.0 - normal.cdf(expected_stat.abs()));
+        let expected_p = 2.0 * normal_sf(expected_stat.abs());
 
         assert!((result.stat - expected_stat).abs() < 1e-12);
-        assert!((result.p_value - expected_p).abs() < 1e-12);
+        assert!((result.p_value - expected_p).abs() <= 1e-14 * expected_p);
         assert!((result.conf_low - (coef - crit * se)).abs() < 1e-12);
         assert!((result.conf_high - (coef + crit * se)).abs() < 1e-12);
     }

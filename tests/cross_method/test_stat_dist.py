@@ -40,6 +40,7 @@ from econometricsmodels import (
     HeckmanOptions,
     IVOptions,
     Logit,
+    LogitOptions,
     MultinomialLogit,
     MultinomialLogitOptions,
     OLSOptions,
@@ -365,6 +366,43 @@ def test_test_stats_are_consistent_with_stat_df_for_t_dist(panel_df):
     options = OLSOptions(cov_type="cluster", cluster="entity")
     res = OLS(panel_df, y="y", x=["x1", "x2"], options=options).fit()
     _assert_p_values_from(res, lambda t: sps.t.sf(t, res.stat_df))
+
+
+@pytest.mark.parametrize("confidence_level", [1 - 1e-12, 1 - 2**-53])
+@pytest.mark.parametrize(
+    ("model", "options_cls", "y"),
+    [(OLS, OLSOptions, "y"), (Logit, LogitOptions, "y_bin")],
+    ids=["t", "normal"],
+)
+def test_confidence_limits_near_level_one(
+    panel_df, model, options_cls, y, confidence_level
+):
+    """`confidence_level`が1に極めて近くても、臨界値は上側確率`(1-level)/2`の分位点。
+
+    `1 - (1-level)/2`を経由すると桁を失い、1未満の最大の水準では`inf`になる。
+    """
+    options = options_cls(confidence_level=confidence_level)
+    res = model(panel_df, y=y, x=["x1", "x2"], options=options).fit()
+    tail = (1.0 - confidence_level) / 2.0
+    crit = float(
+        sps.norm.isf(tail)
+        if res.stat_dist == "normal"
+        else sps.t.isf(tail, res.stat_df)
+    )
+    for row in res.params_table():
+        name = row["param_name"]
+        half_width = crit * row["std_error"]
+        for bound, expected in (
+            (row["conf_lower"], row["param"] - half_width),
+            (row["conf_upper"], row["param"] + half_width),
+        ):
+            assert_close(
+                bound,
+                expected,
+                f"{confidence_level!r}/{name}",
+                rtol=_TOL["rtol_conf_int"],
+                atol=0.0,
+            )
 
 
 # ── FE/REのstat_dfをcov_typeごとに網羅する ────────────────────────────

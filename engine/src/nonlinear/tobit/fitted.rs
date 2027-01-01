@@ -19,7 +19,6 @@ use crate::nonlinear::common::{
 use crate::shared::error::CommonError;
 use crate::shared::normal::{normal_cdf, normal_sf};
 use faer::Mat;
-use statrs::distribution::Normal;
 
 /// Tobitの推定結果のうち、予測・限界効果・打ち切りの当てはまりの確認に必要な最小の状態
 /// （入力データ・係数・`σ`・`(β, σ)`の分散共分散行列）。
@@ -135,7 +134,6 @@ impl TobitFitted {
         let k = self.input.k();
         let lower = self.input.lower();
         let upper = self.input.upper();
-        let normal = Normal::standard();
         if target == MarginalEffectsTarget::ExpectedUncensored {
             ensure_uncensored_interval_resolvable(lower, upper, self.sigma)?;
         }
@@ -147,17 +145,11 @@ impl TobitFitted {
 
         let (w, s_beta, s_sigma) = match at {
             MarginalEffectsAt::Overall => {
-                overall_target_w_and_s(x, &params, self.sigma, lower, upper, target, &normal)
+                overall_target_w_and_s(x, &params, self.sigma, lower, upper, target)
             }
-            MarginalEffectsAt::Mean => at_point_target_w_and_s(
-                &column_means(x),
-                &params,
-                self.sigma,
-                lower,
-                upper,
-                target,
-                &normal,
-            ),
+            MarginalEffectsAt::Mean => {
+                at_point_target_w_and_s(&column_means(x), &params, self.sigma, lower, upper, target)
+            }
             MarginalEffectsAt::Median => at_point_target_w_and_s(
                 &column_medians(x),
                 &params,
@@ -165,7 +157,6 @@ impl TobitFitted {
                 lower,
                 upper,
                 target,
-                &normal,
             ),
         };
 
@@ -204,14 +195,13 @@ impl TobitFitted {
         let n = x.nrows();
         let lower = self.input.lower();
         let upper = self.input.upper();
-        let normal = Normal::standard();
         if target == MarginalEffectsTarget::ExpectedUncensored {
             ensure_uncensored_interval_resolvable(lower, upper, self.sigma)?;
         }
         Ok((0..n)
             .map(|i| {
                 let mu = linear_predictor(x, i, &self.params);
-                predicted_value(target, mu, self.sigma, lower, upper, &normal)
+                predicted_value(target, mu, self.sigma, lower, upper)
             })
             .collect())
     }
@@ -240,7 +230,6 @@ impl TobitFitted {
         let lower = self.input.lower();
         let upper = self.input.upper();
         let sigma = self.sigma;
-        let normal = Normal::standard();
         if target == MarginalEffectsTarget::ExpectedUncensored {
             ensure_uncensored_interval_resolvable(lower, upper, sigma)?;
         }
@@ -248,7 +237,7 @@ impl TobitFitted {
             &self.params,
             has_intercept,
             new_x_columns,
-            |mu| predicted_value(target, mu, sigma, lower, upper, &normal),
+            |mu| predicted_value(target, mu, sigma, lower, upper),
         ))
     }
 

@@ -6,6 +6,7 @@ use crate::nonlinear::common::SolverType;
 use crate::nonlinear::probit::ProbitEstimator;
 use crate::nonlinear::probit::ProbitInput;
 use crate::nonlinear::probit::test_support::*;
+use crate::shared::normal::{normal_cdf, normal_sf};
 use statrs::distribution::ChiSquared;
 use statrs::distribution::Continuous;
 use statrs::distribution::ContinuousCDF;
@@ -104,7 +105,7 @@ fn fit_lr_statistic_can_be_negative_when_include_intercept_is_false() {
 /// （`λᵢ(λᵢ+θ)`の`θ`の項が`θ*Σλᵢ=0`で消える。導出は`probit.rs`のモジュールdocコメント
 /// 「数式」節の`λᵢ`の定義と合わせて`docs/spec/probit-spec.md`参照）。
 /// `Var(θ̂) = H(θ̂)⁻¹ = ȳ(1-ȳ)/(n*φ(θ̂)²)`。z値・p値・信頼区間はこの分散から
-/// 標準正規分布（独立に`statrs::Normal`で検算）で導出できる。
+/// 標準正規分布（独立に`shared::normal`の`normal_sf`と`statrs`の分位点で検算）で導出できる。
 #[test]
 fn fit_computes_std_errors_test_stats_p_values_and_ci_matching_closed_form_for_intercept_only_model()
  {
@@ -137,10 +138,10 @@ fn fit_computes_std_errors_test_stats_p_values_and_ci_matching_closed_form_for_i
     let expected_z = estimator.params()[0] / expected_se;
     assert!((estimator.test_stats()[0] - expected_z).abs() < 1e-6);
 
-    // p値・信頼区間はstatrsのNormalで独立に検算する（本体実装と同じ計算式を
-    // 繰り返すのではなく、標準正規分布の性質から直接導出する）。
+    // p値・信頼区間は標準正規分布の性質から直接導出して検算する。許容誤差が`1e-6`と緩いのは
+    // `expected_z`が解析解の値で、推定値の収束の誤差を含むため（`Φ`の精度は`shared/normal.rs`が固定する）。
     let normal = Normal::standard();
-    let expected_p = 2.0 * (1.0 - normal.cdf(expected_z.abs()));
+    let expected_p = 2.0 * normal_sf(expected_z.abs());
     assert!((estimator.p_values()[0] - expected_p).abs() < 1e-6);
 
     let z_crit = normal.inverse_cdf(0.975);
@@ -185,25 +186,23 @@ fn fit_computes_goodness_of_fit_statistics_matching_independently_recomputed_val
     let k = 3usize;
     let x = estimator.input().x();
     let params = estimator.params();
-    let normal = Normal::standard();
     let expected_ll: f64 = (0..n)
         .map(|i| {
             let z: f64 = (0..k).map(|j| *x.get(i, j) * params[j]).sum();
-            let p = normal.cdf(z);
-            y[i] * p.ln() + (1.0 - y[i]) * (1.0 - p).ln()
+            y[i] * normal_cdf(z).ln() + (1.0 - y[i]) * normal_sf(z).ln()
         })
         .sum();
-    assert!((estimator.log_likelihood() - expected_ll).abs() < 1e-9);
+    assert!((estimator.log_likelihood() - expected_ll).abs() < 1e-13);
 
     let y_bar: f64 = 2.0 / 4.0; // n1=2, n0=2
     let expected_llnull = 2.0 * y_bar.ln() + 2.0 * (1.0 - y_bar).ln();
     assert!((estimator.log_likelihood_null() - expected_llnull).abs() < 1e-9);
 
     let expected_lr = 2.0 * (expected_ll - expected_llnull);
-    assert!((estimator.lr_statistic() - expected_lr).abs() < 1e-9);
+    assert!((estimator.lr_statistic() - expected_lr).abs() < 1e-13);
 
     let expected_pseudo_r2 = 1.0 - expected_ll / expected_llnull;
-    assert!((estimator.pseudo_r_squared() - expected_pseudo_r2).abs() < 1e-9);
+    assert!((estimator.pseudo_r_squared() - expected_pseudo_r2).abs() < 1e-13);
 
     assert_eq!(estimator.df_model(), k - 1);
     assert_eq!(estimator.df_resid(), (n - k) as i64);
@@ -215,6 +214,6 @@ fn fit_computes_goodness_of_fit_statistics_matching_independently_recomputed_val
 
     let expected_aic = -2.0 * expected_ll + 2.0 * (k as f64);
     let expected_bic = -2.0 * expected_ll + (n as f64).ln() * (k as f64);
-    assert!((estimator.aic() - expected_aic).abs() < 1e-9);
-    assert!((estimator.bic() - expected_bic).abs() < 1e-9);
+    assert!((estimator.aic() - expected_aic).abs() < 1e-13);
+    assert!((estimator.bic() - expected_bic).abs() < 1e-13);
 }

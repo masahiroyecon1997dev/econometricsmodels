@@ -101,7 +101,7 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
   同じ符号、`scores()`は符号反転しない生のスコアを返す）。
 - Tobitの`(β, log σ)`尤度は**Hessianが不定符号になる領域を持つ**（Logit/Probitの大域凹な尤度とは
   異なる）。そこでは生のNewtonステップが降下方向ですらなくなるため、共有`FaerNewton`
-  （`nonlinear/common/newton.rs`）にLevenberg-Marquardt型の減衰ステップ`regularized_newton_step`を追加した:
+  （`nonlinear/common/optimizer/newton.rs`）にLevenberg-Marquardt型の減衰ステップ`regularized_newton_step`を追加した:
   `H + λI`で`cost`が減少する候補が見つかるまで`λ`を段階的に増やす。大域凹な問題では`λ=0`の生の
   ステップが最初の試行で受理される（収束点近傍で予測減少量がコストの分解能以下になった反復は、
   同じ生のステップをコスト比較なしで採る。[`nonlinear-common.md`](./nonlinear-common.md)1.2節）
@@ -147,7 +147,7 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
     コスト比較を省く（[`nonlinear-common.md`](./nonlinear-common.md)1.2節）ため、`n=10⁶`でも
     6反復・約1.3〜1.5秒で勾配基準により収束する。
   - **停滞収束判定（安全網）**: コスト比較でステップの良否を判定できなかったとき
-    （`RegularizedStep::NoProgress` / `BelowCostResolution`）、`common/newton.rs`共有の`FaerNewton`は
+    （`RegularizedStep::NoProgress` / `BelowCostResolution`）、`common/optimizer/newton.rs`共有の`FaerNewton`は
     次の3条件——(1) 生Newtonステップを1回進めても勾配ノルムが減らない（`≥0.9·前反復`）、
     (2) 勾配ノルムが収束目標近傍（`<10⁴·tol`）、(3) **コスト関数（負の対数尤度）のHessianが
     正定値**（`llt`成功＝内点最大の2階条件。`(β, logσ)`尤度は大域凹でなく鞍点でも可逆な

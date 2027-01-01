@@ -98,7 +98,7 @@
 //! 手動追跡した結果、Hessianが不定符号になる領域で**生のNewtonステップが降下方向で
 //! さえない**（ステップをどれだけ小さくスケールしても`cost`が改善しない）ことを確認した）。
 //!
-//! `nonlinear/common/newton.rs`の`FaerNewton`（Logit/Probitと共有）に、Levenberg-Marquardt型の
+//! `nonlinear/common/optimizer/newton.rs`の`FaerNewton`（Logit/Probitと共有）に、Levenberg-Marquardt型の
 //! 減衰Newton法（`regularized_newton_step`）を追加して対応した。`H+λI`（`λ≥0`）で
 //! ステップを求め、`cost`が減少する候補が見つかるまで`λ`を段階的に増やす。
 //! Logit/Probitのように尤度が大域凹な問題では、収束点に向かう正常な軌道上は`λ=0`の

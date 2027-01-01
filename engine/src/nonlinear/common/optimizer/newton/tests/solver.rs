@@ -1,12 +1,12 @@
 //! `run_solver`の収束・非収束・特異Hessianのテスト。
 
-use crate::nonlinear::common::error::MleError;
-use crate::nonlinear::common::numerics::l2_norm;
-use crate::nonlinear::common::options::SolverType;
-use crate::nonlinear::common::solver::{
+use crate::nonlinear::common::MleError;
+use crate::nonlinear::common::SolverType;
+use crate::nonlinear::common::optimizer::linalg::l2_norm;
+use crate::nonlinear::common::optimizer::solver::{
     run_solver, run_solver_keeping_problem, run_solver_keeping_problem_avoiding_saddles,
 };
-use crate::nonlinear::common::test_support::*;
+use crate::nonlinear::common::optimizer::test_support::*;
 use argmin::core::CostFunction;
 use argmin::core::Error as OptimizerError;
 use argmin::core::Gradient;

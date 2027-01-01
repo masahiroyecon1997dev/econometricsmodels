@@ -1,10 +1,10 @@
 //! コストの下限・停滞での収束判定のテスト。
 
-use crate::nonlinear::common::error::MleError;
-use crate::nonlinear::common::numerics::l2_norm;
-use crate::nonlinear::common::options::SolverType;
-use crate::nonlinear::common::solver::run_solver;
-use crate::nonlinear::common::test_support::*;
+use crate::nonlinear::common::MleError;
+use crate::nonlinear::common::SolverType;
+use crate::nonlinear::common::optimizer::linalg::l2_norm;
+use crate::nonlinear::common::optimizer::solver::run_solver;
+use crate::nonlinear::common::optimizer::test_support::*;
 use argmin::core::CostFunction;
 use argmin::core::Error as OptimizerError;
 use argmin::core::Gradient;

@@ -4,7 +4,7 @@
 
 ## モジュール構成
 
-- `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`aggregate`・`cov`・`fit`・`options`・`pre_trend`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
+- `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`doubly_robust`・`aggregate`・`cov`・`fit`・`options`・`pre_trend`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
 
 ## 入力の契約
 
@@ -22,3 +22,11 @@
 - **標準誤差が0かどうかを`== 0.0`で判定しない（`cov::inference`を通す）**: 群と対照がそれぞれ1クラスターのとき等は数学的に0だが、丸めで`1e-16`程度になり、p値0の推論を黙って返す。回帰ガード: `a_cluster_variance_that_is_zero_up_to_rounding_gives_no_inference`。
 - **群の平均は偏差の和で補正する（単純な加算の平均に戻さない）。しきい値に件数を掛けない**: 単純な加算の誤差は件数とともに増え、大きいセルで0の判定をすり抜ける。件数を掛けたしきい値は、値が大きくばらつきが小さいデータの正しい標準誤差を落とす。回帰ガード: `large_constant_cells_give_no_inference`・`a_tiny_relative_variation_in_large_cells_is_still_tested`。
 - **小標本の補正（`cluster_correction`）を掛けない**: 他の手法と異なる。回帰ガード: `did/fit/tests/reference.rs`。
+
+## 共変量（二重頑健推定、`did/doubly_robust.rs`）
+
+- **傾向スコアの打ち切りは対照の重みを0にするだけで、ロジットと回帰の推定から除かない**: `DRDID`と値が一致しなくなる。回帰ガード: `controls_with_extreme_propensity_scores_are_trimmed`。
+- **反復クロスセクションの影響関数は、処置群の回帰を推定した分も入れる**: パネルと違って処置群の回帰が効果に入り、抜くと標準誤差だけが合わなくなる。回帰ガード: `a_repeated_cross_section_matches_did`。
+- **ロジットと回帰は、元の尺度ではなく比較ごとに中心と尺度をそろえた共変量で行う**: 値は一次変換に依らないが、平均の大きい列は桁落ちする。回帰ガード: `shifting_and_rescaling_the_covariates_does_not_change_the_estimates`。
+- **影響関数の回帰の方向は`Z'Z`を作って解かず、QRの`R`で解く**: 条件数が2乗になり、ほぼ共線な共変量で標準誤差だけが黙って崩れる。回帰ガード: `nearly_collinear_covariates_among_the_controls_keep_the_std_error_accurate`。
+- **ロジットの`NonConvergence`をそのまま返さない（`PropensityScoreNotConverged`にする）**: `NOT_CONVERGED`の`hint`は`max_iter`を案内するが、DIDにその指定はない。

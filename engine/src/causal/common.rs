@@ -2,4 +2,4 @@
 
 mod error;
 
-pub use error::CausalError;
+pub use error::{CausalError, CellModel};

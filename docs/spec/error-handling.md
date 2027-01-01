@@ -84,6 +84,7 @@
 
 - `stage`を付けられる`code`はカタログの`stage_allowed`で決める（観測数不足・自由度不足・特異行列など、入れ子の回帰で起きうるもの）。`confidence_level`の範囲違反のように、入れ子の回帰と無関係な`code`には付けない。
 - 方程式を2本持つHeckmanは、どちらの式の失敗かを`SELECTION_EQUATION`・`OUTCOME_EQUATION`で示す（`MleError::InStage`）。1段目のProbitの分離・非収束を区別するため、`NOT_CONVERGED`・`SEPARATION_DETECTED`・`SEPARATION_CHECK_FAILED`・`LINE_SEARCH_FAILED`も`stage_allowed`にしている。
+- DIDの共変量ありの推定は、失敗した(g,t)を`PROPENSITY_SCORE_MODEL`・`OUTCOME_REGRESSION`で示す（`CausalError::CellEstimation`。後者は`group`で対照と処置群を区別する）。群と時点は、engineでは時点の整数値の文字列。
 - エンジン側では、IVは`FirstStageFailed`等、パネルは`PanelError::InStage{stage, source}`で包み、`report()`が`stage`を足す。RE内部のwithin回帰（σ_ε²の推定）は、自由度不足・最小二乗の失敗・F検定の失敗のみ`VARIANCE_COMPONENT_WITHIN_REGRESSION`で包み、データの事実を述べる`SINGLETON_GROUP`は包まない。不均衡の2-wayの交互射影の非収束（`ABSORPTION_NOT_CONVERGED`）も同じ`stage`で包む。
 - 診断検定の補助回帰は、検定名を`test`（`WHITE`/`BREUSCH_PAGAN`/`BREUSCH_GODFREY`）で`stage`の補助値に持つ。
 

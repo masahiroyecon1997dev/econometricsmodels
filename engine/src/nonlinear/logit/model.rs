@@ -11,7 +11,7 @@ fn softplus(z: f64) -> f64 {
 
 /// ロジスティック関数`Λ(z) = 1/(1+exp(-z))`の数値的に安定な計算。
 /// `z`の符号で分岐し、`exp`の引数が常に非正になるようにする（`exp`のオーバーフロー回避）。
-pub(super) fn logistic(z: f64) -> f64 {
+pub(crate) fn logistic(z: f64) -> f64 {
     if z >= 0.0 {
         1.0 / (1.0 + (-z).exp())
     } else {

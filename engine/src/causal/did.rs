@@ -2,12 +2,16 @@
 //! 基準期との2×2比較で処置効果ATT(g,t)を推定する。処置時点が共通でも群ごとに違っても
 //! 同じ入力と出力で扱う。データはパネル（不均衡を含む）か反復クロスセクション。
 //!
-//! 入力型と検査は`input`、(g,t)ごとの比較と影響関数は`att_gt`、集約は`aggregate`、
-//! 標準誤差と共分散は`cov`、`fit`の本体は`fit`、事前トレンド検定は`pre_trend`。
+//! 共変量がある場合（[`DidInput::with_covariates`]）は、(g,t)ごとの二重頑健推定になる。
+//!
+//! 入力型と検査は`input`、(g,t)ごとの比較と影響関数は`att_gt`、共変量がある場合の推定は
+//! `doubly_robust`、集約は`aggregate`、標準誤差と共分散は`cov`、`fit`の本体は`fit`、
+//! 事前トレンド検定は`pre_trend`。
 
 mod aggregate;
 mod att_gt;
 mod cov;
+mod doubly_robust;
 mod fit;
 mod input;
 mod options;
@@ -151,6 +155,8 @@ impl DidEstimator {
     /// - 基準期のない処置群の観測がある
     /// - `ControlGroup::NeverTreated`で、処置されない観測が無い
     /// - 処置後の(g,t)が1つも推定できない
+    /// - 共変量があり、ある(g,t)の傾向スコアのロジット（完全分離・共線性・観測数不足等）か
+    ///   回帰（観測数が係数の数以下・共線性）が推定できない、または対照がすべて打ち切られる
     pub fn fit(
         input: &DidInput,
         control_group: ControlGroup,

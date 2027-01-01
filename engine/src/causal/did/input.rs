@@ -26,6 +26,34 @@ pub struct DidInput {
     pub(super) first_rows: Vec<usize>,
     pub(super) sample: Sample,
     pub(super) names: DidColumnNames,
+    /// 共変量。無ければ`None`。
+    pub(super) covariates: Option<Covariates>,
+}
+
+/// 共変量の値。
+#[derive(Debug, Clone)]
+pub(super) struct Covariates {
+    /// 列名。
+    pub(super) names: Vec<String>,
+    /// 行ごとに列の数だけ並べた値（入力の行の順）。
+    values: Vec<f64>,
+}
+
+impl Covariates {
+    /// 列が無い（切片だけの）共変量。共変量を使わない推定との一致の確認に使う。
+    #[cfg(test)]
+    pub(super) fn intercept_only() -> Self {
+        Self {
+            names: Vec::new(),
+            values: Vec::new(),
+        }
+    }
+
+    /// `row`行目の値（`names`の順）。
+    pub(super) fn row(&self, row: usize) -> &[f64] {
+        let k = self.names.len();
+        &self.values[row * k..(row + 1) * k]
+    }
 }
 
 /// データの形ごとの観測。時点は`periods`の添字。
@@ -39,6 +67,8 @@ pub(super) enum Sample {
         /// 個体ごとに昇順。
         times: Vec<usize>,
         outcomes: Vec<f64>,
+        /// `times`・`outcomes`の各要素の、入力の行番号。
+        rows: Vec<usize>,
     },
     CrossSection {
         /// 行ごと。
@@ -116,6 +146,7 @@ impl DidInput {
                 .map(|&row| period_index(&periods, time[row]))
                 .collect(),
             outcomes: order.iter().map(|&row| y[row]).collect(),
+            rows: order,
         };
 
         let cohorts = cohorts(treatment_time, &first_rows, &periods, &names)?;
@@ -126,6 +157,7 @@ impl DidInput {
             first_rows,
             sample,
             names,
+            covariates: None,
         })
     }
 
@@ -172,7 +204,38 @@ impl DidInput {
             first_rows,
             sample,
             names,
+            covariates: None,
         })
+    }
+
+    /// 共変量を加える。`columns`は共変量ごとの行の値で、行の順は[`DidInput::new`]に渡した
+    /// 列と同じ。値は有限であること（呼び出し側が保証する）。空なら共変量なしと同じ。
+    ///
+    /// 推定は、(g,t)ごとの二重頑健推定（Sant'Anna–Zhao 2020）になる。パネルは比較する2期の
+    /// うち早い方の値を使い、反復クロスセクションは各行の値を使う。切片は推定の側で加える。
+    ///
+    /// # Errors
+    /// 列の数が`names`と違うか、長さが行数と違う（`INTERNAL_ERROR`）。
+    pub fn with_covariates(
+        mut self,
+        columns: &[Vec<f64>],
+        names: Vec<String>,
+    ) -> Result<Self, CausalError> {
+        if columns.len() != names.len() {
+            return Err(CommonError::internal(
+                "the covariate columns and names of a difference-in-differences model differ in number",
+            )
+            .into());
+        }
+        let n_obs = self.n_obs();
+        check_lengths(&columns.iter().map(Vec::len).collect::<Vec<_>>(), n_obs)?;
+        self.covariates = (!names.is_empty()).then(|| Covariates {
+            values: (0..n_obs)
+                .flat_map(|row| columns.iter().map(move |column| column[row]))
+                .collect(),
+            names,
+        });
+        Ok(self)
     }
 
     /// 抽出の単位の数（パネルは個体数、反復クロスセクションは行数）。

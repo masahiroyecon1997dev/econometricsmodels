@@ -53,7 +53,7 @@ pub(super) fn fit_did(
     let mut cohorts: Vec<usize> = input.cohorts.iter().flatten().copied().collect();
     cohorts.sort_unstable();
     cohorts.dedup();
-    let comparisons: Vec<Comparison> = cohorts
+    let mut comparisons: Vec<Comparison> = cohorts
         .iter()
         .flat_map(|&g| {
             (0..input.n_periods())
@@ -67,6 +67,15 @@ pub(super) fn fit_did(
         return Err(CausalError::PostTreatmentEffectsNotEstimable {
             column: input.names.treatment_time.clone(),
         });
+    }
+
+    if input.covariates.is_some() {
+        for comparison in comparisons
+            .iter_mut()
+            .filter(|c| !c.is_reference() && c.effect().is_some())
+        {
+            comparison.adjust(input)?;
+        }
     }
 
     let relative_times: Vec<i64> = comparisons
@@ -98,6 +107,7 @@ pub(super) fn fit_did(
                 relative_time,
                 n_treated: comparison.n_treated(),
                 n_control: comparison.n_control(),
+                n_trimmed: comparison.n_trimmed(),
                 effect,
                 inference,
             }

@@ -182,7 +182,7 @@ def mixed_scale_binary_dataset(
 def load_apple_adoption_dataset() -> pl.DataFrame:
     """Wooldridge `apple`に`ecolbs > 0`の2値`y`を足したDataFrameをロードする。
 
-    `wooldridge_loader`と同じ理由でCSVとして固定せず都度ロードする。
+    `_helpers.load_wooldridge_dataset`と同じ理由でCSVとして固定せず都度ロードする。
     """
     from benchmark.common.load_wooldridge import load_apple_adoption
 

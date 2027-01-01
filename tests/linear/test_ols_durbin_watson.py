@@ -29,9 +29,9 @@ from _errors import raises_error
 from _helpers import (
     CASE_SPELLINGS,
     ROW_TIME,
+    load_wooldridge_dataset,
     with_cluster_groups,
     with_row_time,
-    wooldridge_loader,
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (
@@ -97,11 +97,6 @@ def reference() -> dict:
 def crosscheck() -> dict:
     path = BENCHMARKS_DIR / "ols_durbin_watson_crosscheck.json"
     return json.loads(path.read_text())
-
-
-@pytest.fixture(scope="module")
-def load_wooldridge():
-    return wooldridge_loader()
 
 
 @pytest.fixture
@@ -370,10 +365,12 @@ def test_no_intercept_matches_statsmodels(reference, scenario):
 
 
 @pytest.mark.parametrize("case", list(DW_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_statsmodels(reference, load_wooldridge, case):
+def test_wooldridge_matches_statsmodels(reference, case):
     dataset, formula, time = DW_WOOLDRIDGE_CASES[case]
     y, x_cols = _parse_formula(formula)
-    df = load_wooldridge(dataset).sample(fraction=1.0, shuffle=True, seed=3)
+    df = load_wooldridge_dataset(dataset).sample(
+        fraction=1.0, shuffle=True, seed=3
+    )
     fitted = OLS(df, y=y, x=x_cols).fit()
     _check_statistic(fitted, time, reference["wooldridge"][case], case)
 
@@ -430,10 +427,12 @@ def test_no_intercept_matches_r(crosscheck, scenario):
 
 
 @pytest.mark.parametrize("case", list(DW_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_r(crosscheck, load_wooldridge, case):
+def test_wooldridge_matches_r(crosscheck, case):
     dataset, formula, time = DW_WOOLDRIDGE_CASES[case]
     y, x_cols = _parse_formula(formula)
-    df = load_wooldridge(dataset).sample(fraction=1.0, shuffle=True, seed=3)
+    df = load_wooldridge_dataset(dataset).sample(
+        fraction=1.0, shuffle=True, seed=3
+    )
     fitted = OLS(df, y=y, x=x_cols).fit()
     _check_against_r(fitted, time, crosscheck["wooldridge"][case], case)
 

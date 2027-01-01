@@ -1,4 +1,7 @@
-"""DIDの独立実装（R `fixest`のTWFEイベントスタディ）とのクロスチェック。
+"""DIDの独立実装とのクロスチェック。
+
+共変量なしはR `fixest`のTWFEイベントスタディ、共変量ありはPythonの`differences`（パネル）と
+`diff-diff`（反復クロスセクション）と照合する。
 
 `tests/fixtures/benchmarks/did_crosscheck.json`（`benchmark/causal/fixtures/
 generate_did_crosscheck_fixtures.py`で生成）を読み込む。対象は処置時点が1つのデータ
@@ -11,11 +14,14 @@ ATT(g,t)と一致し、小標本の補正をかけない分散は影響関数に
 
 役割分担:
     - 主リファレンス（R `did`）との数値照合: `test_did_reference.py`
-    - 独立実装（R `fixest`）とのクロスチェック: このファイル
+    - 独立実装（R `fixest`・`differences`・`diff-diff`）とのクロスチェック: このファイル
+
+`differences`・`diff-diff`の値はATT(g,t)だけ（`diff-diff`は標準誤差も）を持つ。
 """
 
 from __future__ import annotations
 
+import json
 from functools import partial
 
 import pytest
@@ -32,17 +38,31 @@ from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
 from benchmark.causal.datasets import REAL_DATASETS
-from benchmark.causal.did_cases import CROSSCHECK_SCENARIOS, cases
+from benchmark.causal.did_cases import (
+    CROSSCHECK_SCENARIOS,
+    DR_CROSSCHECK_SCENARIOS,
+    cases,
+    dr_crosscheck_cases,
+)
 
 FIXTURE_PATH = BENCHMARKS_DIR / "did_crosscheck.json"
 
 RTOL = TOLERANCES["did_crosscheck"]["rtol"]
 ATOL = TOLERANCES["did_crosscheck"]["atol"]
 
+DR_FIXTURE_PATH = BENCHMARKS_DIR / "did_dr_crosscheck.json"
+
+_DR_TOL = TOLERANCES["did_crosscheck_covariates"]
+
 
 @pytest.fixture(scope="module")
 def fixtures() -> dict:
     return load_fixtures_with_cov(FIXTURE_PATH)
+
+
+@pytest.fixture(scope="module")
+def dr_fixtures() -> dict:
+    return json.loads(DR_FIXTURE_PATH.read_text(encoding="utf-8"))
 
 
 _assert_p_values = partial(assert_p_values_close, rtol=RTOL)
@@ -98,6 +118,43 @@ def test_matches_fixest(fixtures, scenario, case):
     _check_case(fixtures, "synthetic", scenario, case)
 
 
+def _check_dr_case(
+    dr_fixtures: dict, section: str, name: str, case: dict
+) -> None:
+    ref = dr_fixtures[section][name][case["key"]][case["cov_type"]]
+    label = f"{name}/{case['key']}/{case['cov_type']}"
+    res = fit_case(name, case)
+    # 独立実装の表は、基準期と推定値の無い(g,t)を持たない。
+    rows = _without_base_period(res.group_time_effects)
+    expected = ref["group_time_effects"]
+    assert [(row["cohort"], row["time"]) for row in rows] == [
+        (row["cohort"], row["time"]) for row in expected
+    ], label
+    assert_rows_close(
+        rows,
+        expected,
+        f"{label}/group_time_effects",
+        rtol=_DR_TOL["rtol"],
+        atol=_DR_TOL["atol"],
+    )
+
+
+def _dr_params(names) -> list:
+    return [
+        pytest.param(name, case, id=f"{name}-{case['key']}-{case['cov_type']}")
+        for name in names
+        for case in dr_crosscheck_cases(name)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("scenario", "case"),
+    _dr_params([n for n in DR_CROSSCHECK_SCENARIOS if n not in REAL_DATASETS]),
+)
+def test_covariates_match_independent_packages(dr_fixtures, scenario, case):
+    _check_dr_case(dr_fixtures, "synthetic", scenario, case)
+
+
 # ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
 
 
@@ -107,3 +164,13 @@ def test_matches_fixest(fixtures, scenario, case):
 )
 def test_wooldridge_matches_fixest(fixtures, name, case):
     _check_case(fixtures, "wooldridge", name, case)
+
+
+@pytest.mark.parametrize(
+    ("name", "case"),
+    _dr_params([n for n in DR_CROSSCHECK_SCENARIOS if n in REAL_DATASETS]),
+)
+def test_wooldridge_covariates_match_independent_packages(
+    dr_fixtures, name, case
+):
+    _check_dr_case(dr_fixtures, "wooldridge", name, case)

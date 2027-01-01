@@ -19,6 +19,7 @@ from functools import partial
 import numpy as np
 import polars as pl
 import pytest
+import statsmodels.api as sm
 from _assertions import assert_close, assert_option_case_insensitive
 from _did_helpers import (
     TIMES,
@@ -37,6 +38,8 @@ from econometricsmodels import (
     _lib,
 )
 from scipy import stats
+
+from benchmark.causal.datasets import load_dataset
 
 _TOL = TOLERANCES["did_api"]
 close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
@@ -127,7 +130,14 @@ def test_tables_have_the_documented_columns() -> None:
     for rows, keys in [
         (
             res.group_time_effects,
-            ["cohort", "time", "relative_time", "n_treated", "n_control"],
+            [
+                "cohort",
+                "time",
+                "relative_time",
+                "n_treated",
+                "n_control",
+                "n_trimmed",
+            ],
         ),
         (res.event_study, ["relative_time", "n_cohorts"]),
         (res.cohort_effects, ["cohort", "n_treated", "weight", "n_periods"]),
@@ -351,6 +361,7 @@ def test_options_can_be_changed_and_printed() -> None:
     options = DIDOptions()
     options.cov_type = "cluster"
     options.cluster = "cl"
+    options.covariates = ["x"]
     options.control_group = "not_yet_treated"
     options.anticipation = 1
     options.relative_time = "values"
@@ -359,6 +370,7 @@ def test_options_can_be_changed_and_printed() -> None:
 
     assert repr(options) == (
         'DIDOptions(cov_type="cluster", confidence_level=0.9, cluster="cl", '
+        'covariates=["x"], '
         'control_group="not_yet_treated", anticipation=1, '
         'relative_time="values", repeated_cross_section=True)'
     )
@@ -693,6 +705,267 @@ def test_an_unbalanced_panel_uses_the_entities_seen_in_both_periods() -> None:
             np.mean(treated.to_numpy()) - np.mean(control.to_numpy())
         )
         close(row["effect"], expected, label=f"({cohort}, {year})")
+
+
+# ── 共変量（二重頑健推定） ────────────────────────────────────────
+
+
+def _with_covariates(data: pl.DataFrame) -> pl.DataFrame:
+    """個体内で一定の0/1の`group`と、時点で変わる連続値の`x`を足す。"""
+    return data.with_columns(
+        group=(pl.col("id") % 2),
+        x=((pl.col("id") * 5 + pl.col("year") * 3) % 11) / 3.0,
+    )
+
+
+def _effects(res: DIDResults) -> dict[tuple[int, int], float]:
+    return {
+        (row["cohort"], row["time"]): row["effect"]
+        for row in res.group_time_effects
+    }
+
+
+def test_a_saturated_covariate_gives_the_stratified_differences() -> None:
+    # 0/1の共変量1つなら、ロジットも回帰も各層の平均そのものになり、ATT(g,t)は層ごとの
+    # 差の差を、群の中の層の割合で加重した値になる。
+    data = _with_covariates(staggered_panel())
+    res = fit_panel(data, covariates=["group"])
+
+    assert res.covariates == ["group"]
+    for (cohort, time), effect in _effects(res).items():
+        base = cohort - 1
+        change = (
+            data.filter(pl.col("year") == time)
+            .join(data.filter(pl.col("year") == base), on="id", suffix="_b")
+            .with_columns(dy=pl.col("y") - pl.col("y_b"))
+        )
+        treated = change.filter(pl.col("adopt") == cohort)
+        control = change.filter(pl.col("d") == 0)
+        expected = 0.0
+        for level in (0, 1):
+            ours = treated.filter(pl.col("group") == level)
+            theirs = control.filter(pl.col("group") == level)
+            share = ours.height / treated.height
+            expected += share * (ours["dy"].mean() - theirs["dy"].mean())
+        close(effect, expected, f"({cohort}, {time})")
+
+
+def _doubly_robust_panel(
+    y_change: np.ndarray, design: np.ndarray, treated: np.ndarray
+) -> tuple[float, float]:
+    """パネルの二重頑健推定（Sant'Anna–Zhao 2020）の推定値と標準誤差を、定義式から
+    計算する。
+
+    `design`は切片を含む共変量。傾向スコアのロジットは`statsmodels`で、収束を厳しくして
+    解く。傾向スコアが打ち切りの水準に届かないデータに限る。
+    """
+    score = (
+        sm.Logit(treated, design)
+        .fit(method="newton", tol=1e-14, maxiter=100, disp=0)
+        .predict(design)
+    )
+    assert score.max() < 0.995
+    control = 1.0 - treated
+    beta = np.linalg.lstsq(
+        design[control == 1], y_change[control == 1], rcond=None
+    )[0]
+    residual = y_change - design @ beta
+    n = len(treated)
+    w1 = treated
+    w0 = control * score / (1.0 - score)
+    eta1 = (w1 * residual).sum() / w1.sum()
+    eta0 = (w0 * residual).sum() / w0.sum()
+
+    # 影響関数。回帰とロジットの係数を推定した分を引く・足す。
+    regression = (design * (control * residual)[:, None]) @ np.linalg.inv(
+        (design * control[:, None]).T @ design / n
+    )
+    logit = (design * (treated - score)[:, None]) @ np.linalg.inv(
+        (design * (score * (1.0 - score))[:, None]).T @ design / n
+    )
+    psi1 = (
+        w1 * (residual - eta1)
+        - regression @ (w1[:, None] * design).mean(axis=0)
+    ) / w1.mean()
+    psi0 = (
+        w0 * (residual - eta0)
+        + logit @ ((w0 * (residual - eta0))[:, None] * design).mean(axis=0)
+        - regression @ (w0[:, None] * design).mean(axis=0)
+    ) / w0.mean()
+    psi = psi1 - psi0
+    return eta1 - eta0, float(np.sqrt((psi**2).sum()) / n)
+
+
+def test_covariate_estimates_follow_the_definition() -> None:
+    # 参照値（R `did`）はロジットの収束判定が緩いので、基本方針の相対誤差では、定義式から
+    # 収束を厳しくして計算した値と比べる。
+    data = load_dataset("dr_baseline")
+    res = DID(
+        data,
+        "y",
+        "d",
+        "start",
+        "id",
+        "t",
+        options=DIDOptions(covariates=["x1", "x2"]),
+    ).fit()
+    units = data.filter(pl.col("t") == 1).sort("id")
+
+    checked = 0
+    for row in res.group_time_effects:
+        cohort, time = row["cohort"], row["time"]
+        base = cohort - 1
+        if time == base:
+            continue
+        keep = (units["d"] == 0) | (units["start"] == cohort).fill_null(False)
+        change = (
+            data.filter(pl.col("t") == time).sort("id")["y"]
+            - data.filter(pl.col("t") == base).sort("id")["y"]
+        )
+        # 共変量は、比較する2期のうち早い方の値。
+        earlier = data.filter(pl.col("t") == min(time, base)).sort("id")
+        design = sm.add_constant(
+            earlier.select("x1", "x2").to_numpy()[keep.to_numpy()]
+        )
+        effect, std_error = _doubly_robust_panel(
+            change.to_numpy()[keep.to_numpy()],
+            design,
+            units["d"].to_numpy()[keep.to_numpy()].astype(float),
+        )
+        close(row["effect"], effect, label=f"({cohort}, {time}) effect")
+        close(
+            row["std_error"], std_error, label=f"({cohort}, {time}) std_error"
+        )
+        checked += 1
+    assert checked == 14
+
+
+def test_covariates_change_the_estimates() -> None:
+    data = _with_covariates(staggered_panel())
+
+    plain = _effects(fit_panel(data))
+    adjusted = _effects(fit_panel(data, covariates=["group"]))
+
+    assert max(abs(plain[k] - adjusted[k]) for k in plain) > 0.01
+
+
+def test_an_empty_list_of_covariates_is_no_covariates() -> None:
+    data = _with_covariates(staggered_panel())
+
+    res = fit_panel(data, covariates=[])
+
+    assert res.covariates == []
+    assert _effects(res) == _effects(fit_panel(data))
+    assert [row["n_trimmed"] for row in res.group_time_effects] == [0] * len(
+        res.group_time_effects
+    )
+
+
+def test_panel_covariates_are_taken_from_the_earlier_period() -> None:
+    # 処置時点が4（基準期3）の1群。処置後の期は基準期の値、処置前の期はその期の値を
+    # 使うので、期4以降の値を変えても結果は変わらない。
+    data = _with_covariates(noisy_panel())
+    changed = data.with_columns(
+        x=pl.when(pl.col("year") >= 4).then(pl.col("x") * 7 + 1).otherwise("x")
+    )
+
+    before = fit_panel(data, covariates=["x"])
+    after = fit_panel(changed, covariates=["x"])
+
+    assert before.group_time_effects == after.group_time_effects
+    # 基準期の値を変えると結果が変わる。
+    at_base = data.with_columns(
+        x=pl.when(pl.col("year") == 3).then(pl.col("x") ** 2).otherwise("x")
+    )
+    assert _effects(fit_panel(at_base, covariates=["x"])) != _effects(before)
+
+
+def test_repeated_cross_sections_use_the_value_of_each_row() -> None:
+    data = _with_covariates(noisy_panel())
+    changed = data.with_columns(
+        x=pl.when(pl.col("year") >= 4).then(pl.col("x") ** 2).otherwise("x")
+    )
+    options = {"repeated_cross_section": True, "covariates": ["x"]}
+
+    before = fit_panel(data, entity=None, **options)
+    after = fit_panel(changed, entity=None, **options)
+
+    assert _effects(before) != _effects(after)
+
+
+def test_shifting_and_rescaling_the_covariates_changes_nothing() -> None:
+    data = _with_covariates(staggered_panel())
+    changed = data.with_columns(
+        x=pl.col("x") * 1000 + 5, group=pl.col("group") * -0.5 + 2
+    )
+
+    res = fit_panel(data, covariates=["x", "group"])
+    other = fit_panel(changed, covariates=["group", "x"])
+
+    for before, after in zip(
+        res.group_time_effects, other.group_time_effects, strict=True
+    ):
+        close(after["effect"], before["effect"], "effect")
+        if before["std_error"] is not None:
+            close(after["std_error"], before["std_error"], "std_error")
+
+
+def test_a_covariate_named_const_is_an_ordinary_column() -> None:
+    data = _with_covariates(staggered_panel())
+
+    res = fit_panel(data.rename({"group": "const"}), covariates=["const"])
+
+    assert _effects(res) == _effects(fit_panel(data, covariates=["group"]))
+
+
+def _trimming_panel() -> pl.DataFrame:
+    """処置群80個体と対照40個体の2期。対照の先頭の3個体は処置群より`x`が大きく、
+    そのうち2個体の傾向スコアが0.995以上になる。"""
+    rows = []
+    for unit in range(120):
+        treated = unit < 80
+        x = (unit % 41) / 10.0
+        if 80 <= unit < 83:
+            x = 3.5 + (unit - 80) / 10.0
+        elif not treated:
+            x -= 3.5
+        before = (unit * 7 % 11) / 3.0 + 0.3 * x
+        after = before + (unit * 13 % 7) / 3.0 + 0.5 * x + 2.0 * treated
+        for year, y in ((1, before), (2, after)):
+            adopt = 2 if treated else None
+            rows.append((unit, year, y, int(treated), adopt, x))
+    return pl.DataFrame(
+        rows, schema=["id", "year", "y", "d", "adopt", "x"], orient="row"
+    )
+
+
+@pytest.mark.parametrize("rcs", [False, True], ids=["panel", "rcs"])
+def test_n_trimmed_counts_controls_with_extreme_scores(rcs: bool) -> None:
+    data = _trimming_panel()
+    options: dict[str, object] = {"covariates": ["x"]}
+    if rcs:
+        options["repeated_cross_section"] = True
+
+    res = fit_panel(data, entity=None if rcs else "id", **options)
+
+    # 傾向スコアは、比較に使う行（パネルは個体ごとに1行）のロジットの当てはめ値。
+    rows = data if rcs else data.filter(pl.col("year") == 1)
+    design = sm.add_constant(rows["x"].to_numpy())
+    score = sm.Logit(rows["d"].to_numpy(), design).fit(disp=0).predict(design)
+    expected = int(((rows["d"].to_numpy() == 0) & (score >= 0.995)).sum())
+    assert expected == (4 if rcs else 2)
+    base, post = res.group_time_effects
+    assert (base["n_trimmed"], post["n_trimmed"]) == (0, expected)
+    # 打ち切った対照も`n_control`に数える。
+    assert post["n_control"] == 40
+
+
+def test_covariates_survive_pickling_and_copying() -> None:
+    res = fit_panel(_with_covariates(staggered_panel()), covariates=["x"])
+
+    for other in (pickle.loads(pickle.dumps(res)), copy.deepcopy(res)):
+        assert other.covariates == ["x"]
+        assert other.group_time_effects == res.group_time_effects
 
 
 # ── 行の順と時点の列 ──────────────────────────────────────────────

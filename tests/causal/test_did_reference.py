@@ -6,6 +6,9 @@
 `event_study_cov`・事前トレンド検定・件数を比べる。不均衡パネルの集約と、相対時点が重なる
 ケースの集約は、`run_did.R`が定義式から計算した値（`docs/guide/verification-details.md`）。
 
+共変量のあるケースは、`did`が呼ぶロジットの収束判定が固定されているため、許容誤差が緩い
+（`TOLERANCES["did_reference_covariates"]`）。
+
 役割分担:
     - 構造・API・定義式との照合: `test_did_api.py`
     - `ValidationError`/`ComputationError` パス: `test_did_validation.py`
@@ -44,8 +47,8 @@ from benchmark.causal.did_cases import (
 
 FIXTURE_PATH = BENCHMARKS_DIR / "did.json"
 
-RTOL = TOLERANCES["did_reference"]["rtol"]
-ATOL = TOLERANCES["did_reference"]["atol"]
+_TOL = TOLERANCES["did_reference"]
+_COVARIATE_TOL = TOLERANCES["did_reference_covariates"]
 
 _TABLES = (
     "group_time_effects",
@@ -60,18 +63,17 @@ def fixtures() -> dict:
     return load_fixtures_with_cov(FIXTURE_PATH)
 
 
-_assert_p_values = partial(assert_p_values_close, rtol=RTOL)
-_assert_rows = partial(assert_rows_close, rtol=RTOL, atol=ATOL)
-
-
 def _check_result(res, ref: dict, case: dict, label: str) -> None:
+    tol = _COVARIATE_TOL if case["covariates"] else _TOL
+    rtol, atol = tol["rtol"], tol["atol"]
+    p_value_rtol = tol.get("p_value_rtol", rtol)
     assert_inference_close(
         res,
         ref,
         label,
-        rtol=RTOL,
-        atol=ATOL,
-        p_value_check=_assert_p_values,
+        rtol=rtol,
+        atol=atol,
+        p_value_check=partial(assert_p_values_close, rtol=p_value_rtol),
     )
     for table in _TABLES:
         rows = getattr(res, table)
@@ -79,9 +81,23 @@ def _check_result(res, ref: dict, case: dict, label: str) -> None:
         assert [list(row) for row in rows] == [list(r) for r in ref[table]], (
             f"{label}/{table}: columns"
         )
-        _assert_rows(rows, ref[table], f"{label}/{table}")
-    assert_event_study_cov_close(res, ref, label, rtol=RTOL)
-    check_pre_trend_test(res, ref["pre_trend_test"], label, rtol=RTOL)
+        assert_rows_close(
+            rows,
+            ref[table],
+            f"{label}/{table}",
+            rtol=rtol,
+            atol=atol,
+            p_value_rtol=p_value_rtol,
+        )
+    assert_event_study_cov_close(res, ref, label, rtol=rtol)
+    check_pre_trend_test(
+        res,
+        ref["pre_trend_test"],
+        label,
+        rtol=rtol,
+        p_value_rtol=p_value_rtol,
+    )
+    assert res.covariates == case["covariates"], f"{label}/covariates"
     assert (res.n_obs, res.n_entities, res.n_clusters) == (
         ref["n_obs"],
         ref.get("n_entities"),
@@ -126,6 +142,16 @@ def _check_case(fixtures: dict, section: str, name: str, case: dict) -> None:
 )
 def test_matches_did(fixtures, scenario, case):
     _check_case(fixtures, "synthetic", scenario, case)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "n_trimmed"), [("dr_trimming", 2), ("dr_trimming_rcs", 4)]
+)
+def test_reference_trims_controls(fixtures, scenario, n_trimmed):
+    # 打ち切りのシナリオが打ち切りを失うと、`n_trimmed`と打ち切った推定値の照合が
+    # 黙って無くなる。
+    leaf = fixtures["synthetic"][scenario]["never_treated/a0/periods"]
+    assert leaf["robust"]["group_time_effects"][1]["n_trimmed"] == n_trimmed
 
 
 # ── 凍結フィクスチャとの数値照合（オプション） ────────────────────────

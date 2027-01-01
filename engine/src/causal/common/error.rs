@@ -153,6 +153,18 @@ fn column_report(code: ErrorCode, column: &str, argument: &str) -> ErrorReport {
 
 impl ErrorInfo for CausalError {
     fn report(&self) -> ErrorReport {
+        self.report_with_period_labels(|period| period.to_string())
+    }
+}
+
+impl CausalError {
+    /// `report()`と同じ`ErrorReport`を、群と時点の表記を`label`で置き換えて作る。
+    ///
+    /// `cohort`と`time`は[`DidInput`]に渡した整数（順位等）なので、利用者の列の値で示す
+    /// 呼び出し側（`engine_pybind`）が使う。
+    ///
+    /// [`DidInput`]: crate::causal::did::DidInput
+    pub fn report_with_period_labels(&self, label: impl Fn(i64) -> String) -> ErrorReport {
         match self {
             Self::Common(source) => source.report(),
             Self::TreatmentIndicatorNotBinary { column, row, value } => {
@@ -237,7 +249,7 @@ impl ErrorInfo for CausalError {
                 model,
                 source,
             } => {
-                let (cohort, time) = (cohort.to_string(), time.to_string());
+                let (cohort, time) = (label(*cohort), label(*time));
                 let stage = match model {
                     CellModel::PropensityScore => Stage::PropensityScoreModel { cohort, time },
                     CellModel::ControlRegression | CellModel::TreatedRegression => {
@@ -257,16 +269,16 @@ impl ErrorInfo for CausalError {
             }
             Self::PropensityScoreControlsAllTrimmed { cohort, time } => {
                 ErrorReport::new(ErrorCode::PropensityScoreControlsAllTrimmed)
-                    .param("cohort", cohort.to_string())
-                    .param("time", time.to_string())
+                    .param("cohort", label(*cohort))
+                    .param("time", label(*time))
             }
             Self::PropensityScoreNotConverged {
                 cohort,
                 time,
                 n_iter,
             } => ErrorReport::new(ErrorCode::PropensityScoreNotConverged)
-                .param("cohort", cohort.to_string())
-                .param("time", time.to_string())
+                .param("cohort", label(*cohort))
+                .param("time", label(*time))
                 .param("n_iter", *n_iter),
             Self::PreTrendPeriodsEmpty => ErrorReport::new(ErrorCode::PreTrendPeriodsEmpty),
             Self::PreTrendCoefficientsAllExcluded {
@@ -474,6 +486,45 @@ mod tests {
             units.contains("3 coefficient(s) with 2 sampling unit(s)"),
             "{units}"
         );
+    }
+
+    #[test]
+    fn cell_errors_name_the_periods_with_the_labels_of_the_caller() {
+        let label = |period: i64| format!("p{period}");
+        let cases = [
+            CausalError::CellEstimation {
+                cohort: 2,
+                time: 3,
+                model: CellModel::PropensityScore,
+                source: MleError::SeparationDetected,
+            },
+            CausalError::CellEstimation {
+                cohort: 2,
+                time: 3,
+                model: CellModel::TreatedRegression,
+                source: MleError::SingularDesignMatrix {
+                    columns: vec!["const".to_string()],
+                },
+            },
+            CausalError::PropensityScoreControlsAllTrimmed { cohort: 2, time: 3 },
+            CausalError::PropensityScoreNotConverged {
+                cohort: 2,
+                time: 3,
+                n_iter: 100,
+            },
+        ];
+        for error in &cases {
+            let report = error.report_with_period_labels(label);
+
+            assert_eq!(report.validate(), Ok(()), "{error:?}");
+            let message = report.message();
+            assert!(message.contains("cohort 'p2' at time 'p3'"), "{message}");
+            let params = report.all_params();
+            for (name, value) in [("cohort", "p2"), ("time", "p3")] {
+                let found = params.iter().find(|(n, _)| n == name).map(|(_, v)| v);
+                assert_eq!(found, Some(&ParamValue::from(value)), "{error:?} {name}");
+            }
+        }
     }
 
     #[test]

@@ -36,6 +36,7 @@ pub(crate) struct GroupTimeTable {
     relative_time: Vec<i64>,
     n_treated: Vec<usize>,
     n_control: Vec<usize>,
+    n_trimmed: Vec<usize>,
     values: EffectColumns,
 }
 
@@ -97,6 +98,7 @@ tuple_pickle_field!(GroupTimeTable {
     relative_time,
     n_treated,
     n_control,
+    n_trimmed,
     values,
 });
 tuple_pickle_field!(EventStudyTable {
@@ -243,6 +245,9 @@ pub struct DIDResult {
     pub n_clusters: Option<usize>,
     #[pyo3(get)]
     pub cluster_used: Option<String>,
+    /// The `covariates` option.
+    #[pyo3(get)]
+    pub covariates: Vec<String>,
     #[pyo3(get)]
     pub cov_type: String,
     #[pyo3(get)]
@@ -283,6 +288,7 @@ crate::shared::pickle::impl_pickle_state!(DIDResult {
     n_entities,
     n_clusters,
     cluster_used,
+    covariates,
     cov_type,
     confidence_level,
     control_group,
@@ -309,6 +315,7 @@ impl DIDResult {
         periods: Py<PyAny>,
         settings: Settings,
         cluster: Option<String>,
+        covariates: Vec<String>,
     ) -> PyResult<Self> {
         let overall = estimator.overall_att();
         let inference = overall.inference;
@@ -321,6 +328,7 @@ impl DIDResult {
             group_time.relative_time.push(row.relative_time);
             group_time.n_treated.push(row.n_treated);
             group_time.n_control.push(row.n_control);
+            group_time.n_trimmed.push(row.n_trimmed);
             group_time.values.push(row.effect, row.inference);
         }
         let mut event_study = EventStudyTable::default();
@@ -358,6 +366,7 @@ impl DIDResult {
             n_clusters: estimator.n_clusters(),
             cov_type: settings.cov_type_name.to_string(),
             cluster_used: cluster,
+            covariates,
             confidence_level: estimator.confidence_level(),
             control_group: control_group_name(settings.control_group).to_string(),
             anticipation: settings.anticipation,
@@ -490,6 +499,7 @@ impl DIDResult {
                 dict.set_item("relative_time", at(&table.relative_time, row)?)?;
                 dict.set_item("n_treated", at(&table.n_treated, row)?)?;
                 dict.set_item("n_control", at(&table.n_control, row)?)?;
+                dict.set_item("n_trimmed", at(&table.n_trimmed, row)?)?;
                 table.values.add_to(&dict, row)?;
                 rows.append(dict)?;
             }

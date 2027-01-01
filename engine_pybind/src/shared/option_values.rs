@@ -28,7 +28,7 @@ use pyo3::exceptions::{PyOverflowError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::PyBool;
 
-use super::column_extraction::{extract_column_name, type_name_of};
+use super::column_extraction::{extract_column_list, extract_column_name, type_name_of};
 use super::errors::unknown_option_value;
 
 /// 文字列のオプションを、大文字小文字を区別せず`choices`の名前と照合して対応する値にする。
@@ -249,6 +249,7 @@ arg_extractors! {
     gmm_weight_type_arg => extract_strict_opt_text("gmm_weight_type") -> Option<String>;
     gmm_type_arg => extract_strict_opt_text("gmm_type") -> Option<String>;
     cluster_arg => extract_strict_opt_column("cluster") -> Option<String>;
+    covariates_arg => extract_column_list("covariates") -> Vec<String>;
     hac_time_arg => extract_strict_opt_column("hac_time") -> Option<String>;
     weight_arg => extract_strict_opt_column("weight") -> Option<String>;
     dk_time_arg => extract_strict_opt_column("dk_time") -> Option<String>;

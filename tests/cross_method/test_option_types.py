@@ -977,3 +977,51 @@ def test_every_option_names_itself_in_type_errors(cls, name, how):
     """
     with pytest.raises(TypeError, match=f"^{name} must be "):
         _with_value(cls, name, object(), how)
+
+
+# ── 列名のリストのoption ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    ("value", "got"),
+    [
+        ("x1", "str"),
+        (("x1",), "tuple"),
+        (None, "NoneType"),
+        (pl.Series(["x1"]), "Series"),
+    ],
+    ids=["str", "tuple", "None", "Series"],
+)
+def test_column_list_option_rejects_non_list_with_type_error(value, got, how):
+    """`DIDOptions.covariates`は`list`だけを受け付ける（`x`と同じ）。"""
+    match = escaped(
+        msgs.COLUMN_LIST_NOT_LIST, name="covariates", type_name=got
+    )
+
+    with pytest.raises(TypeError, match=match):
+        _with_value(DIDOptions, "covariates", value, how)
+
+
+@pytest.mark.parametrize("how", SETTERS)
+def test_column_list_option_rejects_non_str_element_with_type_error(how):
+    match = escaped(
+        msgs.COLUMN_LIST_ELEMENT_NOT_STR,
+        name="covariates",
+        index=1,
+        type_name="int",
+    )
+
+    with pytest.raises(TypeError, match=match):
+        _with_value(DIDOptions, "covariates", ["x1", 2], how)
+
+
+def test_column_list_option_returns_a_copy():
+    """属性が返すリストを書き換えても、オプションは変わらない（docstringに書いた仕様）。"""
+    columns = ["x1"]
+    options = DIDOptions(covariates=columns)
+
+    columns.append("x2")
+    options.covariates.append("x3")
+
+    assert options.covariates == ["x1"]

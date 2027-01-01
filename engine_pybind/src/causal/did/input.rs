@@ -12,12 +12,14 @@ use super::{DIDOptions, DidColumns};
 use crate::causal::common::causal_error_to_pyerr;
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
-    extract_entity_groups, extract_event_times, extract_f64_column, extract_optional_cluster_groups,
+    extract_entity_groups, extract_event_times, extract_f64_column, extract_f64_columns,
+    extract_optional_cluster_groups,
 };
 use crate::shared::errors::user_error;
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::{
     RoleValue, reject_unused_option, require_cluster, validate_no_duplicate_roles,
+    validate_no_duplicate_within_role,
 };
 
 /// パースした設定。結果に正規の名前で載せる。
@@ -101,7 +103,11 @@ fn check_arguments(columns: &DidColumns, options: &DIDOptions) -> PyResult<Setti
     if let Some(entity) = &columns.entity {
         roles.push(("entity", RoleValue::Single(entity)));
     }
+    roles.push(("covariates", RoleValue::Multi(&options.covariates)));
     validate_no_duplicate_roles(&roles)?;
+    // 切片は`engine`が加えるが、結果に共変量の係数名は出ないので、`"const"`という列も普通の
+    // 列として受け付ける（定数の列なら、行列が特異というエラーになる）。
+    validate_no_duplicate_within_role("covariates", &options.covariates)?;
 
     Ok(Settings {
         control_group,
@@ -117,6 +123,8 @@ pub(super) struct BuiltInput {
     pub(super) cov_type: CovType,
     /// 時点ごと（時間順）の、その時点を持つ最初の行。
     pub(super) label_rows: Vec<usize>,
+    /// `label_rows`の行の、`engine`に渡した時点の値（昇順）。
+    pub(super) periods: Vec<i64>,
     pub(super) settings: Settings,
 }
 
@@ -145,6 +153,11 @@ pub(super) fn build_did_input(
         .as_deref()
         .map(|entity| extract_entity_groups(df, entity, ColumnSource::new("entity", "data")))
         .transpose()?;
+    let covariates = extract_f64_columns(
+        df,
+        &options.covariates,
+        ColumnSource::new("covariates", "data"),
+    )?;
     let cov_type = if settings.cov_type_name == "cluster" {
         CovType::Cluster {
             groups: extract_optional_cluster_groups(
@@ -184,12 +197,16 @@ pub(super) fn build_did_input(
             names,
         ),
     }
+    .and_then(|input| input.with_covariates(&covariates, options.covariates.clone()))
     .map_err(causal_error_to_pyerr)?;
 
+    let label_rows = first_rows_by_period(&times.time);
+    let periods = label_rows.iter().map(|&row| times.time[row]).collect();
     Ok(BuiltInput {
         input,
         cov_type,
-        label_rows: first_rows_by_period(&times.time),
+        label_rows,
+        periods,
         settings,
     })
 }

@@ -2,6 +2,7 @@
 
 use pyo3::prelude::*;
 
+use crate::shared::column_extraction::extract_column_list;
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
     extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_column,
@@ -16,6 +17,7 @@ use crate::shared::option_values::{
 ///
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`.
 /// - Comparisons: `control_group`, `anticipation`.
+/// - Covariate adjustment: `covariates`.
 /// - Event study: `relative_time`.
 /// - Data without an entity column: `repeated_cross_section`.
 /// - Confidence intervals: `confidence_level`.
@@ -39,6 +41,18 @@ pub struct DIDOptions {
     /// within each entity.
     #[pyo3(get)]
     pub cluster: Option<String>,
+
+    /// Column names of numeric covariates. Defaults to `[]` (no covariates). When given, every
+    /// ATT(g,t) is estimated with the doubly robust estimator of Sant'Anna and Zhao (2020), so
+    /// that parallel trends need to hold only conditional on them. An intercept is added; for a
+    /// categorical variable, create dummy columns and leave one category out. Panel data use the
+    /// value in the earlier of the two compared periods, and repeated cross sections the value of
+    /// each row. Control units with an estimated propensity score of 0.995 or more get no weight
+    /// in the average over the control units (they are counted in the `n_trimmed` column of
+    /// `group_time_effects`). Reading this attribute returns a copy: assign a new list to change
+    /// it.
+    #[pyo3(get)]
+    pub covariates: Vec<String>,
 
     /// Control units: "never_treated" (default), the units that are never treated in the data,
     /// or "not_yet_treated", the units that are not treated (and not in an anticipation period)
@@ -69,6 +83,7 @@ crate::shared::pickle::impl_pickle_state!(DIDOptions {
     cov_type,
     confidence_level,
     cluster,
+    covariates,
     control_group,
     anticipation,
     relative_time,
@@ -76,9 +91,14 @@ crate::shared::pickle::impl_pickle_state!(DIDOptions {
 });
 
 impl DIDOptions {
-    /// このオプションが指名するデータの列（`cluster`）。使われるかどうかによらず返す。
+    /// このオプションが指名するデータの列（`covariates`・`cluster`）。使われるかどうかに
+    /// よらず返す。
     pub(crate) fn data_columns(&self) -> Vec<String> {
-        self.cluster.iter().cloned().collect()
+        self.covariates
+            .iter()
+            .chain(&self.cluster)
+            .cloned()
+            .collect()
     }
 }
 
@@ -94,16 +114,22 @@ impl DIDOptions {
         cov_type = "robust".to_string(),
         confidence_level = 0.95,
         cluster = None,
+        covariates = Vec::new(),
         control_group = "never_treated".to_string(),
         anticipation = 0,
         relative_time = "periods".to_string(),
         repeated_cross_section = false,
     ))]
+    // 引数は公開するオプションと1対1で、すべてキーワード専用。
+    #[allow(clippy::too_many_arguments)]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)]
         confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
+        #[pyo3(from_py_with = crate::shared::option_values::covariates_arg)] covariates: Vec<
+            String,
+        >,
         #[pyo3(from_py_with = crate::shared::option_values::control_group_arg)]
         control_group: String,
         #[pyo3(from_py_with = crate::shared::option_values::anticipation_arg)] anticipation: i64,
@@ -116,6 +142,7 @@ impl DIDOptions {
             cov_type,
             confidence_level,
             cluster,
+            covariates,
             control_group,
             anticipation,
             relative_time,
@@ -138,6 +165,12 @@ impl DIDOptions {
     #[setter]
     fn set_cluster(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.cluster = extract_strict_opt_column(value, "cluster")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_covariates(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.covariates = extract_column_list(value, "covariates")?;
         Ok(())
     }
 
@@ -167,11 +200,12 @@ impl DIDOptions {
 
     fn __repr__(&self) -> String {
         format!(
-            "DIDOptions(cov_type={}, confidence_level={}, cluster={}, control_group={}, \
-             anticipation={}, relative_time={}, repeated_cross_section={})",
+            "DIDOptions(cov_type={}, confidence_level={}, cluster={}, covariates={}, \
+             control_group={}, anticipation={}, relative_time={}, repeated_cross_section={})",
             self.cov_type.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
+            self.covariates.py_repr(),
             self.control_group.py_repr(),
             self.anticipation.py_repr(),
             self.relative_time.py_repr(),

@@ -158,6 +158,7 @@ _FIXTURE_MODULES = [
     "benchmark.panel.fixtures.generate_fe_iv_gmm_ivreg2r_crosscheck_fixtures",
     "benchmark.causal.fixtures.generate_did_fixtures",
     "benchmark.causal.fixtures.generate_did_crosscheck_fixtures",
+    "benchmark.causal.fixtures.generate_did_dr_crosscheck_fixtures",
 ]
 
 

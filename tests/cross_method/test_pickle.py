@@ -361,6 +361,7 @@ SAMPLES = {
         cov_type="cluster",
         confidence_level=0.9,
         cluster="entity",
+        covariates=["x1"],
         control_group="not_yet_treated",
         anticipation=1,
         relative_time="values",

@@ -98,6 +98,7 @@ def fit_case(name: str, case: dict) -> DIDResults:
             "relative_time",
             "cov_type",
             "confidence_level",
+            "covariates",
         )
     }
     if case["cov_type"] == "cluster":
@@ -135,11 +136,12 @@ def assert_rows_close(
     *,
     rtol: float,
     atol: float,
+    p_value_rtol: float | None = None,
 ) -> None:
     """推定結果の表を、参照値の表と行の順に比べる。
 
     参照値にある列を比べる。浮動小数の列は許容誤差で、件数・時点等と`None`は一致で比べる。
-    p値は相対誤差だけで比べる。
+    p値は相対誤差だけで比べる（`p_value_rtol`を省略すると`rtol`）。
     """
     assert len(ours) == len(ref), f"{label}: {len(ours)} rows, ref {len(ref)}"
     for i, (row, expected) in enumerate(zip(ours, ref, strict=True)):
@@ -154,7 +156,9 @@ def assert_rows_close(
                 # 大きさは同じ行の`test_stat`の比較が確かめる。
                 assert row[key] == 0.0, f"{where}: ours={row[key]!r}, ref=0"
             elif key == "p_value":
-                assert_p_value_close(row[key], value, where, rtol=rtol)
+                assert_p_value_close(
+                    row[key], value, where, rtol=p_value_rtol or rtol
+                )
             # R側の丸い値はJSONの整数になるので、型は本実装の値で判定する。
             elif isinstance(row[key], float):
                 assert_close(row[key], value, where, rtol=rtol, atol=atol)
@@ -177,7 +181,12 @@ def assert_event_study_cov_close(
 
 
 def check_pre_trend_test(
-    res: DIDResults, ref: dict | None, label: str, *, rtol: float
+    res: DIDResults,
+    ref: dict | None,
+    label: str,
+    *,
+    rtol: float,
+    p_value_rtol: float | None = None,
 ) -> None:
     """事前トレンド検定を参照値と比べる。
 
@@ -205,7 +214,10 @@ def check_pre_trend_test(
         atol=0.0,
     )
     assert_p_value_close(
-        test.p_value, ref["p_value"], f"{where}/p_value", rtol=rtol
+        test.p_value,
+        ref["p_value"],
+        f"{where}/p_value",
+        rtol=p_value_rtol or rtol,
     )
     assert (test.df, test.df_denom, test.distribution) == (
         ref["df"],

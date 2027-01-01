@@ -1,0 +1,6464 @@
+{
+  "synthetic": {
+    "dr_baseline": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.3912227090820037
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.2931877521886115
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.387432279764039
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.801354365155913
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.7982222794813414
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.592904476368757
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.945635019693001
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.5897190595576977
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.5653227371696375
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.6231629108450526
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 0.14213297929129945
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.19595084940385682
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.7700665675902439
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.6071870054618533
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.11409035289438724
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.2931877521886115
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.7150617296740565
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.2009130955985294
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.2006996321877677
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.003036919919556
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.3783539564252427
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.7506123958595471
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.6874081768953934
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.702376476211378
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": -0.14213297929129945
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.3829831956493048
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.6714744661992887
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.542222797467761
+            }
+          ]
+        }
+      },
+      "never_treated/a2/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.11409035289438724
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.3912227090820037
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.7085061349663124
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.1842727259558092
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.1955359633925187
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.898080365969466
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.2810771857751346
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.08536327143497452
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.10187530218624832
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 0.702376476211378
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.6231629108450526
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.4859930671178953
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.5247615884670207
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 2.3886797581409254
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.24406998878960492
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.3003491716442727
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.115813817337988
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.6140438891657707
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.7982222794813414
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.592904476368757
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.945635019693001
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.5897190595576977
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.5653227371696375
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.6231629108450526
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 0.14213297929129945
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.19595084940385682
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.7700665675902439
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.6071870054618533
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.019549406452715568
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.3003491716442727
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.4129220856731537
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.2009130955985294
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.2006996321877677
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.003036919919556
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.3783539564252427
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.7506123958595471
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.6874081768953934
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.702376476211378
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": -0.14213297929129945
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.3829831956493048
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.6714744661992887
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.542222797467761
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a2/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.019549406452715568
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.24406998878960492
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.7085061349663124
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.1842727259558092
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.1955359633925187
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.898080365969466
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.2810771857751346
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.08536327143497452
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.10187530218624832
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 0.702376476211378
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.6231629108450526
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.4859930671178953
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.5247615884670207
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 2.3886797581409254
+            }
+          ]
+        }
+      }
+    },
+    "dr_small_n": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 1,
+              "effect": 1.3862523993400593
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 3.043161903362578
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 2.891620565777728
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 3.153202790588667
+            },
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -1.0004471612159742
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -2.331729034010086
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 0.6508933097146771
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": -0.6207618492116205
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 2,
+              "effect": -1.3862523993400593
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.5670900142168436
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 1.518820270813767
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 2.1675553578559987
+            },
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 1.156819598239429
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 2.331729034010086
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 3.1568917503652214
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 3.052707242887052
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 1,
+              "effect": 0.8759884722609977
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 2.0324940674521006
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 2.891620565777728
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 3.153202790588667
+            },
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -1.0004471612159742
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -2.331729034010086
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 0.6508933097146771
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": -0.6207618492116205
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 2,
+              "effect": -0.8759884722609977
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.5670900142168436
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 1.518820270813767
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 2.1675553578559987
+            },
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 1.156819598239429
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 2.331729034010086
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 3.1568917503652214
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 3.052707242887052
+            }
+          ]
+        }
+      }
+    },
+    "dr_high_variance": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -2.820894384626592
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.3810976485973319
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 9.494754259921145
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": -1.0860894712238705
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.3775326509563617
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 7.876122038853606
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.235677546354389
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 4.609327089095621
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 2.8797130987375588
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.1015634832580536
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -1.9754776426839247
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.11629465623545222
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 7.619795902665308
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": -5.296633105325395
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -2.7123876014912627
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.3810976485973319
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 9.831467773559114
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": -1.3057002364406003
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 0.6972457694655516
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 7.599554625069883
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 0.05753723637468877
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 6.514492206915559
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 4.4658613007493155
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 1.0934314444688136
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 1.9754776426839247
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 2.1716385242075096
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 9.722768920163336
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": -3.010464393759192
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -4.244648981765133
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.27084262614695936
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 10.742919171194188
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": -0.16123829877261647
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.3775326509563617
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 7.876122038853606
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.235677546354389
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 4.609327089095621
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 2.8797130987375588
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.1015634832580536
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -1.9754776426839247
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.11629465623545222
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 7.619795902665308
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": -5.296633105325395
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -4.052896513785082
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.27084262614695936
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 10.95913783693496
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": -1.3057002364406003
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 0.6972457694655516
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 7.599554625069883
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 0.05753723637468877
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 6.514492206915559
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 4.4658613007493155
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 1.0934314444688136
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 1.9754776426839247
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 2.1716385242075096
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 9.722768920163336
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": -3.010464393759192
+            }
+          ]
+        }
+      }
+    },
+    "dr_heteroskedastic": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.07606478156760224
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.6281426053155967
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.335419027246011
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 3.2490567107054953
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.7494685307159656
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.1172279355635246
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.0300443716148315
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -1.1375024084649994
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.8633636653269335
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.0084440488634847
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.22917808441538332
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.34192019079487146
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.7622244047974703
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 0.6561648584081966
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.7256965132480923
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.6281426053155967
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.691203809080005
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.582567511674982
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.036140125130089
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.473280856539236
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.4955710016313009
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -1.128426077706688
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -1.0014380407567844
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.0464170804637074
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.22917808441538332
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.3653412398326986
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": -0.026384947384962748
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 0.7906982969420309
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.023367897902225224
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.5958276310609851
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.8952200427407226
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.775439225189796
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.7494685307159656
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.1172279355635246
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.0300443716148315
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -1.1375024084649994
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.8633636653269335
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.0084440488634847
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.22917808441538332
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.34192019079487146
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.7622244047974703
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 0.6561648584081966
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.6704502280843377
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.5958276310609851
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.3042515748599446
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.582567511674982
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.036140125130089
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.473280856539236
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.4955710016313009
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -1.128426077706688
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -1.0014380407567844
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.0464170804637074
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.22917808441538332
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.3653412398326986
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": -0.026384947384962748
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 0.7906982969420309
+            }
+          ]
+        }
+      }
+    },
+    "dr_autocorrelated": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.21690850718956578
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.02333360862509607
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.2083236918255724
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.864391497295852
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.7208780966484998
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.024291278264606
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.540508414070513
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.44814684906110186
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.6736643059800107
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.919133683963129
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 0.4403388308002552
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 1.618735332887128
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.6787065850597382
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.6731345792806946
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.14137183892751598
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.02333360862509607
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.131645048048879
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.753250258190179
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.4862003631530003
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.8257462681032672
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.203179754337216
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.7292425767316925
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -1.0604481883773214
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.16746789578168
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": -0.4403388308002552
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.581445495311776
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.7978172435700285
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 0.7601623458659091
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.18884487581031667
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.02043631489866458
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.6731286184445613
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.5244639747816835
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.7208780966484998
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.024291278264606
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.540508414070513
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.44814684906110186
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.6736643059800107
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.919133683963129
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 0.4403388308002552
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 1.618735332887128
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.6787065850597382
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.6731345792806946
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.15541024159531172
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.02043631489866458
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.645068918575624
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.753250258190179
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.4862003631530003
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.8257462681032672
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.203179754337216
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.7292425767316925
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -1.0604481883773214
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.16746789578168
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": -0.4403388308002552
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.581445495311776
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.7978172435700285
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 0.7601623458659091
+            }
+          ]
+        }
+      }
+    },
+    "dr_heavy_tails": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.011505473552126277
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.16937376382622682
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 3.5464976658634475
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.866937430753417
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.9138519227868203
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.3624888395651458
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.6523069008110602
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.11100335404229056
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.48006689765835
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 0.39604483315441225
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 2.463002061661849
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 2.629948848040779
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.2188488657663616
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 2.8448207197888062
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.36732934793732774
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.16937376382622682
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 3.3397354824463434
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.445845396038799
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.6596956464770845
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.0504168330641648
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.2851130095546965
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -2.946011608353667
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -1.7820949608758665
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.6813753654574684
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": -2.463002061661849
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.05490221273913143
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": -1.8596754719359452
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 0.3972295626020889
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.06256195165442399
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.1893763392521638
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.857014759209039
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.9275177566969495
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.9138519227868203
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.3624888395651458
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.6523069008110602
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.11100335404229056
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.48006689765835
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 0.39604483315441225
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 2.463002061661849
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 2.629948848040779
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.2188488657663616
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 2.8448207197888062
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.18835497623784808
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.1893763392521638
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.934139050500142
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.445845396038799
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.6596956464770845
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.0504168330641648
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.2851130095546965
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -2.946011608353667
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -1.7820949608758665
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.6813753654574684
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": -2.463002061661849
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.05490221273913143
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": -1.8596754719359452
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 0.3972295626020889
+            }
+          ]
+        }
+      }
+    },
+    "dr_large_level": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.0013107977644305755
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.006347589477568757
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.5000669350667102
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.8011500862319927
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.096855711683799
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.3966152891700445
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.6930724172627474
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.008664074506448153
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.005613880205268079
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.004177977169983275
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.009565409706130259
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.9828622721280689
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.3006400687923503
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.5988794568906977
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.006597384282107847
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.006347589477568757
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.5058574486364338
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.8073050573464744
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.1032755333986635
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.4048166268710554
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.701051242006701
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.0004659123371845697
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.0035900503664560673
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 0.005802942386384178
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.009565409706130259
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.9940562343189421
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.3099017672856772
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.6093910820197026
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.00471440425311079
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.004833188120283269
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.5034597449568923
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.7990398496315452
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.096855711683799
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.3966152891700445
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.6930724172627474
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.008664074506448153
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.005613880205268079
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.004177977169983275
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.009565409706130259
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.9828622721280689
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.3006400687923503
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.5988794568906977
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.009063342342932927
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.004833188120283269
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.5075086532058428
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.8073050573464744
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.1032755333986635
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.4048166268710554
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.701051242006701
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.0004659123371845697
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.0035900503664560673
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 0.005802942386384178
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.009565409706130259
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.9940562343189421
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.3099017672856772
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.6093910820197026
+            }
+          ]
+        }
+      }
+    },
+    "dr_single_unit_cohort": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 1,
+              "effect": 3.100464909780616
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.7353111174475344
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 2.8348748972695144
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 3.5611425342358007
+            },
+            {
+              "cohort": 3,
+              "time": 6,
+              "effect": 2.277301789303081
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": 1.175306892653577
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": 1.0902640269197332
+            },
+            {
+              "cohort": 5,
+              "time": 3,
+              "effect": 1.5157049349878142
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 2.1884722383027277
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 2.92710082271493
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 2,
+              "effect": -3.100464909780616
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": -0.9747653539412439
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": -0.44438894803945583
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 0.5808741546802044
+            },
+            {
+              "cohort": 3,
+              "time": 6,
+              "effect": -0.7730474033429504
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": -0.05362262582412047
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": -0.680137624946008
+            },
+            {
+              "cohort": 5,
+              "time": 4,
+              "effect": -1.5157049349878142
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 0.8676748986288338
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 1.1547145508573775
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 1,
+              "effect": 3.084978112955672
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.6793302881087224
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 3.237813106816563
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 3.5611425342358007
+            },
+            {
+              "cohort": 3,
+              "time": 6,
+              "effect": 2.277301789303081
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": 1.175306892653577
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": 1.0902640269197332
+            },
+            {
+              "cohort": 5,
+              "time": 3,
+              "effect": 1.5157049349878142
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 2.1884722383027277
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 2.92710082271493
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 2,
+              "effect": -3.084978112955672
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": -1.022893075369814
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": -0.44438894803945583
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 0.5808741546802044
+            },
+            {
+              "cohort": 3,
+              "time": 6,
+              "effect": -0.7730474033429504
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": -0.05362262582412047
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": -0.680137624946008
+            },
+            {
+              "cohort": 5,
+              "time": 4,
+              "effect": -1.5157049349878142
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 0.8676748986288338
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 1.1547145508573775
+            }
+          ]
+        }
+      }
+    },
+    "dr_many_cohorts": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.08237641639380783
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 1.2593154138602431
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.1774278351858323
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.1857892099925005
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.9090122520343504
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.6263491765072646
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.3995076549561873
+            },
+            {
+              "cohort": 4,
+              "time": 9,
+              "effect": 2.7961860017993754
+            },
+            {
+              "cohort": 4,
+              "time": 10,
+              "effect": 4.2636650722568845
+            },
+            {
+              "cohort": 4,
+              "time": 11,
+              "effect": 3.825934430217666
+            },
+            {
+              "cohort": 4,
+              "time": 12,
+              "effect": 4.135501704491309
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": -0.10437410052689201
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": 0.6382926934150083
+            },
+            {
+              "cohort": 5,
+              "time": 3,
+              "effect": 0.35810525982009306
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 3.8124242859234116
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 3.1266419425460827
+            },
+            {
+              "cohort": 5,
+              "time": 7,
+              "effect": 3.1144336274065374
+            },
+            {
+              "cohort": 5,
+              "time": 8,
+              "effect": 3.767733256107574
+            },
+            {
+              "cohort": 5,
+              "time": 9,
+              "effect": 4.000257843656802
+            },
+            {
+              "cohort": 5,
+              "time": 10,
+              "effect": 4.616063353207614
+            },
+            {
+              "cohort": 5,
+              "time": 11,
+              "effect": 4.90804704040728
+            },
+            {
+              "cohort": 5,
+              "time": 12,
+              "effect": 4.814346452579892
+            },
+            {
+              "cohort": 7,
+              "time": 1,
+              "effect": -1.496946858660366
+            },
+            {
+              "cohort": 7,
+              "time": 2,
+              "effect": -0.40657272885693974
+            },
+            {
+              "cohort": 7,
+              "time": 3,
+              "effect": -1.536805062037812
+            },
+            {
+              "cohort": 7,
+              "time": 4,
+              "effect": -0.5498680685965535
+            },
+            {
+              "cohort": 7,
+              "time": 5,
+              "effect": -0.8104044231201588
+            },
+            {
+              "cohort": 7,
+              "time": 7,
+              "effect": -0.3307158898380254
+            },
+            {
+              "cohort": 7,
+              "time": 8,
+              "effect": -0.08321061901797522
+            },
+            {
+              "cohort": 7,
+              "time": 9,
+              "effect": 1.3020595212912998
+            },
+            {
+              "cohort": 7,
+              "time": 10,
+              "effect": 2.219963291600158
+            },
+            {
+              "cohort": 7,
+              "time": 11,
+              "effect": 1.642628212629583
+            },
+            {
+              "cohort": 7,
+              "time": 12,
+              "effect": 2.4005191313140672
+            },
+            {
+              "cohort": 9,
+              "time": 1,
+              "effect": -0.0014493186521433582
+            },
+            {
+              "cohort": 9,
+              "time": 2,
+              "effect": 2.1843445937556263
+            },
+            {
+              "cohort": 9,
+              "time": 3,
+              "effect": 0.3211519434607681
+            },
+            {
+              "cohort": 9,
+              "time": 4,
+              "effect": 0.8787746763770715
+            },
+            {
+              "cohort": 9,
+              "time": 5,
+              "effect": 0.7795985938088403
+            },
+            {
+              "cohort": 9,
+              "time": 6,
+              "effect": 1.4562158832493384
+            },
+            {
+              "cohort": 9,
+              "time": 7,
+              "effect": 0.3132002769919653
+            },
+            {
+              "cohort": 9,
+              "time": 9,
+              "effect": 2.6645418675271806
+            },
+            {
+              "cohort": 9,
+              "time": 10,
+              "effect": 2.7006409225160666
+            },
+            {
+              "cohort": 9,
+              "time": 11,
+              "effect": 4.140729893289615
+            },
+            {
+              "cohort": 9,
+              "time": 12,
+              "effect": 2.7528240678302454
+            },
+            {
+              "cohort": 11,
+              "time": 1,
+              "effect": -1.15777556749359
+            },
+            {
+              "cohort": 11,
+              "time": 2,
+              "effect": 0.1765545222627936
+            },
+            {
+              "cohort": 11,
+              "time": 3,
+              "effect": -0.35109435908357967
+            },
+            {
+              "cohort": 11,
+              "time": 4,
+              "effect": -0.51824761011784
+            },
+            {
+              "cohort": 11,
+              "time": 5,
+              "effect": 0.33049772568994645
+            },
+            {
+              "cohort": 11,
+              "time": 6,
+              "effect": -0.27493566149965465
+            },
+            {
+              "cohort": 11,
+              "time": 7,
+              "effect": -0.365032072636453
+            },
+            {
+              "cohort": 11,
+              "time": 8,
+              "effect": -0.6464546266775582
+            },
+            {
+              "cohort": 11,
+              "time": 9,
+              "effect": -0.19994179016606314
+            },
+            {
+              "cohort": 11,
+              "time": 11,
+              "effect": 1.5261939382328658
+            },
+            {
+              "cohort": 11,
+              "time": 12,
+              "effect": 2.5415111652250038
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -1.4525800162823346
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -1.2593154138602431
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": -0.18625780918469725
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 0.7944224466549602
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.5548420780565144
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.203291579904249
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.2802644503067853
+            },
+            {
+              "cohort": 4,
+              "time": 9,
+              "effect": 1.1999963848095427
+            },
+            {
+              "cohort": 4,
+              "time": 10,
+              "effect": 2.958547437505485
+            },
+            {
+              "cohort": 4,
+              "time": 11,
+              "effect": 2.7775760525143705
+            },
+            {
+              "cohort": 4,
+              "time": 12,
+              "effect": 2.8485651713804976
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": -0.4709245480902679
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": 0.20118384693939212
+            },
+            {
+              "cohort": 5,
+              "time": 4,
+              "effect": -0.35810525982009306
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 3.4866231281824467
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 2.7468241946485246
+            },
+            {
+              "cohort": 5,
+              "time": 7,
+              "effect": 2.8853830803069114
+            },
+            {
+              "cohort": 5,
+              "time": 8,
+              "effect": 3.363120986207155
+            },
+            {
+              "cohort": 5,
+              "time": 9,
+              "effect": 3.7576879747820975
+            },
+            {
+              "cohort": 5,
+              "time": 10,
+              "effect": 4.351445051506878
+            },
+            {
+              "cohort": 5,
+              "time": 11,
+              "effect": 4.513196614932225
+            },
+            {
+              "cohort": 5,
+              "time": 12,
+              "effect": 4.702420623563607
+            },
+            {
+              "cohort": 7,
+              "time": 1,
+              "effect": -0.9013545140725712
+            },
+            {
+              "cohort": 7,
+              "time": 2,
+              "effect": 0.22627662803755616
+            },
+            {
+              "cohort": 7,
+              "time": 3,
+              "effect": -0.9873970975518842
+            },
+            {
+              "cohort": 7,
+              "time": 4,
+              "effect": 0.12501211729991718
+            },
+            {
+              "cohort": 7,
+              "time": 6,
+              "effect": 0.8104044231201588
+            },
+            {
+              "cohort": 7,
+              "time": 7,
+              "effect": 0.7636699424835978
+            },
+            {
+              "cohort": 7,
+              "time": 8,
+              "effect": 0.7792703390872694
+            },
+            {
+              "cohort": 7,
+              "time": 9,
+              "effect": 2.2506178860036963
+            },
+            {
+              "cohort": 7,
+              "time": 10,
+              "effect": 2.6944354628183174
+            },
+            {
+              "cohort": 7,
+              "time": 11,
+              "effect": 2.876014041130566
+            },
+            {
+              "cohort": 7,
+              "time": 12,
+              "effect": 3.7817367954199925
+            },
+            {
+              "cohort": 9,
+              "time": 1,
+              "effect": -0.30229930470857425
+            },
+            {
+              "cohort": 9,
+              "time": 2,
+              "effect": 1.8583018401443403
+            },
+            {
+              "cohort": 9,
+              "time": 3,
+              "effect": -0.33101986013384144
+            },
+            {
+              "cohort": 9,
+              "time": 4,
+              "effect": 0.5897124958728804
+            },
+            {
+              "cohort": 9,
+              "time": 5,
+              "effect": 0.14622261722913804
+            },
+            {
+              "cohort": 9,
+              "time": 6,
+              "effect": 1.0434262006432196
+            },
+            {
+              "cohort": 9,
+              "time": 8,
+              "effect": -0.3132002769919653
+            },
+            {
+              "cohort": 9,
+              "time": 9,
+              "effect": 2.2860298412172284
+            },
+            {
+              "cohort": 9,
+              "time": 10,
+              "effect": 2.4636132318103363
+            },
+            {
+              "cohort": 9,
+              "time": 11,
+              "effect": 3.6489275508494985
+            },
+            {
+              "cohort": 9,
+              "time": 12,
+              "effect": 2.1861442221704963
+            },
+            {
+              "cohort": 11,
+              "time": 1,
+              "effect": -1.0128769329674672
+            },
+            {
+              "cohort": 11,
+              "time": 2,
+              "effect": 0.45667544526378334
+            },
+            {
+              "cohort": 11,
+              "time": 3,
+              "effect": -0.2744792111524507
+            },
+            {
+              "cohort": 11,
+              "time": 4,
+              "effect": -0.4259357194911279
+            },
+            {
+              "cohort": 11,
+              "time": 5,
+              "effect": 0.18989651068516006
+            },
+            {
+              "cohort": 11,
+              "time": 6,
+              "effect": -0.12088028845330431
+            },
+            {
+              "cohort": 11,
+              "time": 7,
+              "effect": -0.2674521545268927
+            },
+            {
+              "cohort": 11,
+              "time": 8,
+              "effect": -0.6033547241309639
+            },
+            {
+              "cohort": 11,
+              "time": 10,
+              "effect": 0.19994179016606314
+            },
+            {
+              "cohort": 11,
+              "time": 11,
+              "effect": 1.5674050982343806
+            },
+            {
+              "cohort": 11,
+              "time": 12,
+              "effect": 2.533186020241958
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.037504194492104945
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.9774111375050163
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.0445902050069744
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.8567571398865104
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.4320628661577164
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.609818512270982
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.7145712448531714
+            },
+            {
+              "cohort": 4,
+              "time": 9,
+              "effect": 2.633245019320778
+            },
+            {
+              "cohort": 4,
+              "time": 10,
+              "effect": 4.115368550045569
+            },
+            {
+              "cohort": 4,
+              "time": 11,
+              "effect": 3.825934430217666
+            },
+            {
+              "cohort": 4,
+              "time": 12,
+              "effect": 4.135501704491309
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": 0.24318124820796985
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": 0.40065109830822354
+            },
+            {
+              "cohort": 5,
+              "time": 3,
+              "effect": 0.5905589436029494
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 3.6390506509766594
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 2.8439917486780235
+            },
+            {
+              "cohort": 5,
+              "time": 7,
+              "effect": 3.168532020878995
+            },
+            {
+              "cohort": 5,
+              "time": 8,
+              "effect": 3.9774126399099625
+            },
+            {
+              "cohort": 5,
+              "time": 9,
+              "effect": 3.857946351289675
+            },
+            {
+              "cohort": 5,
+              "time": 10,
+              "effect": 4.440793911120422
+            },
+            {
+              "cohort": 5,
+              "time": 11,
+              "effect": 4.90804704040728
+            },
+            {
+              "cohort": 5,
+              "time": 12,
+              "effect": 4.814346452579892
+            },
+            {
+              "cohort": 7,
+              "time": 1,
+              "effect": -0.9787333961411994
+            },
+            {
+              "cohort": 7,
+              "time": 2,
+              "effect": -0.6990744876079409
+            },
+            {
+              "cohort": 7,
+              "time": 3,
+              "effect": -1.2019073116399008
+            },
+            {
+              "cohort": 7,
+              "time": 4,
+              "effect": -0.3238165787754069
+            },
+            {
+              "cohort": 7,
+              "time": 5,
+              "effect": -0.6110975366682057
+            },
+            {
+              "cohort": 7,
+              "time": 7,
+              "effect": 0.05031026665114629
+            },
+            {
+              "cohort": 7,
+              "time": 8,
+              "effect": 0.7953646367838513
+            },
+            {
+              "cohort": 7,
+              "time": 9,
+              "effect": 1.1692817620236422
+            },
+            {
+              "cohort": 7,
+              "time": 10,
+              "effect": 2.2414607126958366
+            },
+            {
+              "cohort": 7,
+              "time": 11,
+              "effect": 1.642628212629583
+            },
+            {
+              "cohort": 7,
+              "time": 12,
+              "effect": 2.4005191313140672
+            },
+            {
+              "cohort": 9,
+              "time": 1,
+              "effect": 0.22265307208590154
+            },
+            {
+              "cohort": 9,
+              "time": 2,
+              "effect": 1.4409821100595426
+            },
+            {
+              "cohort": 9,
+              "time": 3,
+              "effect": 0.07927109303357846
+            },
+            {
+              "cohort": 9,
+              "time": 4,
+              "effect": 0.715471781402876
+            },
+            {
+              "cohort": 9,
+              "time": 5,
+              "effect": 0.2661647723017854
+            },
+            {
+              "cohort": 9,
+              "time": 6,
+              "effect": 1.0019180182744636
+            },
+            {
+              "cohort": 9,
+              "time": 7,
+              "effect": 0.08128476140376933
+            },
+            {
+              "cohort": 9,
+              "time": 9,
+              "effect": 2.2671847566687795
+            },
+            {
+              "cohort": 9,
+              "time": 10,
+              "effect": 2.4668155043988995
+            },
+            {
+              "cohort": 9,
+              "time": 11,
+              "effect": 4.140729893289615
+            },
+            {
+              "cohort": 9,
+              "time": 12,
+              "effect": 2.7528240678302454
+            },
+            {
+              "cohort": 11,
+              "time": 1,
+              "effect": -1.15777556749359
+            },
+            {
+              "cohort": 11,
+              "time": 2,
+              "effect": 0.1765545222627936
+            },
+            {
+              "cohort": 11,
+              "time": 3,
+              "effect": -0.35109435908357967
+            },
+            {
+              "cohort": 11,
+              "time": 4,
+              "effect": -0.51824761011784
+            },
+            {
+              "cohort": 11,
+              "time": 5,
+              "effect": 0.33049772568994645
+            },
+            {
+              "cohort": 11,
+              "time": 6,
+              "effect": -0.27493566149965465
+            },
+            {
+              "cohort": 11,
+              "time": 7,
+              "effect": -0.365032072636453
+            },
+            {
+              "cohort": 11,
+              "time": 8,
+              "effect": -0.6464546266775582
+            },
+            {
+              "cohort": 11,
+              "time": 9,
+              "effect": -0.19994179016606314
+            },
+            {
+              "cohort": 11,
+              "time": 11,
+              "effect": 1.5261939382328658
+            },
+            {
+              "cohort": 11,
+              "time": 12,
+              "effect": 2.5415111652250038
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.9920848085912141
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.9774111375050163
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": -0.02063222850882988
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 0.9025260736749634
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.7158550989261803
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.6958754788818755
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.6117905609289473
+            },
+            {
+              "cohort": 4,
+              "time": 9,
+              "effect": 1.3736634495607278
+            },
+            {
+              "cohort": 4,
+              "time": 10,
+              "effect": 2.958547437505485
+            },
+            {
+              "cohort": 4,
+              "time": 11,
+              "effect": 2.7775760525143705
+            },
+            {
+              "cohort": 4,
+              "time": 12,
+              "effect": 2.8485651713804976
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": -0.3586665437180767
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": -0.17810500863967546
+            },
+            {
+              "cohort": 5,
+              "time": 4,
+              "effect": -0.5905589436029494
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 3.0066621694066056
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 2.520311365670204
+            },
+            {
+              "cohort": 5,
+              "time": 7,
+              "effect": 2.8084567311957755
+            },
+            {
+              "cohort": 5,
+              "time": 8,
+              "effect": 3.523788905499353
+            },
+            {
+              "cohort": 5,
+              "time": 9,
+              "effect": 3.647274075237981
+            },
+            {
+              "cohort": 5,
+              "time": 10,
+              "effect": 4.351445051506878
+            },
+            {
+              "cohort": 5,
+              "time": 11,
+              "effect": 4.513196614932225
+            },
+            {
+              "cohort": 5,
+              "time": 12,
+              "effect": 4.702420623563607
+            },
+            {
+              "cohort": 7,
+              "time": 1,
+              "effect": -0.3341861786503375
+            },
+            {
+              "cohort": 7,
+              "time": 2,
+              "effect": -0.13005743203988634
+            },
+            {
+              "cohort": 7,
+              "time": 3,
+              "effect": -0.6086114961025452
+            },
+            {
+              "cohort": 7,
+              "time": 4,
+              "effect": 0.23305419916041123
+            },
+            {
+              "cohort": 7,
+              "time": 6,
+              "effect": 0.6110975366682057
+            },
+            {
+              "cohort": 7,
+              "time": 7,
+              "effect": 0.7570577897846976
+            },
+            {
+              "cohort": 7,
+              "time": 8,
+              "effect": 1.249938413543094
+            },
+            {
+              "cohort": 7,
+              "time": 9,
+              "effect": 2.0078431880443572
+            },
+            {
+              "cohort": 7,
+              "time": 10,
+              "effect": 2.6944354628183174
+            },
+            {
+              "cohort": 7,
+              "time": 11,
+              "effect": 2.876014041130566
+            },
+            {
+              "cohort": 7,
+              "time": 12,
+              "effect": 3.7817367954199925
+            },
+            {
+              "cohort": 9,
+              "time": 1,
+              "effect": 0.08543920969385427
+            },
+            {
+              "cohort": 9,
+              "time": 2,
+              "effect": 1.3030176086589773
+            },
+            {
+              "cohort": 9,
+              "time": 3,
+              "effect": -0.17716637152533254
+            },
+            {
+              "cohort": 9,
+              "time": 4,
+              "effect": 0.6400023545544685
+            },
+            {
+              "cohort": 9,
+              "time": 5,
+              "effect": 0.04380867063740515
+            },
+            {
+              "cohort": 9,
+              "time": 6,
+              "effect": 0.9091846079882897
+            },
+            {
+              "cohort": 9,
+              "time": 8,
+              "effect": -0.08128476140376933
+            },
+            {
+              "cohort": 9,
+              "time": 9,
+              "effect": 2.1342841171192832
+            },
+            {
+              "cohort": 9,
+              "time": 10,
+              "effect": 2.4636132318103363
+            },
+            {
+              "cohort": 9,
+              "time": 11,
+              "effect": 3.6489275508494985
+            },
+            {
+              "cohort": 9,
+              "time": 12,
+              "effect": 2.1861442221704963
+            },
+            {
+              "cohort": 11,
+              "time": 1,
+              "effect": -1.0128769329674672
+            },
+            {
+              "cohort": 11,
+              "time": 2,
+              "effect": 0.45667544526378334
+            },
+            {
+              "cohort": 11,
+              "time": 3,
+              "effect": -0.2744792111524507
+            },
+            {
+              "cohort": 11,
+              "time": 4,
+              "effect": -0.4259357194911279
+            },
+            {
+              "cohort": 11,
+              "time": 5,
+              "effect": 0.18989651068516006
+            },
+            {
+              "cohort": 11,
+              "time": 6,
+              "effect": -0.12088028845330431
+            },
+            {
+              "cohort": 11,
+              "time": 7,
+              "effect": -0.2674521545268927
+            },
+            {
+              "cohort": 11,
+              "time": 8,
+              "effect": -0.6033547241309639
+            },
+            {
+              "cohort": 11,
+              "time": 10,
+              "effect": 0.19994179016606314
+            },
+            {
+              "cohort": 11,
+              "time": 11,
+              "effect": 1.5674050982343806
+            },
+            {
+              "cohort": 11,
+              "time": 12,
+              "effect": 2.533186020241958
+            }
+          ]
+        }
+      }
+    },
+    "dr_two_by_two": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2,
+              "time": 2,
+              "effect": 0.9483433569122813
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2,
+              "time": 2,
+              "effect": 0.9483433569122813
+            }
+          ]
+        }
+      }
+    },
+    "dr_common_timing": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.4600072900017941
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.09854430863595659
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.2597701307363613
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.5255417338483293
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.7105906866419327
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.5829782242953757
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.09854430863595659
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.0740667397992114
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.3822789584612423
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.4646148102601075
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.4600072900017941
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.09854430863595659
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.2597701307363613
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.5255417338483293
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.7105906866419327
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.5829782242953757
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.09854430863595659
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.0740667397992114
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.3822789584612423
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.4646148102601075
+            }
+          ]
+        }
+      }
+    },
+    "dr_unequal_spacing": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2004,
+              "time": 2000,
+              "effect": -0.40261849312822073
+            },
+            {
+              "cohort": 2004,
+              "time": 2001,
+              "effect": 1.547526506471645
+            },
+            {
+              "cohort": 2004,
+              "time": 2004,
+              "effect": 1.3158336113546105
+            },
+            {
+              "cohort": 2004,
+              "time": 2007,
+              "effect": 2.7414100853640457
+            },
+            {
+              "cohort": 2004,
+              "time": 2009,
+              "effect": 3.8174121472311078
+            },
+            {
+              "cohort": 2004,
+              "time": 2010,
+              "effect": 3.928202741055068
+            },
+            {
+              "cohort": 2004,
+              "time": 2012,
+              "effect": 4.025628089331316
+            },
+            {
+              "cohort": 2009,
+              "time": 2000,
+              "effect": -1.4242823731252567
+            },
+            {
+              "cohort": 2009,
+              "time": 2001,
+              "effect": -0.5901886515591148
+            },
+            {
+              "cohort": 2009,
+              "time": 2003,
+              "effect": -0.8029082127001027
+            },
+            {
+              "cohort": 2009,
+              "time": 2004,
+              "effect": -1.6847046968920225
+            },
+            {
+              "cohort": 2009,
+              "time": 2009,
+              "effect": 2.073703195069842
+            },
+            {
+              "cohort": 2009,
+              "time": 2010,
+              "effect": 1.1187871361627117
+            },
+            {
+              "cohort": 2009,
+              "time": 2012,
+              "effect": 1.7102752227859843
+            },
+            {
+              "cohort": 2010,
+              "time": 2000,
+              "effect": -1.6293095577515566
+            },
+            {
+              "cohort": 2010,
+              "time": 2001,
+              "effect": -0.44481292474457157
+            },
+            {
+              "cohort": 2010,
+              "time": 2003,
+              "effect": -0.3699274996648106
+            },
+            {
+              "cohort": 2010,
+              "time": 2004,
+              "effect": -0.2109027885157951
+            },
+            {
+              "cohort": 2010,
+              "time": 2007,
+              "effect": 0.24987010198625284
+            },
+            {
+              "cohort": 2010,
+              "time": 2010,
+              "effect": -0.5051366781628966
+            },
+            {
+              "cohort": 2010,
+              "time": 2012,
+              "effect": 0.7766502820805561
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2004,
+              "time": 2000,
+              "effect": -1.8618319996845802
+            },
+            {
+              "cohort": 2004,
+              "time": 2003,
+              "effect": -1.547526506471645
+            },
+            {
+              "cohort": 2004,
+              "time": 2004,
+              "effect": -0.43381321436999987
+            },
+            {
+              "cohort": 2004,
+              "time": 2007,
+              "effect": 1.0766912540020648
+            },
+            {
+              "cohort": 2004,
+              "time": 2009,
+              "effect": 1.8404940327526802
+            },
+            {
+              "cohort": 2004,
+              "time": 2010,
+              "effect": 1.618804054805498
+            },
+            {
+              "cohort": 2004,
+              "time": 2012,
+              "effect": 1.664288143217584
+            },
+            {
+              "cohort": 2009,
+              "time": 2000,
+              "effect": 0.08608794680368378
+            },
+            {
+              "cohort": 2009,
+              "time": 2001,
+              "effect": 0.8142963718023452
+            },
+            {
+              "cohort": 2009,
+              "time": 2003,
+              "effect": 0.5768025641950775
+            },
+            {
+              "cohort": 2009,
+              "time": 2007,
+              "effect": 1.6847046968920225
+            },
+            {
+              "cohort": 2009,
+              "time": 2009,
+              "effect": 3.719166045056931
+            },
+            {
+              "cohort": 2009,
+              "time": 2010,
+              "effect": 2.922658055316668
+            },
+            {
+              "cohort": 2009,
+              "time": 2012,
+              "effect": 3.7621493551787815
+            },
+            {
+              "cohort": 2010,
+              "time": 2000,
+              "effect": -1.6355301965174762
+            },
+            {
+              "cohort": 2010,
+              "time": 2001,
+              "effect": -0.6585487052069406
+            },
+            {
+              "cohort": 2010,
+              "time": 2003,
+              "effect": -0.6440569819254154
+            },
+            {
+              "cohort": 2010,
+              "time": 2004,
+              "effect": -0.519590104518923
+            },
+            {
+              "cohort": 2010,
+              "time": 2009,
+              "effect": -0.24987010198625284
+            },
+            {
+              "cohort": 2010,
+              "time": 2010,
+              "effect": -0.7950907478976796
+            },
+            {
+              "cohort": 2010,
+              "time": 2012,
+              "effect": 0.29898235539221635
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2004,
+              "time": 2000,
+              "effect": -0.018556143305855963
+            },
+            {
+              "cohort": 2004,
+              "time": 2001,
+              "effect": 1.5610017514837955
+            },
+            {
+              "cohort": 2004,
+              "time": 2004,
+              "effect": 1.4498772302264775
+            },
+            {
+              "cohort": 2004,
+              "time": 2007,
+              "effect": 2.393382889443026
+            },
+            {
+              "cohort": 2004,
+              "time": 2009,
+              "effect": 3.711367524456209
+            },
+            {
+              "cohort": 2004,
+              "time": 2010,
+              "effect": 3.928202741055068
+            },
+            {
+              "cohort": 2004,
+              "time": 2012,
+              "effect": 4.025628089331316
+            },
+            {
+              "cohort": 2009,
+              "time": 2000,
+              "effect": -0.6972056512014527
+            },
+            {
+              "cohort": 2009,
+              "time": 2001,
+              "effect": -0.45128701793827203
+            },
+            {
+              "cohort": 2009,
+              "time": 2003,
+              "effect": -0.5589137209534918
+            },
+            {
+              "cohort": 2009,
+              "time": 2004,
+              "effect": -1.4982920663548585
+            },
+            {
+              "cohort": 2009,
+              "time": 2009,
+              "effect": 2.308307664460976
+            },
+            {
+              "cohort": 2009,
+              "time": 2010,
+              "effect": 1.1187871361627117
+            },
+            {
+              "cohort": 2009,
+              "time": 2012,
+              "effect": 1.7102752227859843
+            },
+            {
+              "cohort": 2010,
+              "time": 2000,
+              "effect": -1.6293095577515566
+            },
+            {
+              "cohort": 2010,
+              "time": 2001,
+              "effect": -0.44481292474457157
+            },
+            {
+              "cohort": 2010,
+              "time": 2003,
+              "effect": -0.3699274996648106
+            },
+            {
+              "cohort": 2010,
+              "time": 2004,
+              "effect": -0.2109027885157951
+            },
+            {
+              "cohort": 2010,
+              "time": 2007,
+              "effect": 0.24987010198625284
+            },
+            {
+              "cohort": 2010,
+              "time": 2010,
+              "effect": -0.5051366781628966
+            },
+            {
+              "cohort": 2010,
+              "time": 2012,
+              "effect": 0.7766502820805561
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2004,
+              "time": 2000,
+              "effect": -1.4145384470102633
+            },
+            {
+              "cohort": 2004,
+              "time": 2003,
+              "effect": -1.5610017514837955
+            },
+            {
+              "cohort": 2004,
+              "time": 2004,
+              "effect": -0.14251481055648932
+            },
+            {
+              "cohort": 2004,
+              "time": 2007,
+              "effect": 0.9490624856287453
+            },
+            {
+              "cohort": 2004,
+              "time": 2009,
+              "effect": 1.8404940327526802
+            },
+            {
+              "cohort": 2004,
+              "time": 2010,
+              "effect": 1.618804054805498
+            },
+            {
+              "cohort": 2004,
+              "time": 2012,
+              "effect": 1.664288143217584
+            },
+            {
+              "cohort": 2009,
+              "time": 2000,
+              "effect": 0.6722097813709129
+            },
+            {
+              "cohort": 2009,
+              "time": 2001,
+              "effect": 0.9199017307986276
+            },
+            {
+              "cohort": 2009,
+              "time": 2003,
+              "effect": 0.7977191374012456
+            },
+            {
+              "cohort": 2009,
+              "time": 2007,
+              "effect": 1.4982920663548585
+            },
+            {
+              "cohort": 2009,
+              "time": 2009,
+              "effect": 3.719166045056931
+            },
+            {
+              "cohort": 2009,
+              "time": 2010,
+              "effect": 2.922658055316668
+            },
+            {
+              "cohort": 2009,
+              "time": 2012,
+              "effect": 3.7621493551787815
+            },
+            {
+              "cohort": 2010,
+              "time": 2000,
+              "effect": -1.6355301965174762
+            },
+            {
+              "cohort": 2010,
+              "time": 2001,
+              "effect": -0.6585487052069406
+            },
+            {
+              "cohort": 2010,
+              "time": 2003,
+              "effect": -0.6440569819254154
+            },
+            {
+              "cohort": 2010,
+              "time": 2004,
+              "effect": -0.519590104518923
+            },
+            {
+              "cohort": 2010,
+              "time": 2009,
+              "effect": -0.24987010198625284
+            },
+            {
+              "cohort": 2010,
+              "time": 2010,
+              "effect": -0.7950907478976796
+            },
+            {
+              "cohort": 2010,
+              "time": 2012,
+              "effect": 0.29898235539221635
+            }
+          ]
+        }
+      }
+    },
+    "dr_coinciding_relative_time": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2002,
+              "time": 2000,
+              "effect": -1.0164012421884268
+            },
+            {
+              "cohort": 2002,
+              "time": 2002,
+              "effect": 1.2544400602494186
+            },
+            {
+              "cohort": 2002,
+              "time": 2004,
+              "effect": 1.4164688296687713
+            },
+            {
+              "cohort": 2002,
+              "time": 2007,
+              "effect": 2.7687360071617286
+            },
+            {
+              "cohort": 2002,
+              "time": 2009,
+              "effect": 4.0986403270516
+            },
+            {
+              "cohort": 2004,
+              "time": 2000,
+              "effect": -0.6678642320551467
+            },
+            {
+              "cohort": 2004,
+              "time": 2001,
+              "effect": -0.047558117313061116
+            },
+            {
+              "cohort": 2004,
+              "time": 2004,
+              "effect": 1.3444438773570924
+            },
+            {
+              "cohort": 2004,
+              "time": 2007,
+              "effect": 1.7214862435104976
+            },
+            {
+              "cohort": 2004,
+              "time": 2009,
+              "effect": 2.554864357023087
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2002,
+              "time": 2001,
+              "effect": 1.0164012421884268
+            },
+            {
+              "cohort": 2002,
+              "time": 2002,
+              "effect": 2.34376736966048
+            },
+            {
+              "cohort": 2002,
+              "time": 2004,
+              "effect": 2.5520758250511366
+            },
+            {
+              "cohort": 2002,
+              "time": 2007,
+              "effect": 3.636793566119339
+            },
+            {
+              "cohort": 2002,
+              "time": 2009,
+              "effect": 5.265609799123421
+            },
+            {
+              "cohort": 2004,
+              "time": 2000,
+              "effect": -0.5706628623664471
+            },
+            {
+              "cohort": 2004,
+              "time": 2002,
+              "effect": 0.047558117313061116
+            },
+            {
+              "cohort": 2004,
+              "time": 2004,
+              "effect": 1.4662839045646385
+            },
+            {
+              "cohort": 2004,
+              "time": 2007,
+              "effect": 1.7744782716633856
+            },
+            {
+              "cohort": 2004,
+              "time": 2009,
+              "effect": 2.640122590275824
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2002,
+              "time": 2000,
+              "effect": -0.866046912632106
+            },
+            {
+              "cohort": 2002,
+              "time": 2002,
+              "effect": 1.2037598522145743
+            },
+            {
+              "cohort": 2002,
+              "time": 2004,
+              "effect": 1.4164688296687713
+            },
+            {
+              "cohort": 2002,
+              "time": 2007,
+              "effect": 2.7687360071617286
+            },
+            {
+              "cohort": 2002,
+              "time": 2009,
+              "effect": 4.0986403270516
+            },
+            {
+              "cohort": 2004,
+              "time": 2000,
+              "effect": -0.6678642320551467
+            },
+            {
+              "cohort": 2004,
+              "time": 2001,
+              "effect": -0.047558117313061116
+            },
+            {
+              "cohort": 2004,
+              "time": 2004,
+              "effect": 1.3444438773570924
+            },
+            {
+              "cohort": 2004,
+              "time": 2007,
+              "effect": 1.7214862435104976
+            },
+            {
+              "cohort": 2004,
+              "time": 2009,
+              "effect": 2.554864357023087
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 2002,
+              "time": 2001,
+              "effect": 0.866046912632106
+            },
+            {
+              "cohort": 2002,
+              "time": 2002,
+              "effect": 2.34376736966048
+            },
+            {
+              "cohort": 2002,
+              "time": 2004,
+              "effect": 2.5520758250511366
+            },
+            {
+              "cohort": 2002,
+              "time": 2007,
+              "effect": 3.636793566119339
+            },
+            {
+              "cohort": 2002,
+              "time": 2009,
+              "effect": 5.265609799123421
+            },
+            {
+              "cohort": 2004,
+              "time": 2000,
+              "effect": -0.5706628623664471
+            },
+            {
+              "cohort": 2004,
+              "time": 2002,
+              "effect": 0.047558117313061116
+            },
+            {
+              "cohort": 2004,
+              "time": 2004,
+              "effect": 1.4662839045646385
+            },
+            {
+              "cohort": 2004,
+              "time": 2007,
+              "effect": 1.7744782716633856
+            },
+            {
+              "cohort": 2004,
+              "time": 2009,
+              "effect": 2.640122590275824
+            }
+          ]
+        }
+      }
+    },
+    "dr_no_never_treated": {
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 1,
+              "effect": -0.10810588733732912
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.0330476369229575
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 0.4113572600971135
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 1.4561277007620335
+            },
+            {
+              "cohort": 3,
+              "time": 6,
+              "effect": 1.043148521243784
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": 0.8210038882222771
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": -0.5214598149763103
+            },
+            {
+              "cohort": 5,
+              "time": 3,
+              "effect": 0.4352122849090773
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 1.5454909889455974
+            },
+            {
+              "cohort": 5,
+              "time": 6,
+              "effect": 1.6593002129341885
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 2,
+              "effect": 0.10810588733732912
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.194269159761069
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": -0.4023757425779838
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 0.34620234002580114
+            },
+            {
+              "cohort": 5,
+              "time": 1,
+              "effect": 0.39905555608051846
+            },
+            {
+              "cohort": 5,
+              "time": 2,
+              "effect": -0.7658846233770373
+            },
+            {
+              "cohort": 5,
+              "time": 4,
+              "effect": -0.4352122849090773
+            },
+            {
+              "cohort": 5,
+              "time": 5,
+              "effect": 1.293331638560089
+            }
+          ]
+        }
+      }
+    },
+    "dr_cluster_imbalanced": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.19005495176170856
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 1.1271078610852736
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.0887867017346866
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.948274676884287
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.794547684898176
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.601816853239746
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.9096002132310486
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.8157883880174363
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.11110212331479609
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.091265632692683
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -1.0001631105648656
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.2625296514801921
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.45752182335133157
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.0352206730112619
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.6852633465433552
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -1.1271078610852736
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.0028574515680386
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.5327450284110453
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.5923854330536273
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.3182405863503521
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.4021267224813938
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.08173941373285369
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.7697872309229096
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.14935964444058858
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 1.0001631105648656
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 1.189360542013564
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.3938621858839881
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.9559872593958465
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.4150882768409261
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.6814728433499027
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.1630372715310373
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.2830852576641667
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.794547684898176
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.601816853239746
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 2.9096002132310486
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.8157883880174363
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.11110212331479609
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.091265632692683
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -1.0001631105648656
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.2625296514801921
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.45752182335133157
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.0352206730112619
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.035136968779533734
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.6814728433499027
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.5441821567162188
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.5327450284110453
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.5923854330536273
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.3182405863503521
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.4021267224813938
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.08173941373285369
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.7697872309229096
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.14935964444058858
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 1.0001631105648656
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 1.189360542013564
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.3938621858839881
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.9559872593958465
+            }
+          ]
+        }
+      }
+    },
+    "dr_two_clusters": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.17373965546415665
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.16776262085694865
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.2312691442216797
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.22368623420311
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.281544857599406
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.747387902802238
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.9353027944502725
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.11487177761549643
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.5776322554496377
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.2543929526094364
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -1.1155487083518785
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.8733555940846812
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.5519804145733735
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 2.8618240280720983
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.2284299359589252
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.16776262085694865
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 0.9174402953447274
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 0.9186273265973267
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.0282672071063255
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.4557237564165324
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.6027442355159112
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 1.187615618038627
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.232673316597775
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 0.582754584068602
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 1.1155487083518785
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 1.5814607552449356
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 2.470818316166744
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 3.633205476632844
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.05885026905979052
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.49606404025078576
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.8162931317773987
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.5728291853579703
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.281544857599406
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.747387902802238
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.9353027944502725
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 0.11487177761549643
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.5776322554496377
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.2543929526094364
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -1.1155487083518785
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.8733555940846812
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.5519804145733735
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 2.8618240280720983
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.5732315120590844
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.49606404025078576
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.3091677081738107
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 0.9186273265973267
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.0282672071063255
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 1.4557237564165324
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 1.6027442355159112
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": 1.187615618038627
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": 0.232673316597775
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 0.582754584068602
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 1.1155487083518785
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 1.5814607552449356
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 2.470818316166744
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 3.633205476632844
+            }
+          ]
+        }
+      }
+    },
+    "dr_rcs_baseline": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.2284872734013348,
+              "std_error": 0.40529020160592466
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.3602207195988725,
+              "std_error": 0.532635098847105
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.4263453832586985,
+              "std_error": 0.47165089640882657
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.99027135882798,
+              "std_error": 0.46719988745326835
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.2609478593423797,
+              "std_error": 0.5850842259994158
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.8818220096840466,
+              "std_error": 0.6102150171021182
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.3329246680231828,
+              "std_error": 0.47726940531977885
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.597905294991566,
+              "std_error": 0.36234742050620505
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.42005782606495856,
+              "std_error": 0.4914736278386328
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.06893800947092354,
+              "std_error": 0.38822005996533704
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.2205917739298806,
+              "std_error": 0.4344366402025386
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.5964531459996022,
+              "std_error": 0.663669118866101
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.365378939740629,
+              "std_error": 0.5510651470144797
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.3289660297804875,
+              "std_error": 0.4634245687536016
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.03627337992168611,
+              "std_error": 0.4619274007476599
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.3602207195988725,
+              "std_error": 0.5326350988471049
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.6387150111617164,
+              "std_error": 0.5696582712453101
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.3803910098129917,
+              "std_error": 0.47986929229605935
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.5671637434565078,
+              "std_error": 0.6880495631423637
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.1801057831741564,
+              "std_error": 0.6919527506427744
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.7004844307447624,
+              "std_error": 0.49909474796209685
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.47726468070888095,
+              "std_error": 0.4304345127933011
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.33470862226801334,
+              "std_error": 0.5544214721119939
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 0.12946992136218594,
+              "std_error": 0.4154284539117877
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.22059177392988083,
+              "std_error": 0.4344366402025385
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.7572806590358745,
+              "std_error": 0.6484869040509439
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.8126793902108966,
+              "std_error": 0.54941393220185
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.4408238852889486,
+              "std_error": 0.4796066612523708
+            }
+          ]
+        }
+      },
+      "never_treated/a2/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.03627337992168611,
+              "std_error": 0.4619274007476598
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.2284872734013348,
+              "std_error": 0.40529020160592466
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.656392151533203,
+              "std_error": 0.5207434866809181
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.271283467687483,
+              "std_error": 0.420105360565228
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.5216589286765387,
+              "std_error": 0.5364610907484134
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.1557278692696125,
+              "std_error": 0.5719313271762669
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.6681292924303515,
+              "std_error": 0.43803054987457085
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.5143107308395689,
+              "std_error": 0.38099092934722456
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.3301500857101278,
+              "std_error": 0.5151285314554573
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.12946992136218594,
+              "std_error": 0.4154284539117877
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.06893800947092399,
+              "std_error": 0.3882200599653371
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.880214480288018,
+              "std_error": 0.612314543090218
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.644123991119724,
+              "std_error": 0.5163043103855418
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.46436751970151,
+              "std_error": 0.44253126908326884
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.10962485815807144,
+              "std_error": 0.4322767648963759
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.1914453137851133,
+              "std_error": 0.4723971873733139
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.1794635483383145,
+              "std_error": 0.45105153328845776
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.8529754360971982,
+              "std_error": 0.43422787624260367
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.2609478593423797,
+              "std_error": 0.5850842259994158
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.8818220096840466,
+              "std_error": 0.6102150171021182
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.3329246680231828,
+              "std_error": 0.47726940531977885
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.597905294991566,
+              "std_error": 0.36234742050620505
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.42005782606495856,
+              "std_error": 0.4914736278386328
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.06893800947092354,
+              "std_error": 0.38822005996533704
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.2205917739298806,
+              "std_error": 0.4344366402025386
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.5964531459996022,
+              "std_error": 0.663669118866101
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.365378939740629,
+              "std_error": 0.5510651470144797
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.3289660297804875,
+              "std_error": 0.4634245687536016
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.18300857277759697,
+              "std_error": 0.42832678721381534
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": 0.1914453137851133,
+              "std_error": 0.47239718737331393
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.2414712701851864,
+              "std_error": 0.4916805770226056
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.3803910098129917,
+              "std_error": 0.47986929229605935
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.5671637434565078,
+              "std_error": 0.6880495631423637
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.1801057831741564,
+              "std_error": 0.6919527506427744
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.7004844307447624,
+              "std_error": 0.49909474796209685
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.47726468070888095,
+              "std_error": 0.4304345127933011
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.33470862226801334,
+              "std_error": 0.5544214721119939
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": 0.12946992136218594,
+              "std_error": 0.4154284539117877
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.22059177392988083,
+              "std_error": 0.4344366402025385
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.7572806590358745,
+              "std_error": 0.6484869040509439
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.8126793902108966,
+              "std_error": 0.54941393220185
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.4408238852889486,
+              "std_error": 0.4796066612523708
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a2/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.18300857277759697,
+              "std_error": 0.4283267872138153
+            },
+            {
+              "cohort": 4,
+              "time": 3,
+              "effect": -0.10962485815807144,
+              "std_error": 0.43227676489637584
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.656392151533203,
+              "std_error": 0.5207434866809181
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.271283467687483,
+              "std_error": 0.420105360565228
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.5216589286765387,
+              "std_error": 0.5364610907484134
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.1557278692696125,
+              "std_error": 0.5719313271762669
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.6681292924303515,
+              "std_error": 0.43803054987457085
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.5143107308395689,
+              "std_error": 0.38099092934722456
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.3301500857101278,
+              "std_error": 0.5151285314554573
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.12946992136218594,
+              "std_error": 0.4154284539117877
+            },
+            {
+              "cohort": 6,
+              "time": 5,
+              "effect": 0.06893800947092399,
+              "std_error": 0.3882200599653371
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.880214480288018,
+              "std_error": 0.612314543090218
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.644123991119724,
+              "std_error": 0.5163043103855418
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.46436751970151,
+              "std_error": 0.44253126908326884
+            }
+          ]
+        }
+      }
+    },
+    "dr_rcs_common_timing": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 1,
+              "effect": 0.3145643043936255,
+              "std_error": 0.5929513038443252
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.7494436735844876,
+              "std_error": 1.0530935508928392
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 1.6393973334147338,
+              "std_error": 0.5628281978515861
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 1.1008182278165624,
+              "std_error": 0.7175955506861071
+            }
+          ]
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 2,
+              "effect": -0.3145643043936255,
+              "std_error": 0.5929513038443253
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.3205361285679496,
+              "std_error": 1.0917541528788266
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 1.219009526720318,
+              "std_error": 0.65329545340591
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 0.7795731304667533,
+              "std_error": 0.810666658791821
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 1,
+              "effect": 0.3145643043936255,
+              "std_error": 0.5929513038443252
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.7494436735844876,
+              "std_error": 1.0530935508928392
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 1.6393973334147338,
+              "std_error": 0.5628281978515861
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 1.1008182278165624,
+              "std_error": 0.7175955506861071
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 3,
+              "time": 2,
+              "effect": -0.3145643043936255,
+              "std_error": 0.5929513038443253
+            },
+            {
+              "cohort": 3,
+              "time": 3,
+              "effect": 1.3205361285679496,
+              "std_error": 1.0917541528788266
+            },
+            {
+              "cohort": 3,
+              "time": 4,
+              "effect": 1.219009526720318,
+              "std_error": 0.65329545340591
+            },
+            {
+              "cohort": 3,
+              "time": 5,
+              "effect": 0.7795731304667533,
+              "std_error": 0.810666658791821
+            }
+          ]
+        }
+      }
+    },
+    "dr_collinear": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.5118325047791272
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.4277834110498607
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.3048411144171514
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.8998024095209283
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.8111403159728996
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.683644386879146
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.007589085155225
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.8884723130551947
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.9443219049447653
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.8546764416967167
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.07182534058282251
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.37524657592077953
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.6382360367773375
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.5448747599887123
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.2638846505683687
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.25582436723212687
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.0742470206241224
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.5089305642236794
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.8111403159728996
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.683644386879146
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.007589085155225
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.8884723130551947
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.9443219049447653
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.8546764416967167
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.07182534058282251
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.37524657592077953
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.6382360367773375
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.5448747599887123
+            }
+          ]
+        }
+      }
+    },
+    "dr_scales": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.5987766338536095
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.3896382990947721
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.5450532196941704
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.8596259966707345
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.1068962407040748
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.1645603652925463
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.17723156403205
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.7389270362847173
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.8103125708098655
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.8206229686621921
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.12223808766181656
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.039887606252927685
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.45046484083378613
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.4856154841996452
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.3412927384563537
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.22243438237570798
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.230652877399058
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.5319845698215682
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 2.1068962407040748
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.1645603652925463
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.17723156403205
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.7389270362847173
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.8103125708098655
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.8206229686621921
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": -0.12223808766181656
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.039887606252927685
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.45046484083378613
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.4856154841996452
+            }
+          ]
+        }
+      }
+    },
+    "dr_outliers": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.0212265023253099
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.21954068060021062
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 2.0297939824958835
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.8987032718844863
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.9806041478662832
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.3107000462926255
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 4.356922841736278
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.15907521786433054
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.18660053766664852
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.07392145742987
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 0.37465238887026603
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.18128583917873056
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.130542311243855
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.381469995562097
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.3143613318959151
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.09052609601550976
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.350379499562834
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 2.4178494390982816
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.9806041478662832
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 3.3107000462926255
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 4.356922841736278
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.15907521786433054
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.18660053766664852
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -0.07392145742987
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 0.37465238887026603
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": 0.18128583917873056
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 1.130542311243855
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.381469995562097
+            }
+          ]
+        }
+      }
+    },
+    "dr_many_covariates": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": 0.2693822481068681
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": 0.1535079200153541
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.9124787622868609
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.8267312719367461
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.597215947960293
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.998111062287727
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.0811608756795774
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.23758241211343478
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.9048866847960793
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.20494460765934
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 1.0404959431780536
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.23598182056066783
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.3025551778553567
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.0301517905053024
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 4,
+              "time": 1,
+              "effect": -0.24389940358352094
+            },
+            {
+              "cohort": 4,
+              "time": 2,
+              "effect": -0.04652258407677479
+            },
+            {
+              "cohort": 4,
+              "time": 4,
+              "effect": 1.396683696664198
+            },
+            {
+              "cohort": 4,
+              "time": 5,
+              "effect": 1.4484973884564936
+            },
+            {
+              "cohort": 4,
+              "time": 6,
+              "effect": 1.597215947960293
+            },
+            {
+              "cohort": 4,
+              "time": 7,
+              "effect": 2.998111062287727
+            },
+            {
+              "cohort": 4,
+              "time": 8,
+              "effect": 3.0811608756795774
+            },
+            {
+              "cohort": 6,
+              "time": 1,
+              "effect": -0.23758241211343478
+            },
+            {
+              "cohort": 6,
+              "time": 2,
+              "effect": -0.9048866847960793
+            },
+            {
+              "cohort": 6,
+              "time": 3,
+              "effect": -1.20494460765934
+            },
+            {
+              "cohort": 6,
+              "time": 4,
+              "effect": 1.0404959431780536
+            },
+            {
+              "cohort": 6,
+              "time": 6,
+              "effect": -0.23598182056066783
+            },
+            {
+              "cohort": 6,
+              "time": 7,
+              "effect": 0.3025551778553567
+            },
+            {
+              "cohort": 6,
+              "time": 8,
+              "effect": 1.0301517905053024
+            }
+          ]
+        }
+      }
+    }
+  },
+  "wooldridge": {
+    "dr_kielmc": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 1981,
+              "time": 1981,
+              "effect": -4427.597870153014,
+              "std_error": 7962.512795479938
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 1981,
+              "time": 1981,
+              "effect": -4427.597870153014,
+              "std_error": 7962.512795479938
+            }
+          ]
+        }
+      }
+    },
+    "dr_injury_ky": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 1,
+              "time": 1,
+              "effect": 0.20965101416684662,
+              "std_error": 0.08724316349670548
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 1,
+              "time": 1,
+              "effect": 0.20965101416684662,
+              "std_error": 0.08724316349670548
+            }
+          ]
+        }
+      }
+    },
+    "dr_jtrain_lscrap": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 1988,
+              "time": 1988,
+              "effect": -0.3858327436484179
+            },
+            {
+              "cohort": 1988,
+              "time": 1989,
+              "effect": -0.43924558219875687
+            },
+            {
+              "cohort": 1989,
+              "time": 1987,
+              "effect": 0.18751808306616216
+            },
+            {
+              "cohort": 1989,
+              "time": 1989,
+              "effect": -0.182088150911861
+            }
+          ]
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "group_time_effects": [
+            {
+              "cohort": 1988,
+              "time": 1988,
+              "effect": -0.33673281754710177
+            },
+            {
+              "cohort": 1988,
+              "time": 1989,
+              "effect": -0.43924558219875687
+            },
+            {
+              "cohort": 1989,
+              "time": 1987,
+              "effect": 0.18751808306616216
+            },
+            {
+              "cohort": 1989,
+              "time": 1989,
+              "effect": -0.182088150911861
+            }
+          ]
+        }
+      }
+    }
+  },
+  "_meta": {
+    "method": "did",
+    "generated_at": "2027-01-01T12:18:46.902953+00:00",
+    "primary_reference": "differences, diff-diff",
+    "differences_version": "0.3.0",
+    "diff-diff_version": "4.2.0",
+    "note": "共変量のある二重頑健推定のATT(g,t)。パネルはdifferences、反復クロスセクションはdiff-diff（pscore_trimは丸めが起きない小さい値）。時点は観測される時点の順の番号で渡し、基準期はuniversal。分散は個体（行）を独立とみなすもの。パネルの標準誤差は、differencesの値が本実装・R didと相対で最大1e-5程度異なり、原因を確認していないので持たない。クラスター標準誤差と、傾向スコアの打ち切りが起きるデータは対象外。"
+  }
+}

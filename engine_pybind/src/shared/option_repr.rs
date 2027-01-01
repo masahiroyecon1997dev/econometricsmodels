@@ -44,9 +44,25 @@ impl<T: PyRepr> PyRepr for Option<T> {
     }
 }
 
+impl<T: PyRepr> PyRepr for Vec<T> {
+    fn py_repr(&self) -> String {
+        let items: Vec<String> = self.iter().map(PyRepr::py_repr).collect();
+        format!("[{}]", items.join(", "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_repr_is_a_python_list_literal() {
+        assert_eq!(Vec::<String>::new().py_repr(), "[]");
+        assert_eq!(
+            vec!["x".to_string(), "y".to_string()].py_repr(),
+            r#"["x", "y"]"#
+        );
+    }
 
     #[test]
     fn bool_is_capitalized() {

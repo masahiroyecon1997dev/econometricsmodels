@@ -9,7 +9,11 @@
 **必須の列は引数、任意または条件付き必須の設定は`*Options`のフィールド。**
 
 - 必須の列引数は「モデルを定義する入力」で、`data`の直後に並べ、デフォルト値を持たない
-  （`y`・`x`・`weight`・`x_exog`・`x_endog`・`instruments`・`effects`）。
+  （`y`・`x`・`weight`・`x_exog`・`x_endog`・`instruments`・`effects`、DIDの`treated`・`treatment_time`・
+  `entity`・`time`）。
+- DIDの`entity`は必須の引数のまま`str | None`にする（`None`は反復クロスセクション。個体の列が無い）。
+  `DIDOptions.repeated_cross_section=True`との組を必須にして、変数がたまたま`None`になって黙って
+  切り替わることを防ぐ。他の列引数は`None`を受け付けない。
 - `cluster`・`hac_time`・`dk_time`は列名を取るが、任意または`cov_type`等に応じた条件付き必須
   なので`Options`に置く。「列名だから引数」にはしない。
 - FE/REの`effects`（個体・時点の列）は必須なので引数に置く。個体と時点は「効果の次元」という同じ役割で、
@@ -54,7 +58,8 @@
 公開クラス）の署名を検査する。
 
 - 先頭が`data: pl.DataFrame`・`y: str`、`options`が最後でキーワード専用・デフォルト`None`。
-- `y`と`options`の間は必須の列引数だけで、`str`か`list[str]`、命名は2章に従う。
+- `y`と`options`の間は必須の列引数だけで、`str`か`list[str]`（例外はDIDの`entity`の`str | None`）、命名は
+  2章に従う。
 - 必須の列引数と同名のフィールドを`*Options`が持たない。
 - 必須の列引数の名前が公開ガイドの表に載っている（手法追加時のガイドの更新漏れの検出）。
 
@@ -81,7 +86,7 @@
 | 条件 | 該当するメンバー |
 |---|---|
 | 呼ぶ側の指定が入る | `predict`・`augment`・`marginal_effects`・`white_test`・`breusch_pagan_test`・`breusch_godfrey_test`・`c_stat`・`effective_f` |
-| `fit()`が計算しない事後診断（引数がなくてもメソッド） | `cragg_donald`・`kleibergen_paap`・`pred_table`・`censoring_fit_check`等 |
+| `fit()`が計算しない事後診断（引数がなくてもメソッド） | `cragg_donald`・`kleibergen_paap`・`pred_table`・`censoring_fit_check`・`pre_trend_test`等 |
 | 別の形への変換 | `params_table` |
 
 - `fit()`が計算しない事後診断は「推定結果」に含めない。

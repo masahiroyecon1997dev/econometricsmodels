@@ -14,12 +14,14 @@ import polars as pl
 import pytest
 from _dtype_helpers import make_frame
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     FEIVOptions,
     FEOptions,
     IVOptions,
@@ -126,6 +128,36 @@ def test_other_cov_types_report_no_cluster(
         res = FITS[name](frame, cov_type=cov_type)
         assert res.n_clusters is None, cov_type
         assert res.cluster_used is None, cov_type
+
+
+# DIDは`cov_type`が`robust`と`cluster`だけで、検定分布は正規分布（`stat_df`は`None`）。
+# `cluster`・`t`は個体内で変わるので、反復クロスセクションで確かめる。
+def _did(df: pl.DataFrame, **options: Any) -> Any:
+    return DID(
+        df,
+        "y",
+        "d",
+        "start",
+        None,
+        "t",
+        options=DIDOptions(repeated_cross_section=True, **options),
+    ).fit()
+
+
+@pytest.mark.parametrize("column", sorted(CLUSTER_COLUMNS))
+def test_did_cluster_cov_type_reports_the_count_and_the_column(
+    frame: pl.DataFrame, column: str
+) -> None:
+    res = _did(frame, cov_type="cluster", cluster=column)
+    assert res.n_clusters == CLUSTER_COLUMNS[column]
+    assert res.cluster_used == column
+    assert res.stat_df is None
+
+
+def test_did_robust_cov_type_reports_no_cluster(frame: pl.DataFrame) -> None:
+    res = _did(frame)
+    assert res.n_clusters is None
+    assert res.cluster_used is None
 
 
 # ── GMM（cov_typeと重み）────────────────────────────────────────────

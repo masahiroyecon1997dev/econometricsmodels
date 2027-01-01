@@ -26,6 +26,7 @@ from .diagnostics import (
     EffectiveFResult,
     JarqueBeraTestResult,
     KleibergenPaapResult,
+    PreTrendTestResult,
     ResetTestResult,
     WhiteTestResult,
 )
@@ -53,6 +54,7 @@ __all__ = [
     "kleibergen_paap_result",
     "marginal_effect_rows",
     "params_table_rows",
+    "pre_trend_test_result",
     "reset_test_result",
     "results_repr",
     "white_test_result",
@@ -104,7 +106,7 @@ class _ReprValues(Protocol):
     @property
     def params(self) -> Sequence[float]: ...
     @property
-    def std_errors(self) -> Sequence[float]: ...
+    def std_errors(self) -> Sequence[float | None]: ...
     @property
     def _cov_rank_bound(self) -> tuple[int, int] | None: ...
 
@@ -130,9 +132,9 @@ class _CategoryMarginalEffectColumns(_MarginalEffectColumns, Protocol):
     def categories(self) -> Sequence[int]: ...
 
 
-def by_param(
-    param_names: Sequence[str], values: Sequence[float]
-) -> dict[str, float]:
+def by_param[T](
+    param_names: Sequence[str], values: Sequence[T]
+) -> dict[str, T]:
     """Pair each coefficient name with its value.
 
     Args:
@@ -165,9 +167,9 @@ def conf_int_by_param(
     }
 
 
-def cov_params_by_param(
-    param_names: Sequence[str], rows: Sequence[Sequence[float]]
-) -> dict[str, dict[str, float]]:
+def cov_params_by_param[T](
+    param_names: Sequence[str], rows: Sequence[Sequence[T]]
+) -> dict[str, dict[str, T]]:
     """Pair each coefficient name with its row of the covariance matrix.
 
     Args:
@@ -628,7 +630,11 @@ def _repr_table(
         omitted = 0
     names = [_repr_name(all_names[i]) for i in shown]
     params = [f"{all_params[i]:.6g}" for i in shown]
-    std_errors = [f"{all_std_errors[i]:.6g}" for i in shown]
+    # `None` is a standard error that is zero up to rounding (DID).
+    std_errors = [
+        "None" if (se := all_std_errors[i]) is None else f"{se:.6g}"
+        for i in shown
+    ]
     name_width = max(map(len, names), default=0)
     param_width = max([len("param"), *map(len, params)])
     se_width = max([len("std_error"), *map(len, std_errors)])
@@ -820,6 +826,19 @@ def reset_test_result(raw: Any) -> ResetTestResult:
         distribution=raw.distribution,
         powers=raw.powers,
         dropped_powers=raw.dropped_powers,
+    )
+
+
+def pre_trend_test_result(raw: Any) -> PreTrendTestResult:
+    """Wrap the `_lib` pre-trend test output of `DID`."""
+    return PreTrendTestResult(
+        statistic=raw.statistic,
+        p_value=raw.p_value,
+        df=raw.df,
+        df_denom=raw.df_denom,
+        distribution=raw.distribution,
+        relative_times=raw.relative_times,
+        excluded=raw.excluded,
     )
 
 

@@ -22,12 +22,14 @@ from _error_expectations import escaped
 from _errors import approx_param, raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -108,6 +110,8 @@ FIELDS = [
     (REOptions, "dk_bandwidth", "float"),
     (REOptions, "tol", "float"),
     (REOptions, "max_iter", "int"),
+    (DIDOptions, "confidence_level", "float"),
+    (DIDOptions, "anticipation", "int"),
 ]
 
 # `None`を渡せる（既定が`None`、または`None`が「自動」を表す）フィールド。
@@ -367,6 +371,8 @@ def _fit(options, df):
             effects=["entity"],
             options=options,
         ).fit()
+    if cls is DIDOptions:
+        return DID(df, "y", "d", "start", "entity", "t", options=options).fit()
     return RE(df, y="y", x=["x1"], effects=["entity"], options=options).fit()
 
 
@@ -384,6 +390,7 @@ ALL_OPTION_CLASSES = [
     FEOptions,
     FEIVOptions,
     REOptions,
+    DIDOptions,
 ]
 
 # 値を保ったままオプションを作る方法の違い: コンストラクタか属性代入か。
@@ -777,6 +784,10 @@ STRING_FIELDS = [
     (REOptions, "dk_time", "column", True),
     (REOptions, "dk_kernel", "text", True),
     (REOptions, "cluster", "column", True),
+    (DIDOptions, "cov_type", "text", False),
+    (DIDOptions, "cluster", "column", True),
+    (DIDOptions, "control_group", "text", False),
+    (DIDOptions, "relative_time", "text", False),
 ]
 STRING_IDS = [f"{c.__name__}.{n}" for c, n, _, _ in STRING_FIELDS]
 
@@ -873,6 +884,7 @@ BOOL_FIELDS = [
     (TobitOptions, "raise_on_non_convergence", False),
     (OrderedLogitOptions, "raise_on_non_convergence", False),
     (OrderedProbitOptions, "raise_on_non_convergence", False),
+    (DIDOptions, "repeated_cross_section", False),
 ]
 
 BOOL_FIELD_IDS = [f"{cls.__name__}.{name}" for cls, name, _ in BOOL_FIELDS]

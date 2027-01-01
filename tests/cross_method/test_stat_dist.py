@@ -26,12 +26,14 @@ from _cross_method_helpers import (
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     FEIVOptions,
     FEOptions,
     Heckman,
@@ -573,3 +575,33 @@ def test_unbalanced_dk_uses_observed_number_of_periods(panel_df_unbalanced):
     t = panel_df_unbalanced["time"].n_unique()
     _check_t(fit_fe(panel_df_unbalanced, cov_type="dk", dk_time="time"), t - 1)
     _check_t(fit_re(panel_df_unbalanced, cov_type="dk", dk_time="time"), t - 1)
+
+
+# ── DID ────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"cov_type": "cluster", "cluster": "entity"}],
+    ids=["robust", "cluster"],
+)
+def test_did_uses_the_normal_distribution(panel_df, options):
+    """DIDの推論は漸近理論だけに基づくので、クラスターでも正規分布。"""
+    res = DID(
+        panel_df,
+        y="y",
+        treated="d",
+        treatment_time="start",
+        entity="entity",
+        time="time",
+        options=DIDOptions(**options),
+    ).fit()
+
+    assert (res.stat_dist, res.stat_df) == ("normal", None)
+    z = res.test_stats["att"]
+    assert_close(
+        res.p_values["att"],
+        2.0 * sps.norm.sf(abs(z)),
+        label="p_value",
+        **NORMAL_P_VALUE,
+    )

@@ -24,7 +24,7 @@ def panel_df() -> pl.DataFrame:
 
     `y`（連続）・`y_bin`（二値）・`y_cens`（0.5で左打ち切り）・`y_ord`（`y`の四分位で
     区切った1〜4の順序カテゴリ）・`s`（選択の指示）・`ys`（`s`が偽の行がnullの`y`）・`x1`・`x2`・操作変数`z1`/`z2`/`z3`・内生変数`endog`・重み`w`・`entity`・`time`と、
-    クラスター列`grp`・`coarse`・粗い時点列`time5`。
+    クラスター列`grp`・`coarse`・粗い時点列`time5`、DID用の処置群の指示`d`・処置時点`start`。
     """
     rng = np.random.default_rng(425)
     entity = np.repeat(np.arange(N_ENTITIES), N_PERIODS)
@@ -70,6 +70,8 @@ def panel_df() -> pl.DataFrame:
     return frame.with_columns(
         pl.Series("s", selected),
         ys=pl.when(pl.lit(pl.Series(selected))).then(pl.col("y")),
+        d=(pl.col("entity") % 3 > 0).cast(pl.Int64),
+        start=pl.when(pl.col("entity") % 3 > 0).then(3 + pl.col("entity") % 3),
     )
 
 

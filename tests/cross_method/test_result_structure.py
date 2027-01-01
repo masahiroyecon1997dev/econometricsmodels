@@ -23,12 +23,14 @@ from _constants import WIDE_X
 from _dtype_helpers import make_frame
 from _nonlinear_helpers import heckman_dataset
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     FEIVOptions,
     Heckman,
     HeckmanOptions,
@@ -58,6 +60,13 @@ _IV_ARGS = {
 _PANEL_ARGS = {"y": "y", "x": _X, "effects": ["entity"]}
 _TWO_WAY = ["entity", "t"]
 _FE_IV_ARGS = {**_IV_ARGS, "effects": ["entity"]}
+_DID_ARGS = {
+    "y": "y",
+    "treated": "d",
+    "treatment_time": "start",
+    "entity": "entity",
+    "time": "t",
+}
 
 _ROW_KEYS = {
     "param_name",
@@ -246,6 +255,25 @@ CASES = [
         ),
         "y",
         ("x2", "x1"),
+    ),
+    # 係数は全体ATTの1件だけ。
+    Case("did", _fit(DID, _DID_ARGS), "y", ("att",)),
+    Case(
+        "did_unbalanced",
+        _fit(DID, _DID_ARGS),
+        "y",
+        ("att",),
+        _unbalanced_frame,
+    ),
+    Case(
+        "did_repeated_cross_section",
+        _fit(
+            DID,
+            {**_DID_ARGS, "entity": None},
+            DIDOptions(repeated_cross_section=True),
+        ),
+        "y",
+        ("att",),
     ),
     # `include_intercept=False`では定数項が無い。
     Case(

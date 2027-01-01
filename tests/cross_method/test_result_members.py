@@ -43,6 +43,7 @@ _PANEL = {"params_table", "augment"}
 
 # 結果クラスの全ての公開メソッド。ここに無い公開メンバーはプロパティでなければならない。
 METHODS: dict[str, set[str]] = {
+    "DIDResults": {"params_table", "pre_trend_test"},
     "OLSResults": _LINEAR,
     "WLSResults": _LINEAR,
     "LogitResults": _CHOICE,

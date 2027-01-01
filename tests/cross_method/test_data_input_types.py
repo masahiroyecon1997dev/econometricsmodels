@@ -25,6 +25,7 @@ from _error_expectations import escaped
 from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
@@ -80,6 +81,7 @@ FITS = {
         options=FEIVOptions(estimator="gmm"),
     ).fit(),
     "RE": lambda d: RE(d, "y", ["x1"], ["entity"]).fit(),
+    "DID": lambda d: DID(d, "y", "d", "start", "entity", "t").fit(),
 }
 
 

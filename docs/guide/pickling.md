@@ -123,6 +123,7 @@ A pickle contains everything the result needs. For the results whose methods rea
 | `IVResults` (also holds the first-stage results and the options) | yes | `augment()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
 | `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`; `fixed_effects`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()` and `c_stat()`, which estimate the model again (with either estimator) |
 | `FEResults`, `REResults` | yes | `augment()`; the level columns of `fixed_effects`, `theta_entity` and `theta_time` |
+| `DIDResults` (holds only one value of `time` per period) | no | - |
 | The results in `IVResults.first_stage` | yes (the same copy as the `IVResults` in memory; pickled on its own, it holds a full copy of its own) | `augment()`, the diagnostic tests |
 
 Keeping the data is what lets a restored result call these methods.

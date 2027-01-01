@@ -13,12 +13,14 @@ import pytest
 from _dtype_helpers import N, make_frame
 from _error_expectations import escaped
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     FEIVOptions,
     FEOptions,
     Heckman,
@@ -474,6 +476,10 @@ OPTIONS_METHODS = {
         FEIVOptions,
     ),
     "RE": (lambda d, o: RE(d, "y", ["x1"], ["entity"], options=o), REOptions),
+    "DID": (
+        lambda d, o: DID(d, "y", "d", "start", "entity", "t", options=o),
+        DIDOptions,
+    ),
 }
 
 
@@ -517,3 +523,35 @@ def test_options_of_another_method_is_rejected(df, method):
             type_name=type(other).__name__,
         ),
     )
+
+
+# ── DIDの列引数 ───────────────────────────────────────────────────
+
+_DID_COLUMNS = {
+    "y": "y",
+    "treated": "d",
+    "treatment_time": "start",
+    "entity": "entity",
+    "time": "t",
+}
+
+
+@pytest.mark.parametrize(
+    ("value", "got"), BAD_NAMES, ids=[name for _, name in BAD_NAMES]
+)
+@pytest.mark.parametrize("name", ["y", "treated", "treatment_time", "time"])
+def test_did_column_must_be_a_str(df, name, value, got):
+    build = lambda: DID(df, **{**_DID_COLUMNS, name: value})
+
+    _assert_type_error_at_fit(build, _msg_name(name, got))
+
+
+@pytest.mark.parametrize(
+    ("value", "got"),
+    [(value, got) for value, got in BAD_NAMES if value is not None],
+    ids=[got for value, got in BAD_NAMES if value is not None],
+)
+def test_did_entity_must_be_a_str_or_none(df, value, got):
+    build = lambda: DID(df, **{**_DID_COLUMNS, "entity": value})
+
+    _assert_type_error_at_fit(build, _msg_name("entity", got))

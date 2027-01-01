@@ -9,6 +9,7 @@ around the native extension (`econometricsmodels._lib`) built by
 from __future__ import annotations
 
 from ._lib import ComputationError, ValidationError
+from .causal.did import DID, DIDOptions, DIDResults
 from .diagnostics import (
     BreuschGodfreyTestResult,
     BreuschPaganTestResult,
@@ -21,6 +22,7 @@ from .diagnostics import (
     EffectiveFResult,
     JarqueBeraTestResult,
     KleibergenPaapResult,
+    PreTrendTestResult,
     ResetTestResult,
     WhiteTestResult,
 )
@@ -52,6 +54,7 @@ from .panel.fe_iv import FEIV, FEIVOptions, FEIVResults
 from .panel.re import RE, REOptions, REResults
 
 __all__ = [
+    "DID",
     "FE",
     "FEIV",
     "IV",
@@ -65,6 +68,8 @@ __all__ = [
     "ComputationError",
     "CraggDonaldResult",
     "CutpointIdentificationResult",
+    "DIDOptions",
+    "DIDResults",
     "DiagnosticResult",
     "DurbinWatsonTestResult",
     "EffectiveFResult",
@@ -94,6 +99,7 @@ __all__ = [
     "OrderedProbit",
     "OrderedProbitOptions",
     "OrderedProbitResults",
+    "PreTrendTestResult",
     "Probit",
     "ProbitOptions",
     "ProbitResults",

@@ -16,9 +16,9 @@ use crate::nonlinear::common::{
 };
 use crate::nonlinear::separation::verify_no_separation;
 use crate::shared::inference::{InferenceColumns, inference_columns};
-use crate::shared::normal::StandardNormal;
+use crate::shared::normal::{StandardNormal, normal_pdf};
 use faer::Mat;
-use statrs::distribution::{Continuous, ContinuousCDF, Normal};
+use statrs::distribution::{ContinuousCDF, Normal};
 
 /// 標準化した設計行列の座標での推定値と、その座標の取り方。共分散は同じ座標の
 /// [`ProbitFitted::cov_standardized`]。元の尺度の`params`・`cov_params`は、ここから
@@ -82,7 +82,7 @@ pub(super) fn fit_probit(
             // probit: IRLS重み `w = φ(Φ⁻¹(p̄))`、リンク値 `η₀ = Φ⁻¹(p̄)`。
             |p_bar| {
                 let eta0 = normal.inverse_cdf(p_bar);
-                (normal.pdf(eta0), eta0)
+                (normal_pdf(eta0), eta0)
             },
         )?
     };

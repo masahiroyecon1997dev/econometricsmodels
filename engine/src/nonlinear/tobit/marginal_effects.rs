@@ -4,7 +4,6 @@
 use super::target::{MarginalEffectsTarget, target_w_and_s};
 use crate::nonlinear::common::{MarginalEffects, MleError, marginal_effects_from_jacobian};
 use faer::Mat;
-use statrs::distribution::Normal;
 
 /// `target_w_and_s`の`at="overall"`（AME）版。全観測を1回走査し、各観測の`(w,s_beta,
 /// s_sigma)`を平均する（`w`/`s`は`β`について線形に`dydx_j=w*βⱼ`へ寄与するため、平均を
@@ -17,7 +16,6 @@ pub(super) fn overall_target_w_and_s(
     lower: Option<f64>,
     upper: Option<f64>,
     target: MarginalEffectsTarget,
-    normal: &Normal,
 ) -> (f64, Vec<f64>, f64) {
     let n = x.nrows();
     let k = x.ncols();
@@ -32,8 +30,7 @@ pub(super) fn overall_target_w_and_s(
         for (j, v) in x_row.iter_mut().enumerate() {
             *v = *x.get(i, j);
         }
-        let (w, s_beta, s_sigma) =
-            target_w_and_s(target, &x_row, beta, sigma, lower, upper, normal);
+        let (w, s_beta, s_sigma) = target_w_and_s(target, &x_row, beta, sigma, lower, upper);
         w_sum += w;
         for (m, s_m) in s_beta_sum.iter_mut().enumerate() {
             *s_m += s_beta[m];
@@ -57,9 +54,8 @@ pub(super) fn at_point_target_w_and_s(
     lower: Option<f64>,
     upper: Option<f64>,
     target: MarginalEffectsTarget,
-    normal: &Normal,
 ) -> (f64, Vec<f64>, f64) {
-    target_w_and_s(target, x_bar, beta, sigma, lower, upper, normal)
+    target_w_and_s(target, x_bar, beta, sigma, lower, upper)
 }
 
 /// `marginal_effects_from_tobit_w_s`の呼び出しに必要な、フィット済みモデルの情報を束ねる

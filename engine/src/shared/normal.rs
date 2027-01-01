@@ -1,18 +1,30 @@
-//! 標準正規分布の累積分布関数`Φ`・生存関数`1-Φ`・`ln Φ`（`libm::erfc`ベース）・`ln φ`と、
-//! それを使う分布型[`StandardNormal`]。
+//! 標準正規分布の密度`φ`・累積分布関数`Φ`・生存関数`1-Φ`・`Φ-1/2`・`ln Φ`・`ln φ`
+//! （`erf`・`erfc`は`libm`）と、それを使う分布型[`StandardNormal`]。
 //!
 //! `statrs`の`Normal::cdf`・`sf`は`erfc`の近似の精度が低く、相対誤差が最大約`1e-10`
 //! （`z=-0.75`付近）ある。`libm::erfc`は約`1e-14`（130桁の参照値との比較。`Φ`は`[-8.2, 8.2]`、
 //! 生存関数は`[0, 10]`）で、`statrs`より10〜25%速い。引数`z/√2`の丸めが`erfc`で`z²`倍に増幅されるので、
 //! 相対誤差は約`z²·1e-16`（`|z|≲10`で`1e-14`程度。`|z|≳37.5`は`erfc`が非正規化数・0になる）。
-//! Probit・Tobitの尤度・予測・限界効果、順序プロビットの尤度（`ln Φ`・`ln φ`）と、
-//! z検定のp値（Logit・Probit・Tobit・GMM）はここを通す。密度`φ`は`statrs`の`pdf`が`3e-16`で
-//! 正確なので置き換えない。臨界値（`inverse_cdf`）も`statrs`の値が`2e-16`以内なのでそのまま使う。
+//! Probit・Tobit・Heckmanの尤度・予測・限界効果、順序プロビットの尤度（`ln Φ`・`ln φ`）、
+//! z検定のp値（Logit・Probit・Tobit・GMM）、Durbin-Watson検定の正規近似はここを通す。
+//! 臨界値（`inverse_cdf`）は`statrs`の値が`2e-16`以内なのでそのまま使う。
 
 use std::f64::consts::SQRT_2;
 
+use statrs::consts::SQRT_2PI;
 use statrs::distribution::{ContinuousCDF, Normal};
 use statrs::statistics::{Max, Min};
+
+/// 標準正規分布の密度`φ(x)`。`±∞`で0、`NaN`は`NaN`。
+pub(crate) fn normal_pdf(x: f64) -> f64 {
+    (-0.5 * x * x).exp() / SQRT_2PI
+}
+
+/// `Φ(x)-1/2=erf(x/√2)/2`（奇関数）。`Φ(x)-1/2`の引き算と違い、`x`が0に近くても相対精度を保つ。
+/// `a<0<b`の`Φ(b)-Φ(a)`を正の項の和にするために使う。`x`が`NaN`なら`NaN`。
+pub(crate) fn normal_cdf_minus_half(x: f64) -> f64 {
+    0.5 * libm::erf(x / SQRT_2)
+}
 
 /// 標準正規分布の累積分布関数`Φ(z)`。`z`が`NaN`なら`NaN`。
 pub(crate) fn normal_cdf(z: f64) -> f64 {
@@ -112,6 +124,18 @@ impl ContinuousCDF<f64, f64> for StandardNormal {
 mod tests {
     use super::*;
 
+    /// 90桁の10進演算で求めた`φ(x)`の参照値。
+    const PDF_REFERENCE: [(f64, f64); 8] = [
+        (0.0, 0.3989422804014327),
+        (0.5, 0.35206532676429947),
+        (1.0, 0.24197072451914334),
+        (2.5, 0.017528300493568537),
+        (3.0, 0.0044318484119380075),
+        (8.0, 5.052271083536892e-15),
+        (20.0, 5.520948362159764e-88),
+        (37.0, 2.1200065515246056e-298),
+    ];
+
     /// 130桁の10進演算（`Φ(z)=1/2+φ(z)Σ z^{2n+1}/(2n+1)!!`）で求めた参照値。
     const CDF_REFERENCE: [(f64, f64); 9] = [
         (-8.0, 6.220960574271784e-16),
@@ -143,6 +167,73 @@ mod tests {
         let expected = 0.15865525393145707; // Φ(-1)
         let err = ((normal_cdf(-1.0) - expected) / expected).abs();
         assert!(err < 1e-15, "relative error {err:e}");
+    }
+
+    /// `φ`は90桁の10進演算の参照値と一致する（`x²`が丸めなく表せる点。`x = 37`の`φ≈2e-298`まで
+    /// 相対精度を保つ）。
+    #[test]
+    fn normal_pdf_matches_high_precision_reference_values() {
+        for (x, expected) in PDF_REFERENCE {
+            for signed in [x, -x] {
+                let got = normal_pdf(signed);
+                assert!(
+                    ((got - expected) / expected).abs() < 5e-16,
+                    "x={signed}: {got:e} vs {expected:e}"
+                );
+            }
+        }
+        assert_eq!(normal_pdf(f64::INFINITY), 0.0);
+        assert_eq!(normal_pdf(f64::NEG_INFINITY), 0.0);
+        assert_eq!(normal_pdf(1e200), 0.0);
+        assert!(normal_pdf(f64::NAN).is_nan());
+    }
+
+    /// `Φ(x)-1/2`は`scipy.special`の`0.5·erf(x/√2)`と一致する。0の近くでも相対精度を保ち、奇関数。
+    #[test]
+    fn normal_cdf_minus_half_matches_scipy_to_machine_precision() {
+        for (x, expected) in [
+            (0.5, 0.191_462_461_274_013_06),
+            (1.0, 0.341_344_746_068_542_9),
+            (2.0, 0.477_249_868_051_820_8),
+            (2.99, 0.498_605_112_764_507_75),
+            (3.0, 0.498_650_101_968_369_9),
+            (5.0, 0.499_999_713_348_428_13),
+        ] {
+            let got: f64 = normal_cdf_minus_half(x);
+            assert!(
+                ((got - expected) / expected).abs() < 1e-14,
+                "x={x}: {got:e}"
+            );
+            assert_eq!(normal_cdf_minus_half(-x), -got, "x={x}");
+        }
+        // `x`が小さいと`Φ(x)-1/2≈x·φ(0)`（`cdf - 0.5`の引き算では桁を失う）。
+        let tiny = 1e-12;
+        let expected = tiny * normal_pdf(0.0);
+        assert!(((normal_cdf_minus_half(tiny) - expected) / expected).abs() < 1e-15);
+        assert_eq!(normal_cdf_minus_half(40.0), 0.5);
+        assert_eq!(normal_cdf_minus_half(f64::INFINITY), 0.5);
+        assert!(normal_cdf_minus_half(f64::NAN).is_nan());
+    }
+
+    /// 生存関数`Φ(-a)`は`scipy.special.ndtr(-a)`と一致する（裾の`Φ(-8)≈6.2e-16`も相対精度）。
+    #[test]
+    fn normal_sf_matches_scipy_to_machine_precision() {
+        for (a, expected) in [
+            (-2.0, 0.977_249_868_051_820_8),
+            (0.0, 0.5),
+            (1.0, 0.158_655_253_931_457_07),
+            (2.0, 0.022_750_131_948_179_195),
+            (2.99, 0.001_394_887_235_492_246_8),
+            (3.0, 0.001_349_898_031_630_093_3),
+            (4.0, 3.167_124_183_311_986e-5),
+            (8.0, 6.220_960_574_271_74e-16),
+        ] {
+            let got: f64 = normal_sf(a);
+            assert!(
+                ((got - expected) / expected).abs() < 1e-13,
+                "a={a}: {got:e}"
+            );
+        }
     }
 
     /// 生存関数は`Φ(-z)`と一致し、裾で`1 - Φ(z)`のように0に潰れない。

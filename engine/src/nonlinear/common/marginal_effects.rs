@@ -424,6 +424,7 @@ mod tests {
     use super::*;
 
     use crate::shared::error::CommonError;
+    use crate::shared::normal::normal_sf;
     use statrs::distribution::{ContinuousCDF, Normal};
 
     /// `column_means`を、定数項列（1.0固定）と傾きを持つ列の両方で直接検証する
@@ -538,8 +539,8 @@ mod tests {
 
             let expected_z = dydx[j] / expected_se;
             assert!((effects.test_stats()[idx] - expected_z).abs() < 1e-9);
-            let expected_p = 2.0 * (1.0 - normal.cdf(expected_z.abs()));
-            assert!((effects.p_values()[idx] - expected_p).abs() < 1e-9);
+            let expected_p = 2.0 * normal_sf(expected_z.abs());
+            assert!((effects.p_values()[idx] - expected_p).abs() <= 1e-12 * expected_p);
             assert!(
                 (effects.conf_upper()[idx]
                     - effects.conf_lower()[idx]

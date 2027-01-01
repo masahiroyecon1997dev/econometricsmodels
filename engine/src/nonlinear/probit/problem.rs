@@ -6,7 +6,6 @@ use super::model::log_likelihood;
 use crate::nonlinear::common::{ScoreRows, U_CLAMP, clamped_pdf_cdf, linear_predictor};
 use argmin::core::{CostFunction, Error as OptimizerError, Gradient, Hessian};
 use faer::Mat;
-use statrs::distribution::Normal;
 
 /// Probitの負の対数尤度・スコア・Hessian（argminの`CostFunction`/`Gradient`/`Hessian`
 /// トレイト実装）。`ProbitInput`の`X`・`y`を保持する（`run_solver`が`problem`の所有権を
@@ -45,18 +44,16 @@ impl ProbitProblem {
 
     /// `signed_index`の`(q, u)`から一般化残差`λ = q φ(u)/Φ(u)`（`probit.rs`のモジュールdocの数式参照）を
     /// 計算する。`u`は`clamped_pdf_cdf`が`[-U_CLAMP, U_CLAMP]`にクランプしてから評価する。
-    fn generalized_residual_at(normal: &Normal, q: f64, u: f64) -> f64 {
-        let (phi, big_phi) = clamped_pdf_cdf(normal, u);
+    fn generalized_residual_at(q: f64, u: f64) -> f64 {
+        let (phi, big_phi) = clamped_pdf_cdf(u);
         q * phi / big_phi
     }
 
     /// 観測`i`の一般化残差`λ_i = q_i φ(q_i z_i)/Φ(q_i z_i)`（`q_i=2y_i-1`）。
     /// `gradient`/`scores`が使う（`cost`は対数尤度を`log_likelihood`で直接評価する）。
-    /// `normal`は呼び出し側（観測`n`件のループ全体）で
-    /// 1回だけ構築して渡す。
-    fn generalized_residual(&self, i: usize, params: &[f64], normal: &Normal) -> f64 {
+    fn generalized_residual(&self, i: usize, params: &[f64]) -> f64 {
         let (q, u) = self.signed_index(i, params);
-        Self::generalized_residual_at(normal, q, u)
+        Self::generalized_residual_at(q, u)
     }
 
     /// 観測`i`の`hessian`の重み `w_i = λ_i(λ_i + z̃_i)`。`z̃_i = q_i·clamp(q_i z_i, -U_CLAMP,
@@ -70,9 +67,9 @@ impl ProbitProblem {
     /// パラメータ点で`w<0`の観測を確認済み）。`λ_i`が実際に依存しているのと同じクランプ済み
     /// 引数から`z̃_i`を再構成することで、`λ_i(λ_i+z̃_i)>0`の恒等式がクランプ領域でも保たれる
     /// （クランプ後の`u`に対する同一の解析式を評価しているにすぎないため）。
-    fn hessian_weight(&self, i: usize, params: &[f64], normal: &Normal) -> f64 {
+    fn hessian_weight(&self, i: usize, params: &[f64]) -> f64 {
         let (q, u) = self.signed_index(i, params);
-        let lambda = Self::generalized_residual_at(normal, q, u);
+        let lambda = Self::generalized_residual_at(q, u);
         let clamped_z = q * u.clamp(-U_CLAMP, U_CLAMP);
         lambda * (lambda + clamped_z)
     }
@@ -83,11 +80,10 @@ impl ProbitProblem {
     pub fn scores(&self, params: &[f64]) -> Mat<f64> {
         let n = self.x.nrows();
         let k = self.x.ncols();
-        let normal = Normal::standard();
         // `λᵢ`は`j`によらないため、観測あたり1回だけ計算する（セルごとに計算すると
         // `linear_predictor`のO(k)と`φ`/`Φ`の評価が行あたりk回になる）。
         let lambdas: Vec<f64> = (0..n)
-            .map(|i| self.generalized_residual(i, params, &normal))
+            .map(|i| self.generalized_residual(i, params))
             .collect();
         Mat::from_fn(n, k, |i, j| lambdas[i] * (*self.x.get(i, j)))
     }
@@ -110,10 +106,9 @@ impl ScoreRows for ProbitScoreRows<'_> {
     }
 
     fn fill_rows(&self, start: usize, out: &mut Mat<f64>) {
-        let normal = Normal::standard();
         for r in 0..out.nrows() {
             let i = start + r;
-            let lambda = self.problem.generalized_residual(i, self.params, &normal);
+            let lambda = self.problem.generalized_residual(i, self.params);
             for j in 0..out.ncols() {
                 *out.get_mut(r, j) = lambda * (*self.problem.x.get(i, j));
             }
@@ -139,10 +134,9 @@ impl Gradient for ProbitProblem {
     fn gradient(&self, param: &Self::Param) -> Result<Self::Gradient, OptimizerError> {
         let n = self.x.nrows();
         let k = self.x.ncols();
-        let normal = Normal::standard();
         let mut grad = vec![0.0; k];
         for i in 0..n {
-            let lambda = self.generalized_residual(i, param, &normal);
+            let lambda = self.generalized_residual(i, param);
             for (j, grad_j) in grad.iter_mut().enumerate() {
                 *grad_j += -lambda * (*self.x.get(i, j));
             }
@@ -164,10 +158,9 @@ impl Hessian for ProbitProblem {
     fn hessian(&self, param: &Self::Param) -> Result<Self::Hessian, OptimizerError> {
         let n = self.x.nrows();
         let k = self.x.ncols();
-        let normal = Normal::standard();
         let mut h = vec![vec![0.0; k]; k];
         for i in 0..n {
-            let w = self.hessian_weight(i, param, &normal);
+            let w = self.hessian_weight(i, param);
             for (a, row) in h.iter_mut().enumerate() {
                 let xa = *self.x.get(i, a);
                 for (b, cell) in row.iter_mut().enumerate() {
@@ -292,13 +285,12 @@ mod tests {
     fn scores_match_per_cell_reference_bit_for_bit() {
         let input = small_input();
         let problem = ProbitProblem::new(&input);
-        let normal = Normal::standard();
         for params in [vec![0.0, 0.0], vec![0.3, -0.7], vec![40.0, -25.0]] {
             let scores = problem.scores(&params);
             for i in 0..scores.nrows() {
                 for j in 0..scores.ncols() {
                     let expected =
-                        problem.generalized_residual(i, &params, &normal) * (*problem.x.get(i, j));
+                        problem.generalized_residual(i, &params) * (*problem.x.get(i, j));
                     assert_eq!(scores.get(i, j).to_bits(), expected.to_bits(), "({i}, {j})");
                 }
             }
@@ -439,11 +431,11 @@ mod tests {
             let q = 2.0 * y[i] - 1.0;
             let lambda = q * normal.pdf(q * z) / normal_cdf(q * z);
 
-            let residual = problem.generalized_residual(i, &params, &normal);
+            let residual = problem.generalized_residual(i, &params);
             assert!((residual - lambda).abs() < 1e-12, "row {i}");
             assert!((*scores.get(i, 0) - residual).abs() < 1e-12, "row {i}");
 
-            let weight = problem.hessian_weight(i, &params, &normal);
+            let weight = problem.hessian_weight(i, &params);
             assert!((weight - lambda * (lambda + z)).abs() < 1e-12, "row {i}");
         }
     }
@@ -738,19 +730,18 @@ mod tests {
 
                 let input = ProbitInput::from_columns(&y, &x_cols, x_names(k), true, "y".to_string()).unwrap();
                 let problem = ProbitProblem::new(&input);
-                let normal = Normal::standard();
 
                 let (_, u0) = problem.signed_index(0, &params);
                 prop_assert!(u0 < -U_CLAMP, "row 0 must be misclassified beyond U_CLAMP, got u={u0}");
 
                 let weights: Vec<f64> = (0..n)
-                    .map(|i| problem.hessian_weight(i, &params, &normal))
+                    .map(|i| problem.hessian_weight(i, &params))
                     .collect();
                 for (i, w) in weights.iter().enumerate() {
                     prop_assert!(*w >= 0.0, "w[{i}]={w} should be non-negative");
                 }
                 // 0行目はクランプ境界`u=-U_CLAMP`と同じ重み: `q²=1`なので`w=m(m-U_CLAMP)`
-                let (phi, big_phi) = clamped_pdf_cdf(&normal, -U_CLAMP);
+                let (phi, big_phi) = clamped_pdf_cdf(-U_CLAMP);
                 let m = phi / big_phi;
                 let boundary_weight = m * (m - U_CLAMP);
                 prop_assert!(

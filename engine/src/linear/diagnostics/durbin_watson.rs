@@ -2,7 +2,6 @@
 //! p値は正規誤差の下での統計量の分布（厳密）か、そのモーメントによる正規近似で求める。
 
 use faer::Mat;
-use statrs::distribution::{ContinuousCDF, Normal};
 
 use super::aux_regression::{
     InterceptColumn, aux_fit_error, check_intercept_length, max_abs, scale_columns_by_norm,
@@ -11,6 +10,7 @@ use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::shared::covariance::time_ordering;
 use crate::shared::error::CommonError;
 use crate::shared::linear_algebra::checked_col_piv_qr;
+use crate::shared::normal::{normal_cdf, normal_sf};
 
 /// p値の求め方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,15 +130,8 @@ pub fn durbin_watson_test(
         }
         DurbinWatsonMethod::Normal => {
             let (mean, variance) = normal_moments(&q, &aq, n, k).ok_or_else(undefined)?;
-            let normal = Normal::new(mean, variance.sqrt())
-                .map_err(|e| CommonError::internal(e.to_string()))?;
-            return finish(
-                statistic,
-                normal.cdf(statistic),
-                normal.sf(statistic),
-                n,
-                alternative,
-            );
+            let z = (statistic - mean) / variance.sqrt();
+            return finish(statistic, normal_cdf(z), normal_sf(z), n, alternative);
         }
     };
     finish(statistic, p_lower, p_upper, n, alternative)
@@ -458,6 +451,37 @@ mod tests {
         let sum_sq: f64 = eigenvalues.iter().map(|l| l * l).sum();
         assert!((mean - sum / m).abs() < 1e-10);
         assert!((variance - 2.0 * (m * sum_sq - sum * sum) / (m * m * (m + 2.0))).abs() < 1e-10);
+    }
+
+    /// 正規近似のp値は、`d`を平均・分散で標準化した`z`の`Φ(z)`（`shared::normal`の精度）。
+    #[test]
+    fn normal_method_p_value_is_the_normal_tail_of_the_standardized_statistic() {
+        let x = vec![X1.to_vec(), X2.to_vec()];
+        let n = RESID_A.len();
+        let design = Mat::from_fn(n, 3, |t, j| if j == 0 { 1.0 } else { x[j - 1][t] });
+        let q = design.qr().compute_thin_Q();
+        let (mean, variance) = normal_moments(&q, &apply_difference_form(&q), n, 3).unwrap();
+        for (alternative, sign) in [
+            (DurbinWatsonAlternative::Greater, 1.0),
+            (DurbinWatsonAlternative::Less, -1.0),
+        ] {
+            let result = durbin_watson_test(
+                &x,
+                InterceptColumn::Ones,
+                &RESID_A,
+                &time(n),
+                alternative,
+                DurbinWatsonMethod::Normal,
+            )
+            .unwrap();
+            let z = (result.statistic - mean) / variance.sqrt();
+            let expected = normal_cdf(sign * z);
+            assert!(
+                (result.p_value / expected - 1.0).abs() < 1e-13,
+                "{alternative:?}: {} vs {expected}",
+                result.p_value
+            );
+        }
     }
 
     #[test]

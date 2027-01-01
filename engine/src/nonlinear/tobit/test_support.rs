@@ -1,8 +1,8 @@
 //! 複数のファイルのテストが共有するフィクスチャ。
 
 use crate::nonlinear::tobit::TobitInput;
+use crate::shared::normal::normal_cdf;
 use statrs::distribution::Continuous;
-use statrs::distribution::ContinuousCDF;
 use statrs::distribution::Normal;
 
 /// 打ち切りが（実質的に）発生しないよう境界を極端に広く取ったデータ。
@@ -81,16 +81,16 @@ pub(super) fn expected_uncensored_closed_form(
     match (lower, upper) {
         (Some(c), None) => {
             let z = (c - mu) / sigma;
-            mu + sigma * normal.pdf(z) / normal.cdf(-z)
+            mu + sigma * normal.pdf(z) / normal_cdf(-z)
         }
         (None, Some(c)) => {
             let z = (c - mu) / sigma;
-            mu - sigma * normal.pdf(z) / normal.cdf(z)
+            mu - sigma * normal.pdf(z) / normal_cdf(z)
         }
         (Some(c1), Some(c2)) => {
             let za = (c1 - mu) / sigma;
             let zb = (c2 - mu) / sigma;
-            mu + sigma * (normal.pdf(za) - normal.pdf(zb)) / (normal.cdf(zb) - normal.cdf(za))
+            mu + sigma * (normal.pdf(za) - normal.pdf(zb)) / (normal_cdf(zb) - normal_cdf(za))
         }
         (None, None) => {
             unreachable!("TobitInput::validate_censoring_bounds rejects both-None bounds")

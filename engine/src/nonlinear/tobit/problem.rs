@@ -8,7 +8,6 @@ use crate::nonlinear::common::{
 };
 use argmin::core::{CostFunction, Error as OptimizerError, Gradient, Hessian};
 use faer::Mat;
-use statrs::distribution::Normal;
 
 /// `0.5 * ln(2π)`。正規分布の対数密度`log φ(v) = -0.5*ln(2π) - v²/2`の定数項
 /// （コンパイル時定数としてハードコード。`ln`は非`const fn`のため`nonlinear/common/normal.rs`の
@@ -61,8 +60,8 @@ fn uncensored_contribution(v: f64, s: f64) -> Contribution {
 /// 破れ、`h_beta_coef`が負になりうる。`score_s`（勾配）は今回のスコープ外
 /// （`U_CLAMP`領域でのcost/gradientの数学的非整合は別の既知の課題、
 /// `docs/spec/probit-spec.md`4章参照）のため、`zeta`のまま変更しない。
-fn censored_contribution(normal: &Normal, zeta: f64, direction: f64) -> Contribution {
-    let (phi, big_phi) = clamped_pdf_cdf(normal, zeta);
+fn censored_contribution(zeta: f64, direction: f64) -> Contribution {
+    let (phi, big_phi) = clamped_pdf_cdf(zeta);
     let lambda = phi / big_phi;
     let zeta_for_hessian = zeta.clamp(-U_CLAMP, U_CLAMP);
     let a = lambda * (zeta_for_hessian + lambda);
@@ -133,7 +132,7 @@ impl TobitProblem {
     /// `fit()`が呼ぶ`TobitInput::validate_censoring_bounds`が`lower <= yᵢ <= upper`を保証しているため、境界値との
     /// 一致判定（`==`）で打ち切り観測を識別できる（`y*ᵢ`が境界値ちょうどになる確率は
     /// 連続分布の下で0のため、境界値ちょうどの観測は定義上すべて打ち切り観測）。
-    pub(super) fn contribution(&self, i: usize, params: &[f64], normal: &Normal) -> Contribution {
+    pub(super) fn contribution(&self, i: usize, params: &[f64]) -> Contribution {
         let k = self.k();
         let s = params[k];
         let sigma = s.exp();
@@ -144,12 +143,12 @@ impl TobitProblem {
             && y_i == l
         {
             let zeta = (l - xb) / sigma;
-            censored_contribution(normal, zeta, 1.0)
+            censored_contribution(zeta, 1.0)
         } else if let Some(u) = self.upper
             && y_i == u
         {
             let zeta = (xb - u) / sigma;
-            censored_contribution(normal, zeta, -1.0)
+            censored_contribution(zeta, -1.0)
         } else {
             let v = (y_i - xb) / sigma;
             uncensored_contribution(v, s)
@@ -163,13 +162,12 @@ impl TobitProblem {
         let n = self.x.nrows();
         let k = self.k();
         let sigma = params[k].exp();
-        let normal = Normal::standard();
         // `contribution`（`linear_predictor`・`φ`/`Φ`・打ち切り分岐）は列によらないため、
         // 観測あたり1回だけ計算する。`Contribution`ごとは保持せず、使う2成分だけ集める。
         let mut beta_coefs = Vec::with_capacity(n);
         let mut score_s = Vec::with_capacity(n);
         for i in 0..n {
-            let contribution = self.contribution(i, params, &normal);
+            let contribution = self.contribution(i, params);
             beta_coefs.push(contribution.score_beta_coef);
             score_s.push(contribution.score_s);
         }
@@ -202,10 +200,9 @@ impl ScoreRows for TobitScoreRows<'_> {
     fn fill_rows(&self, start: usize, out: &mut Mat<f64>) {
         let k = self.problem.k();
         let sigma = self.params[k].exp();
-        let normal = Normal::standard();
         for r in 0..out.nrows() {
             let i = start + r;
-            let contribution = self.problem.contribution(i, self.params, &normal);
+            let contribution = self.problem.contribution(i, self.params);
             for col in 0..k {
                 *out.get_mut(r, col) =
                     contribution.score_beta_coef * (*self.problem.x.get(i, col)) / sigma;
@@ -222,9 +219,8 @@ impl CostFunction for TobitProblem {
     /// 負の対数尤度 `-ℓ(θ) = -Σᵢ ℓᵢ(θ)`（`tobit.rs`のモジュールdocの数式表参照）。
     fn cost(&self, param: &Self::Param) -> Result<Self::Output, OptimizerError> {
         let n = self.x.nrows();
-        let normal = Normal::standard();
         // 補償和（`compensated_sum`のdocコメント参照。大標本のNewtonのコスト比較のため）。
-        let ll = compensated_sum((0..n).map(|i| self.contribution(i, param, &normal).log_lik));
+        let ll = compensated_sum((0..n).map(|i| self.contribution(i, param).log_lik));
         Ok(-ll)
     }
 }
@@ -238,10 +234,9 @@ impl Gradient for TobitProblem {
         let n = self.x.nrows();
         let k = self.k();
         let sigma = param[k].exp();
-        let normal = Normal::standard();
         let mut grad = vec![0.0; k + 1];
         for i in 0..n {
-            let contribution = self.contribution(i, param, &normal);
+            let contribution = self.contribution(i, param);
             // `grad`は長さ`k+1`（末尾が`s=logσ`）。`take(k)`でβ成分だけを回す
             // （外すと`x.get(i, k)`が範囲外になる）。
             for (j, grad_j) in grad.iter_mut().enumerate().take(k) {
@@ -265,10 +260,9 @@ impl Hessian for TobitProblem {
         let k = self.k();
         let sigma = param[k].exp();
         let sigma2 = sigma * sigma;
-        let normal = Normal::standard();
         let mut h = vec![vec![0.0; k + 1]; k + 1];
         for i in 0..n {
-            let contribution = self.contribution(i, param, &normal);
+            let contribution = self.contribution(i, param);
             // `h`は`(k+1)×(k+1)`（最後の行・列が`s=logσ`）。`take(k)`でβのブロック
             // （行`a<k`、列`b<k`）だけを回す。`take`を外すと`x.get(i, k)`が範囲外になる。
             for (a, row) in h.iter_mut().enumerate().take(k) {
@@ -300,8 +294,8 @@ mod tests {
 
     use crate::nonlinear::tobit::TobitInput;
 
+    use crate::shared::normal::normal_cdf;
     use statrs::distribution::Continuous;
-    use statrs::distribution::ContinuousCDF;
     use statrs::distribution::Normal;
 
     /// n=4, k=2（切片+x1）。`y=[0.0, 2.0, 5.0, 3.0]`・`lower=Some(0.0)`・`upper=Some(5.0)`で、
@@ -415,7 +409,6 @@ mod tests {
     fn scores_match_per_cell_reference_bit_for_bit() {
         let input = mixed_censoring_input();
         let problem = TobitProblem::new(&input);
-        let normal = Normal::standard();
         // 通常点に加え、`zeta`が両側でクランプされる点（`β₀`の符号違い）と、`σ=e^s`が極小・
         // 極大の点を含める。
         for params in [
@@ -430,7 +423,7 @@ mod tests {
             let (k, sigma) = (problem.k(), params[problem.k()].exp());
             for i in 0..scores.nrows() {
                 for col in 0..=k {
-                    let c = problem.contribution(i, &params, &normal);
+                    let c = problem.contribution(i, &params);
                     let expected = if col < k {
                         c.score_beta_coef * (*problem.x.get(i, col)) / sigma
                     } else {
@@ -563,7 +556,7 @@ mod tests {
 
         let normal = Normal::standard();
         let phi0 = normal.pdf(0.0);
-        let big_phi0 = normal.cdf(0.0);
+        let big_phi0 = normal_cdf(0.0);
         let lambda0 = phi0 / big_phi0;
         let a0 = lambda0 * (0.0 + lambda0);
         let c0 = 0.0 * a0 - lambda0;
@@ -624,7 +617,7 @@ mod tests {
 
         let normal = Normal::standard();
         let phi0 = normal.pdf(0.0);
-        let big_phi0 = normal.cdf(0.0);
+        let big_phi0 = normal_cdf(0.0);
         let lambda0 = phi0 / big_phi0;
         let a0 = lambda0 * (0.0 + lambda0);
         let c0 = 0.0 * a0 - lambda0;
@@ -794,7 +787,6 @@ mod tests {
 
                 let input = TobitInput::from_columns(&y, &x_cols, x_names(k), true, "y".to_string(), lower, upper).unwrap();
                 let problem = TobitProblem::new(&input);
-                let normal = Normal::standard();
                 let sigma = s.exp();
 
                 let zeta0 = match lower {
@@ -804,12 +796,12 @@ mod tests {
                 prop_assert!(zeta0 < -U_CLAMP, "row 0 must be censored beyond U_CLAMP, got zeta={zeta0}");
 
                 let contributions: Vec<Contribution> =
-                    (0..n).map(|i| problem.contribution(i, &params, &normal)).collect();
+                    (0..n).map(|i| problem.contribution(i, &params)).collect();
                 for (i, c) in contributions.iter().enumerate() {
                     prop_assert!(c.h_beta_coef >= 0.0, "A(u)[{i}]={} should be non-negative", c.h_beta_coef);
                 }
                 // 0行目はクランプ境界`zeta=-U_CLAMP`と同じ寄与（0行目は`lower`があれば左、なければ右）
-                let (phi, big_phi) = clamped_pdf_cdf(&normal, -U_CLAMP);
+                let (phi, big_phi) = clamped_pdf_cdf(-U_CLAMP);
                 let m = phi / big_phi;
                 let a0 = m * (m - U_CLAMP);
                 let c0 = -U_CLAMP * a0 - m;

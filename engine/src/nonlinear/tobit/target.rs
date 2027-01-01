@@ -6,7 +6,6 @@ use super::mills::{
     uncensored_mean,
 };
 use crate::nonlinear::common::MleError;
-use statrs::distribution::Normal;
 
 /// `marginal_effects`が評価する対象（McDonald-Moffitt 1980）。Logit/Probitの
 /// `dydx_and_jacobian`型の共通化はしない（対象ごとに式が異なり、
@@ -58,7 +57,6 @@ pub(super) fn target_w_and_s(
     sigma: f64,
     lower: Option<f64>,
     upper: Option<f64>,
-    normal: &Normal,
 ) -> (f64, Vec<f64>, f64) {
     let k = beta.len();
     if target == MarginalEffectsTarget::ExpectedLatent {
@@ -67,10 +65,10 @@ pub(super) fn target_w_and_s(
 
     let mu: f64 = (0..k).map(|m| x_point[m] * beta[m]).sum();
     if target == MarginalEffectsTarget::ExpectedUncensored {
-        return uncensored_w_and_s(x_point, mu, sigma, lower, upper, normal);
+        return uncensored_w_and_s(x_point, mu, sigma, lower, upper);
     }
-    let (za, phi_za) = boundary_terms(lower, mu, sigma, normal);
-    let (zb, phi_zb) = boundary_terms(upper, mu, sigma, normal);
+    let (za, phi_za) = boundary_terms(lower, mu, sigma);
+    let (zb, phi_zb) = boundary_terms(upper, mu, sigma);
 
     match target {
         MarginalEffectsTarget::ExpectedLatent | MarginalEffectsTarget::ExpectedUncensored => {
@@ -178,7 +176,6 @@ pub(super) fn uncensored_w_and_s(
     sigma: f64,
     lower: Option<f64>,
     upper: Option<f64>,
-    normal: &Normal,
 ) -> (f64, Vec<f64>, f64) {
     let UncensoredTerms {
         za,
@@ -192,7 +189,7 @@ pub(super) fn uncensored_w_and_s(
                 b_dist,
                 ..
             },
-    } = UncensoredTerms::new(mu, sigma, lower, upper, normal);
+    } = UncensoredTerms::new(mu, sigma, lower, upper);
     let w = w_raw.clamp(0.0, 1.0);
 
     // `m-za=A-Pb`・`zb-m=B-Pa`（`m=E[Z|za<Z<zb]`）。境界の密度が0（`Pa=0`・`Pb=0`）の
@@ -229,20 +226,15 @@ pub(super) fn predicted_value(
     sigma: f64,
     lower: Option<f64>,
     upper: Option<f64>,
-    normal: &Normal,
 ) -> f64 {
     match target {
         MarginalEffectsTarget::ExpectedLatent => mu,
-        MarginalEffectsTarget::ExpectedObserved => {
-            expected_observed(mu, sigma, lower, upper, normal)
-        }
+        MarginalEffectsTarget::ExpectedObserved => expected_observed(mu, sigma, lower, upper),
         MarginalEffectsTarget::ProbUncensored => prob_uncensored(
             lower.map(|l| (l - mu) / sigma),
             upper.map(|u| (u - mu) / sigma),
         ),
-        MarginalEffectsTarget::ExpectedUncensored => {
-            uncensored_mean(mu, sigma, lower, upper, normal)
-        }
+        MarginalEffectsTarget::ExpectedUncensored => uncensored_mean(mu, sigma, lower, upper),
     }
 }
 
@@ -252,8 +244,7 @@ mod tests {
     use super::super::test_support::*;
     use super::*;
 
-    use statrs::distribution::ContinuousCDF;
-    use statrs::distribution::Normal;
+    use crate::shared::normal::{normal_cdf, normal_sf};
 
     /// `(lower,upper)`の代表的な3構成（左のみ・右のみ・両側）。
     fn bounds_configs() -> [(Option<f64>, Option<f64>); 3] {
@@ -268,7 +259,6 @@ mod tests {
     /// 有限で、`w`は`[0,1]`に収まり`m`は非打ち切り領域`[lower,upper]`に収まる。
     #[test]
     fn expected_uncensored_stays_finite_and_bounded_for_extreme_inputs() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         let sigma = 1.0;
         for (lower, upper) in bounds_configs() {
             for mu in [
@@ -280,7 +270,6 @@ mod tests {
                     sigma,
                     lower,
                     upper,
-                    &normal,
                 );
                 let (w, s_beta, s_sigma) = target_w_and_s(
                     MarginalEffectsTarget::ExpectedUncensored,
@@ -289,7 +278,6 @@ mod tests {
                     sigma,
                     lower,
                     upper,
-                    &normal,
                 );
                 let label = format!("lower={lower:?}, upper={upper:?}, mu={mu}");
                 assert!(m.is_finite(), "{label}: m={m}");
@@ -312,14 +300,12 @@ mod tests {
     /// `m→lower`、上限よりずっと上なら`m→upper`）。素直な`φ/W`だと`W=0`で`NaN`になる領域。
     #[test]
     fn expected_uncensored_converges_to_nearest_bound_in_far_tail() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         let m_left = predicted_value(
             MarginalEffectsTarget::ExpectedUncensored,
             -100.0,
             1.0,
             Some(0.0),
             None,
-            &normal,
         );
         // 左のみ: m = μ+σλ(za), za=100 → λ=100.00999800099926 → m=0.00999800099926
         assert_relative_eq(m_left, 0.009_998_000_999_26, 1e-9, "left-only far tail");
@@ -329,7 +315,6 @@ mod tests {
             1.0,
             None,
             Some(0.0),
-            &normal,
         );
         assert_relative_eq(m_right, -0.009_998_000_999_26, 1e-9, "right-only far tail");
         let m_two_sided_above = predicted_value(
@@ -338,7 +323,6 @@ mod tests {
             1.0,
             Some(-1.0),
             Some(2.0),
-            &normal,
         );
         // 上限より遥か上（`zb=-998`）: m = μ - σ·λ(998) = 1000 - (998 + gap), gap = λ(998)-998 ≈ 1/(998+2/998)
         assert!(
@@ -354,7 +338,6 @@ mod tests {
     /// なる。`z`が`f64`の範囲を超える`μ`（`±inf`を含む）では境界そのものになる。
     #[test]
     fn expected_uncensored_is_accurate_however_far_mu_is_from_the_bounds() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         let distances = [
             1e5,
             1e8,
@@ -383,7 +366,6 @@ mod tests {
                         sigma,
                         lower,
                         upper,
-                        &normal,
                     );
                     let near = if mu < 0.0 { lower } else { upper };
                     let label = format!("lower={lower:?}, upper={upper:?}, sigma={sigma}, mu={mu}");
@@ -414,7 +396,6 @@ mod tests {
     /// この領域で`E[y|x]`が打ち切り範囲の外になり、`P`は`2.2e-16`より下がらない。
     #[test]
     fn expected_observed_and_prob_uncensored_match_references_beyond_one_bound() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         // (z, G(z), Φ(-z))
         let cases: [(f64, f64, f64); 9] = [
             (0.0, 0.398_942_280_401_432_7, 0.5),
@@ -449,7 +430,7 @@ mod tests {
                 (-z * sigma, Some(0.0), None, 1.0),
                 (z * sigma, None, Some(0.0), -1.0),
             ] {
-                let value = |t| predicted_value(t, mu, sigma, lower, upper, &normal);
+                let value = |t| predicted_value(t, mu, sigma, lower, upper);
                 let label = format!("lower={lower:?}, upper={upper:?}, z={z}");
                 assert_relative_eq(
                     value(MarginalEffectsTarget::ExpectedObserved),
@@ -472,7 +453,6 @@ mod tests {
     /// `E[y|x]=σ(G(z)-G(z+δ))`・`P=Φ(-z)-Φ(-z-δ)`、上限側はその鏡像。
     #[test]
     fn expected_observed_and_prob_uncensored_match_references_outside_two_bounds() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         // (z, δ, G(z)-G(z+δ), Φ(-z)-Φ(-z-δ))
         let cases: [(f64, f64, f64, f64); 4] = [
             (0.5, 0.5, 0.114_481_086_813_619_74, 0.149_882_284_794_529_84),
@@ -502,7 +482,7 @@ mod tests {
                 (-z * sigma, 0.0, width, 1.0),
                 (z * sigma, -width, 0.0, -1.0),
             ] {
-                let value = |t| predicted_value(t, mu, sigma, Some(lower), Some(upper), &normal);
+                let value = |t| predicted_value(t, mu, sigma, Some(lower), Some(upper));
                 let label = format!("lower={lower}, upper={upper}, z={z}");
                 assert_relative_eq(
                     value(MarginalEffectsTarget::ExpectedObserved),
@@ -525,7 +505,6 @@ mod tests {
     /// 比べて極端に狭くても同じ。
     #[test]
     fn expected_observed_and_prob_uncensored_reach_their_limits_far_from_the_bounds() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         let distances = [1e5, 1e8, 1e16, 1e155, 1e300, f64::MAX, f64::INFINITY];
         let configs = [
             (Some(-1.0), Some(1.0)),
@@ -536,7 +515,7 @@ mod tests {
         for (lower, upper) in configs {
             for sigma in [0.25, 1.0, 40.0] {
                 for mu in distances.iter().flat_map(|&d| [-d, d]) {
-                    let value = |t| predicted_value(t, mu, sigma, lower, upper, &normal);
+                    let value = |t| predicted_value(t, mu, sigma, lower, upper);
                     let near = if mu < 0.0 { lower } else { upper };
                     let (observed, prob) = near.map_or((mu, 1.0), |bound| (bound, 0.0));
                     let label = format!("lower={lower:?}, upper={upper:?}, sigma={sigma}, mu={mu}");
@@ -560,7 +539,6 @@ mod tests {
     /// 境界の値・`z`・`z²`が掛かって大きな誤差になる。
     #[test]
     fn a_bound_far_from_mu_changes_nothing() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         let targets = [
             MarginalEffectsTarget::ExpectedObserved,
             MarginalEffectsTarget::ProbUncensored,
@@ -572,11 +550,9 @@ mod tests {
                         ((Some(-far), Some(1.0)), (None, Some(1.0))),
                         ((Some(-1.0), Some(far)), (Some(-1.0), None)),
                     ] {
-                        let value = |(lower, upper)| {
-                            predicted_value(target, mu, 1.0, lower, upper, &normal)
-                        };
+                        let value = |(lower, upper)| predicted_value(target, mu, 1.0, lower, upper);
                         let derivatives = |(lower, upper)| {
-                            target_w_and_s(target, &[1.0], &[mu], 1.0, lower, upper, &normal)
+                            target_w_and_s(target, &[1.0], &[mu], 1.0, lower, upper)
                         };
                         let label = format!("{target:?}, far={far}, mu={mu}, {with_far:?}");
                         assert_eq!(value(with_far), value(without), "{label}");
@@ -591,7 +567,6 @@ mod tests {
     /// `predicted_value`が独立の閉形式`expected_uncensored_closed_form`と一致する。
     #[test]
     fn predicted_value_expected_uncensored_matches_independent_closed_form() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         for (lower, upper) in bounds_configs() {
             for sigma in [0.8, 1.0, 3.0] {
                 for mu in [-3.5, -1.5, -1.0, 0.0, 0.3, 1.0, 1.5, 2.5, 4.5] {
@@ -601,7 +576,6 @@ mod tests {
                         sigma,
                         lower,
                         upper,
-                        &normal,
                     );
                     let expected = expected_uncensored_closed_form(mu, sigma, lower, upper);
                     assert!(
@@ -619,21 +593,19 @@ mod tests {
     /// `ExpectedObserved`・`ProbUncensored`と新`ExpectedUncensored`が互いに整合することの確認。
     #[test]
     fn expected_observed_equals_censoring_mass_plus_prob_uncensored_times_expected_uncensored() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         for (lower, upper) in bounds_configs() {
             for sigma in [0.8, 1.0, 3.0] {
                 for mu in [-3.5, -1.0, 0.0, 0.7, 1.5, 2.5, 4.5] {
-                    let predict =
-                        |target| predicted_value(target, mu, sigma, lower, upper, &normal);
-                    let p_lower = lower.map_or(0.0, |l| normal.cdf((l - mu) / sigma));
-                    let p_upper = upper.map_or(0.0, |u| 1.0 - normal.cdf((u - mu) / sigma));
+                    let predict = |target| predicted_value(target, mu, sigma, lower, upper);
+                    let p_lower = lower.map_or(0.0, |l| normal_cdf((l - mu) / sigma));
+                    let p_upper = upper.map_or(0.0, |u| normal_sf((u - mu) / sigma));
                     let decomposed = lower.unwrap_or(0.0) * p_lower
                         + upper.unwrap_or(0.0) * p_upper
                         + predict(MarginalEffectsTarget::ProbUncensored)
                             * predict(MarginalEffectsTarget::ExpectedUncensored);
                     let observed = predict(MarginalEffectsTarget::ExpectedObserved);
                     assert!(
-                        (observed - decomposed).abs() < 1e-9 * (1.0 + observed.abs()),
+                        (observed - decomposed).abs() < 1e-13 * (1.0 + observed.abs()),
                         "lower={lower:?}, upper={upper:?}, sigma={sigma}, mu={mu}: \
                          observed={observed}, decomposed={decomposed}"
                     );
@@ -645,13 +617,11 @@ mod tests {
     /// `w=∂m/∂μ`・`s_beta=∂w/∂μ·x`・`s_sigma=∂w/∂σ`を、独立の閉形式`m`の中心差分
     /// （`w`は`m`の`μ`微分、`s`は`w`の微分なので`m`の2階・3階の差分）と突き合わせる。
     /// 3構成 × `μ`・`σ`の格子で、領域の切り替え（`za>=0`・`zb<=0`・中央）をまたぐ。
-    /// `w`の比較に使うオラクル`expected_uncensored_closed_form`は`statrs`の`cdf`（絶対誤差
-    /// 約`1.4e-11`）を使うため、中心差分（`h=1e-4`）経由で約`1e-7`・`h`で割る分`1e-9`級の誤差を
-    /// 含む（実測の最大差`1.1e-9`）。許容`1e-8`はその約10倍。`s`の比較は本番の`w`の差分なので
-    /// 中心差分の打ち切り誤差`h²·|w'''|/6`だけ（実測の最大`1.4e-8`）で、許容は`1e-7`。
+    /// `w`の比較は、オラクル`expected_uncensored_closed_form`の`m`の中心差分（`h=1e-4`）の打ち切り
+    /// 誤差と丸めを含む（実測の最大差`1.1e-9`）。許容`1e-8`はその約10倍。`s`の比較は本番の`w`の差分
+    /// なので中心差分の打ち切り誤差`h²·|w'''|/6`だけ（実測の最大`1.4e-8`）で、許容は`1e-7`。
     #[test]
     fn target_w_and_s_expected_uncensored_matches_finite_differences_of_closed_form_mean() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         let w_of = |mu: f64, sigma: f64, lower, upper| {
             target_w_and_s(
                 MarginalEffectsTarget::ExpectedUncensored,
@@ -660,7 +630,6 @@ mod tests {
                 sigma,
                 lower,
                 upper,
-                &normal,
             )
             .0
         };
@@ -680,7 +649,6 @@ mod tests {
                         sigma,
                         lower,
                         upper,
-                        &normal,
                     );
                     let w_fd = (m(mu + h, sigma) - m(mu - h, sigma)) / (2.0 * h);
                     assert!((w - w_fd).abs() < 1e-8, "{label}: w={w}, fd={w_fd}");
@@ -775,23 +743,22 @@ mod tests {
             /// 分解恒等式: `E[y|x] = lower·P(下限) + upper·P(上限) + P(uncensored|x)·E[y|uncensored,x]`
             /// （下限0のみの左打ち切りなら`E[y|x]=P(y>0|x)·E[y|y>0,x]`）。`ExpectedObserved`・
             /// `ProbUncensored`・`ExpectedUncensored`（それぞれ別の実装）が、乱数の`(μ,σ,境界)`
-            /// 全域で整合する。`P(下限)`・`P(上限)`は`statrs`の`cdf`（絶対誤差`1e-11`級）で作る。裾（`z`が数十）では
+            /// 全域で整合する。`P(下限)`・`P(上限)`は`normal_cdf`・`normal_sf`で作る。裾（`z`が数十）では
             /// `P(uncensored)≈0`なので右辺は`lower`/`upper`の項が支配する。
             #[test]
             fn decomposition_identity_holds_for_random_inputs(
                 (mu, sigma, lower, upper) in uncensored_case_strategy(),
             ) {
-                let normal = Normal::standard();
-                let value = |t| predicted_value(t, mu, sigma, lower, upper, &normal);
-                let p_lower = lower.map_or(0.0, |l| normal.cdf((l - mu) / sigma));
-                let p_upper = upper.map_or(0.0, |u| 1.0 - normal.cdf((u - mu) / sigma));
+                let value = |t| predicted_value(t, mu, sigma, lower, upper);
+                let p_lower = lower.map_or(0.0, |l| normal_cdf((l - mu) / sigma));
+                let p_upper = upper.map_or(0.0, |u| normal_sf((u - mu) / sigma));
                 let decomposed = lower.unwrap_or(0.0) * p_lower
                     + upper.unwrap_or(0.0) * p_upper
                     + value(MarginalEffectsTarget::ProbUncensored)
                         * value(MarginalEffectsTarget::ExpectedUncensored);
                 let observed = value(MarginalEffectsTarget::ExpectedObserved);
                 prop_assert!(
-                    (observed - decomposed).abs() <= 1e-8 * (1.0 + observed.abs()),
+                    (observed - decomposed).abs() <= 1e-12 * (1.0 + observed.abs()),
                     "observed={observed}, decomposed={decomposed}"
                 );
             }
@@ -802,8 +769,7 @@ mod tests {
             fn expected_observed_and_prob_uncensored_stay_in_their_ranges(
                 (mu, sigma, lower, upper) in uncensored_case_strategy(),
             ) {
-                let normal = Normal::standard();
-                let value = |t| predicted_value(t, mu, sigma, lower, upper, &normal);
+                let value = |t| predicted_value(t, mu, sigma, lower, upper);
                 let observed = value(MarginalEffectsTarget::ExpectedObserved);
                 let prob = value(MarginalEffectsTarget::ProbUncensored);
                 prop_assert!((0.0..=1.0).contains(&prob), "prob={prob}");
@@ -823,13 +789,12 @@ mod tests {
             fn expected_uncensored_stays_within_bounds_and_w_in_unit_interval(
                 (mu, sigma, lower, upper) in uncensored_case_strategy(),
             ) {
-                let normal = Normal::standard();
                 let m = predicted_value(
-                    MarginalEffectsTarget::ExpectedUncensored, mu, sigma, lower, upper, &normal,
+                    MarginalEffectsTarget::ExpectedUncensored, mu, sigma, lower, upper,
                 );
                 let (w, s_beta, s_sigma) = target_w_and_s(
                     MarginalEffectsTarget::ExpectedUncensored,
-                    &[1.0], &[mu], sigma, lower, upper, &normal,
+                    &[1.0], &[mu], sigma, lower, upper,
                 );
                 prop_assert!(m.is_finite() && w.is_finite() && s_beta[0].is_finite() && s_sigma.is_finite());
                 prop_assert!((0.0..=1.0).contains(&w), "w={w}");
@@ -851,19 +816,18 @@ mod tests {
             fn mirror_symmetry_negates_mean_and_derivative_and_keeps_weight(
                 (mu, sigma, lower, upper) in uncensored_case_strategy(),
             ) {
-                let normal = Normal::standard();
                 let (mirror_lower, mirror_upper) = (upper.map(|u| -u), lower.map(|l| -l));
                 let m = predicted_value(
-                    MarginalEffectsTarget::ExpectedUncensored, mu, sigma, lower, upper, &normal,
+                    MarginalEffectsTarget::ExpectedUncensored, mu, sigma, lower, upper,
                 );
                 let m_mirror = predicted_value(
-                    MarginalEffectsTarget::ExpectedUncensored, -mu, sigma, mirror_lower, mirror_upper, &normal,
+                    MarginalEffectsTarget::ExpectedUncensored, -mu, sigma, mirror_lower, mirror_upper,
                 );
                 let (w, s_beta, s_sigma) = target_w_and_s(
-                    MarginalEffectsTarget::ExpectedUncensored, &[1.0], &[mu], sigma, lower, upper, &normal,
+                    MarginalEffectsTarget::ExpectedUncensored, &[1.0], &[mu], sigma, lower, upper,
                 );
                 let (w_mirror, s_beta_mirror, s_sigma_mirror) = target_w_and_s(
-                    MarginalEffectsTarget::ExpectedUncensored, &[1.0], &[-mu], sigma, mirror_lower, mirror_upper, &normal,
+                    MarginalEffectsTarget::ExpectedUncensored, &[1.0], &[-mu], sigma, mirror_lower, mirror_upper,
                 );
                 // `z`が数十の裾では`ε·z`〜`ε·z²`の丸め誤差があるので`z`に応じて許容を広げる
                 let z_max = [lower, upper]
@@ -888,17 +852,16 @@ mod tests {
                 below in proptest::bool::ANY,
                 (_, sigma, lower, upper) in uncensored_case_strategy(),
             ) {
-                let normal = Normal::standard();
                 let mu = if below { -1.0 } else { 1.0 } * 10f64.powf(exponent);
                 let (mirror_lower, mirror_upper) = (upper.map(|u| -u), lower.map(|l| -l));
                 let target = MarginalEffectsTarget::ExpectedUncensored;
-                let m = predicted_value(target, mu, sigma, lower, upper, &normal);
+                let m = predicted_value(target, mu, sigma, lower, upper);
                 let (w, s_beta, s_sigma) =
-                    target_w_and_s(target, &[1.0], &[mu], sigma, lower, upper, &normal);
+                    target_w_and_s(target, &[1.0], &[mu], sigma, lower, upper);
                 let m_mirror =
-                    predicted_value(target, -mu, sigma, mirror_lower, mirror_upper, &normal);
+                    predicted_value(target, -mu, sigma, mirror_lower, mirror_upper);
                 let (w_mirror, s_beta_mirror, s_sigma_mirror) =
-                    target_w_and_s(target, &[1.0], &[-mu], sigma, mirror_lower, mirror_upper, &normal);
+                    target_w_and_s(target, &[1.0], &[-mu], sigma, mirror_lower, mirror_upper);
                 prop_assert!(m.is_finite() && w.is_finite() && s_beta[0].is_finite() && s_sigma.is_finite());
                 prop_assert!((0.0..=1.0).contains(&w), "w={w}");
                 // `|μ|>=1e3`で境界は`|b|<=11`・`σ<=5`なので`|z|>100`。`μ`が境界の外側（打ち切られる側）
@@ -932,7 +895,6 @@ mod tests {
                 (mu, sigma, bound, _, kind) in (-60.0f64..60.0, 0.2f64..5.0, -3.0f64..3.0, 0.0f64..1.0, 0u8..2),
                 exponent in 4.0f64..300.0,
             ) {
-                let normal = Normal::standard();
                 let far = 10f64.powf(exponent);
                 let (lo, up, lo_far, up_far) = if kind == 0 {
                     (Some(bound), None, Some(bound), Some(bound + far))
@@ -940,11 +902,11 @@ mod tests {
                     (None, Some(bound), Some(bound - far), Some(bound))
                 };
                 let target = MarginalEffectsTarget::ExpectedUncensored;
-                let m = predicted_value(target, mu, sigma, lo, up, &normal);
-                let m_far = predicted_value(target, mu, sigma, lo_far, up_far, &normal);
-                let (w, s_beta, s_sigma) = target_w_and_s(target, &[1.0], &[mu], sigma, lo, up, &normal);
+                let m = predicted_value(target, mu, sigma, lo, up);
+                let m_far = predicted_value(target, mu, sigma, lo_far, up_far);
+                let (w, s_beta, s_sigma) = target_w_and_s(target, &[1.0], &[mu], sigma, lo, up);
                 let (w_far, s_beta_far, s_sigma_far) =
-                    target_w_and_s(target, &[1.0], &[mu], sigma, lo_far, up_far, &normal);
+                    target_w_and_s(target, &[1.0], &[mu], sigma, lo_far, up_far);
                 let z = ((bound - mu) / sigma).abs();
                 let tol = 1e-9 * (1.0 + z * z);
                 prop_assert!(w_far.is_finite() && s_beta_far[0].is_finite() && s_sigma_far.is_finite());

@@ -79,8 +79,11 @@ pub trait LinearProgramSolver {
 /// 変数を入れ、極小のピボットで消去を繰り返して誤差が溜まり、`k>=10`でピボット上限に達した
 /// （実測）。一方Dantzig規則は退化頂点で巡回しうるため、退化ピボット（右辺が0のままの
 /// ピボット）が`DEGENERATE_PIVOTS_BEFORE_BLAND`回続いたらBland規則に切り替えて巡回を断ち、
-/// 非退化ピボットが出たらDantzig規則に戻す。比の同点は絶対許容幅`RATIO_TIE_TOLERANCE`で判定する
-/// （右辺が`1e-16`級の非ゼロになると厳密比較の同点判定が崩れるため。幅は摂動より十分小さく取る）。
+/// 非退化ピボットが出たらDantzig規則に戻す。この切り替えは巡回に備える保険で、現行の摂動では無効に
+/// しても合成データ（変数3〜150個）で失敗は出ていない。
+/// 比検定の比は厳密に比べ、同点の許容幅は置かない（値が等しいときだけ同点）。許容領域が原点だけの
+/// 錐制約では右辺も比も摂動と同じ桁になるので、幅を置くと別々の比を同点とみなして退出行を誤り、
+/// ピボット上限まで終わらなくなる（ほぼ同じ列がある入力では`1e-15`の幅でも起きる）。
 /// さらに、制約の右辺には行ごとに異なる`1e-11`級の決定的な摂動を足して退化そのものを解く
 /// （`rhs_perturbation`）。
 #[derive(Debug, Clone, Copy, Default)]
@@ -92,24 +95,10 @@ const OPTIMALITY_TOLERANCE: f64 = 1e-10;
 const PIVOT_TOLERANCE: f64 = 1e-11;
 /// ピボット回数の上限を決める係数（`行数+列数`に掛ける）。
 const PIVOT_LIMIT_FACTOR: usize = 50;
-/// 退化を避けるため、制約の右辺に足す決定的な微小摂動の基準値（[`rhs_perturbation`]）。
+/// 退化を避けるため、制約の右辺に足す決定的な微小摂動の基準値（[`rhs_perturbation`]）。この大きさは
+/// 分離検出がほぼ分離のデータを分離とみなす境界も決める（境界は摂動の大きさに比例する。
+/// `docs/spec/logit-spec.md`3.2節「境界の実測」）。
 const RHS_PERTURBATION: f64 = 1e-11;
-/// 比検定で同点とみなす比の差の絶対許容幅。**右辺の摂動（`RHS_PERTURBATION`、`1e-11`級）より
-/// 十分小さく取ること**。許容領域が原点だけの錐制約では、右辺も比も摂動と同じ桁になるため、
-/// 摂動と同じ桁の許容幅は別々の比を同点とみなして退出行を誤り、ピボット上限まで終わらなかった
-/// （`1e-12`のとき起きる）。
-///
-/// `1e-15`は経験的に決めた値で、導出した値ではない。分離検出の説明変数が64〜150個の合成データ
-/// 108件で許容幅を振ると、失敗は`1e-12`で61件、`1e-13`・`1e-14`で各1件、`1e-15`以下（`0`を含む）で
-/// 0件だった。つまり失敗する値との余裕は約1桁で、このLPでは同点の許容はほぼ要らない。
-/// 摂動の大きさ（`RHS_PERTURBATION`）や使う問題の形（制約の行の作り方を含む）を変えるときは
-/// 振り直すこと。
-///
-/// 絶対幅なので、想定するのは原点付近の小さな比（摂動級の`1e-11`前後）。丸め誤差による比の
-/// ずれは比の大きさ×`1e-16`程度なので、その範囲では本来の同点を拾える。箱制約の行
-/// （比が`bound/a`で1以上）では、比が約9を超えると`1e-15`は1ulp未満で事実上厳密比較になる
-/// （そのような行が最小比になるのは分離があるときで、実害は確認していない）。
-const RATIO_TIE_TOLERANCE: f64 = 1e-15;
 /// 右辺がこれ以下のピボットを退化ピボットとみなす。
 const DEGENERATE_RHS_TOLERANCE: f64 = 1e-12;
 /// 退化ピボットがこの回数続いたらBland規則（巡回しない規則）に切り替える。
@@ -185,8 +174,8 @@ impl LinearProgramSolver for DenseSimplex {
                 return Ok(extract_solution(&tableau, &basis, k, width, cols));
             };
 
-            // 比検定。同点（絶対許容幅内）は、Dantzig規則のときは絶対値最大のピボット要素、
-            // Bland規則のときは基底変数の添字が小さい行を選ぶ。
+            // 比検定（比は厳密に比べる。`DenseSimplex`のdoc）。同点は、Dantzig規則のときは
+            // 絶対値最大のピボット要素、Bland規則のときは基底変数の添字が小さい行を選ぶ。
             let mut leaving: Option<usize> = None;
             let mut best_ratio = f64::INFINITY;
             let mut best_pivot = 0.0_f64;
@@ -199,16 +188,14 @@ impl LinearProgramSolver for DenseSimplex {
                 let better = match leaving {
                     None => true,
                     Some(l) => {
-                        if ratio < best_ratio - RATIO_TIE_TOLERANCE {
-                            true
-                        } else if (ratio - best_ratio).abs() <= RATIO_TIE_TOLERANCE {
+                        if ratio == best_ratio {
                             if use_bland {
                                 basis[i] < basis[l]
                             } else {
                                 a > best_pivot
                             }
                         } else {
-                            false
+                            ratio < best_ratio
                         }
                     }
                 };
@@ -349,25 +336,28 @@ mod tests {
         });
     }
 
-    /// 比が`RATIO_TIE_TOLERANCE`（`1e-15`）より大きく、`1e-12`より小さく違う2行では、比の小さい
-    /// 行が退出しなければならない。制約は`6x <= 0`・`7.47x <= 0`（右辺は摂動で`1e-11`級になる）
-    /// で、比は約`1.67e-12`と`2.17e-12`、差は約`5e-13`。後者のほうがピボット要素が大きいので、
-    /// 許容幅が`1e-12`だと同点とみなされて後者が退出し、前者の制約を破った解（`x≈2.17e-12`）で
-    /// 終わる。厳密解は小さい比の`rhs_perturbation(0)/6`。
+    /// 比がわずかでも違う2行では、比の小さい行が退出しなければならない。制約は`6x <= 0`と
+    /// `a x <= 0`（右辺は摂動で`1e-11`級になる）で、`a`は6より大きい。比に同点の許容幅を置くと、
+    /// ピボット要素の大きい`a`の行が同点とみなされて退出し、`6x <= 0`を破った解で終わる。
+    /// 厳密解は小さい比の`rhs_perturbation(0)/6`。比の差は約`5e-13`（`a=7.47`）と約`2e-24`。
     #[test]
-    fn ratio_test_does_not_merge_ratios_that_differ_at_the_perturbation_scale() {
+    fn ratio_test_leaves_on_the_smallest_ratio_however_close_the_ratios_are() {
         within_timeout(
             NUMERIC_TEST_LIMIT,
-            "ratio_test_does_not_merge_ratios_that_differ_at_the_perturbation_scale",
+            "ratio_test_leaves_on_the_smallest_ratio_however_close_the_ratios_are",
             || {
-                let rows = vec![vec![6.0], vec![7.47]];
-                let x = solve(&[1.0], &rows, &[0.0, 0.0], 1.0);
                 let expected = rhs_perturbation(0) / 6.0;
-                assert!(
-                    (x[0] - expected).abs() < 1e-13,
-                    "x={:e}, expected={expected:e}",
-                    x[0]
-                );
+                // 2行目の比が`expected`の`1 + 1e-12`倍になる係数。
+                let close = rhs_perturbation(1) / (expected * (1.0 + 1e-12));
+                for a in [7.47, close] {
+                    assert!(a > 6.0, "a={a}");
+                    let x = solve(&[1.0], &[vec![6.0], vec![a]], &[0.0, 0.0], 1.0);
+                    assert!(
+                        (x[0] - expected).abs() < 1e-25,
+                        "a={a}: x={:e}, expected={expected:e}",
+                        x[0]
+                    );
+                }
             },
         );
     }

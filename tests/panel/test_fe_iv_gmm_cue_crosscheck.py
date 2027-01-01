@@ -4,7 +4,7 @@
 （`benchmark/panel/fixtures/generate_fe_iv_gmm_cue_crosscheck_fixtures.py`で生成）を読み、
 `benchmark/panel/fe_iv_gmm_cases.py`の`cue_crosscheck_cases()`の全ケースで比べる。主リファレンス
 （linearmodels `IVGMMCUE`）とは別の実装の部品で、係数・共分散行列の本体・Hansen Jを作る。
-許容誤差は`tests/support/_tolerances_panel.py`の`fe_iv_gmm_cue_crosscheck`。
+許容誤差は`tests/support/common/_tolerances_panel.py`の`fe_iv_gmm_cue_crosscheck`。
 
 ## ケース
 

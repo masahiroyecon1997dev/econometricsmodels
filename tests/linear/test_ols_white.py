@@ -27,12 +27,11 @@ import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
+from _hac_helpers import ROW_TIME, with_row_time
 from _helpers import (
     CASE_SPELLINGS,
-    ROW_TIME,
+    load_wooldridge_dataset,
     with_cluster_groups,
-    with_row_time,
-    wooldridge_loader,
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (
@@ -108,11 +107,6 @@ def crosscheck() -> dict:
     return json.loads(
         (BENCHMARKS_DIR / "ols_white_crosscheck.json").read_text()
     )
-
-
-@pytest.fixture(scope="module")
-def load_wooldridge():
-    return wooldridge_loader()
 
 
 @pytest.fixture
@@ -533,13 +527,13 @@ def test_no_intercept_matches_statsmodels(reference):
 
 
 @pytest.mark.parametrize("case", list(WHITE_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_statsmodels(reference, load_wooldridge, case):
+def test_wooldridge_matches_statsmodels(reference, case):
     """`het_white`は重複列を除かないが補助回帰のランクで自由度を数えるため、
     ダミー・多項式・排他的ダミーのように補助回帰の列が重複・定数になるケース
     （`WOOLDRIDGE_EXPECTED_DROPPED`）でも、重複列を除く本実装と一致する。"""
     dataset, formula = WHITE_WOOLDRIDGE_CASES[case]
     y, x_cols = _parse_formula(formula)
-    fitted = OLS(load_wooldridge(dataset), y=y, x=x_cols).fit()
+    fitted = OLS(load_wooldridge_dataset(dataset), y=y, x=x_cols).fit()
 
     _check_against(fitted, reference["wooldridge"][case], case)
     assert (
@@ -608,13 +602,13 @@ def test_no_intercept_matches_r(crosscheck):
 
 
 @pytest.mark.parametrize("case", list(WHITE_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_r(crosscheck, load_wooldridge, case):
+def test_wooldridge_matches_r(crosscheck, case):
     """ダミー・多項式・排他的ダミーでは補助回帰の列が重複・定数になる。Rの`lm`は
     重複をエイリアスとして扱いランクに基づく自由度を使う。本実装が重複・定数列を
     除いて数えた自由度（`aux_terms`の定数以外の数）がそれと一致する。"""
     dataset, formula = WHITE_WOOLDRIDGE_CASES[case]
     y, x_cols = _parse_formula(formula)
-    fitted = OLS(load_wooldridge(dataset), y=y, x=x_cols).fit()
+    fitted = OLS(load_wooldridge_dataset(dataset), y=y, x=x_cols).fit()
 
     _check_against_r(fitted, crosscheck["wooldridge"][case], case)
     assert (

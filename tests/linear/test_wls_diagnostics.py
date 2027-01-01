@@ -28,7 +28,8 @@ from _assertions import (
     assert_differs,
 )
 from _errors import approx_param, raises_error
-from _helpers import CASE_SPELLINGS, ROW_TIME
+from _hac_helpers import ROW_TIME
+from _helpers import CASE_SPELLINGS
 from _tolerances import TOLERANCES
 from _wls_diagnostics_cases import WlsDiagnosticCase, load_synthetic_case
 from econometricsmodels import (

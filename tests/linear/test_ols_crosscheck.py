@@ -70,12 +70,8 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import (
-    ROW_TIME,
-    with_cluster_groups,
-    with_row_time,
-    wooldridge_loader,
-)
+from _hac_helpers import ROW_TIME, with_row_time
+from _helpers import load_wooldridge_dataset, with_cluster_groups
 from _tolerances import TOLERANCES
 from econometricsmodels import OLS, OLSOptions
 
@@ -596,21 +592,11 @@ def test_hac_bandwidth_matches_r(crosscheck, hac_bandwidth):
 # ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
 
 
-@pytest.fixture(scope="module")
-def load_wooldridge():
-    """`wooldridge_loader`（`tests/support/_helpers.py`）参照。複数データセット名を
-    `pytest.mark.parametrize`で振るため、ロード関数自体をfixtureとして返す。
-    """
-    return wooldridge_loader()
-
-
 @pytest.mark.parametrize("cov_type", NON_HAC_COV_TYPES)
 @pytest.mark.parametrize("dataset_name", list(WOOLDRIDGE_CASES))
-def test_wooldridge_matches_r(
-    crosscheck, load_wooldridge, dataset_name, cov_type
-):
+def test_wooldridge_matches_r(crosscheck, dataset_name, cov_type):
     y, x = WOOLDRIDGE_CASES[dataset_name]
-    df = load_wooldridge(dataset_name)
+    df = load_wooldridge_dataset(dataset_name)
     options = OLSOptions(cov_type=cov_type)
     res = OLS(with_row_time(df), y=y, x=x, options=options).fit()
 
@@ -623,15 +609,13 @@ def test_wooldridge_matches_r(
     _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
 
 
-def test_wooldridge_wage1_region_cluster_matches_r(
-    crosscheck, load_wooldridge
-):
+def test_wooldridge_wage1_region_cluster_matches_r(crosscheck):
     """wage1の実カテゴリ列（northcen/south/westダミーから合成したregion、
     基準カテゴリnortheast、4グループ・不均衡サイズ）でのクラスターロバストSE
     （「実データでのグループ列」）。疑似グループ（行番号%N）ではなく
     実データに由来するグループ構造での検証。
     """
-    df = load_wooldridge("wage1")
+    df = load_wooldridge_dataset("wage1")
     wage1_y, wage1_x = WOOLDRIDGE_CASES["wage1"]
     df = with_wage1_region(df)
     options = OLSOptions(cov_type="cluster", cluster="region")
@@ -651,13 +635,13 @@ def test_wooldridge_wage1_region_cluster_matches_r(
     _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
 
 
-def test_wooldridge_prminwge_hac_matches_r(crosscheck, load_wooldridge):
+def test_wooldridge_prminwge_hac_matches_r(crosscheck):
     """時系列の実データ（Wooldridge `prminwge`、年次昇順でn=38）でのHAC。
     ラグはフィクスチャ生成時の自動選択（`hac_lag`）をそのまま使う
     （`test_hac_matches_r`と同じ方針、statsmodelsとの照合は
     `test_ols_reference.py::test_wooldridge_prminwge_hac_matches_statsmodels`）。
     """
-    df = load_wooldridge("prminwge")
+    df = load_wooldridge_dataset("prminwge")
     y, x = WOOLDRIDGE_HAC_CASES["prminwge"]
     ref = crosscheck["wooldridge"]["prminwge"]["hac"]
     options = OLSOptions(

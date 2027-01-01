@@ -5,7 +5,7 @@
 個別に緩めてよい）通り、値は手法・比較対象（主リファレンス/クロスチェック）
 ごとに異なる。そのため単一のRTOL/ATOL定数への集約はせず、値は系統別の
 `_tolerances_<系統>.py`の辞書に置く（計算式自体は
-`tests/support/_assertions.py`の`assert_close`/`assert_dict_close`
+`tests/support/common/_assertions.py`の`assert_close`/`assert_dict_close`
 （`tol = max(rtol * |ref|, atol)`）に統一済み）。
 
 このファイルには、testing-policy.md「相対誤差1e-8程度（厳密）を基本方針とする」に

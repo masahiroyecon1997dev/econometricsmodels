@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 import polars as pl
 from _exact_wald import ExactInference, exact_inference
+from _helpers import load_wooldridge_dataset
 
 from benchmark.iv.datasets import with_card_region
 from benchmark.linear.datasets import (
@@ -89,13 +90,13 @@ EXACT_CLUSTER_CASES: dict[str, ExactClusterCase] = {
 
 
 def load_exact_cluster_case(
-    load_wooldridge, name: str
+    name: str,
 ) -> tuple[pl.DataFrame, ExactClusterCase]:
     """ケースのデータを返す。地域列`region`・WLS用の`sqrt_weight`（整数）・`weight`
     （その平方）・べき乗で作った列を足してある。
     """
     case = EXACT_CLUSTER_CASES[name]
-    df = load_wooldridge(case.dataset)
+    df = load_wooldridge_dataset(case.dataset)
     if case.dataset == "card":
         df = with_card_region(df)
     else:

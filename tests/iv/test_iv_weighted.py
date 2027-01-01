@@ -20,7 +20,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close
 from _errors import raises_error
-from _helpers import ROW_TIME, with_row_time
+from _hac_helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     IV,

@@ -30,15 +30,6 @@ TIGHT_TOL_SCENARIOS = {
     "many_regressors": 1e-8,
 }
 
-MARGEFF_FIELDS = (
-    "effect",
-    "std_error",
-    "test_stat",
-    "p_value",
-    "conf_lower",
-    "conf_upper",
-)
-
 
 def fit(
     df: pl.DataFrame,

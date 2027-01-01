@@ -17,7 +17,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close
 from _constants import DATA_DIR
-from _helpers import ROW_TIME, with_row_time
+from _hac_helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
 from linearmodels.iv import IV2SLS

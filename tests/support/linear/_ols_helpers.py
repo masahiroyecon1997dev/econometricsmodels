@@ -1,7 +1,7 @@
 """`test_ols_*.py`・`test_wls_*.py` 共通の小さなヘルパー（statsmodels ラッパー・engine ラッパー、
 `hac_time`の行順入れ替えテスト用データ`hac_reorder_frame`）。
 
-`tests/support/` は `pyproject.toml` の `pythonpath` に載っているため、
+`tests/support/linear/` は `pyproject.toml` の `pythonpath` に載っているため、
 `from _ols_helpers import ...` の裸importで解決できる（`_helpers.py` と同じ）。
 ライブ statsmodels 照合（reference）と predict() の statsmodels 照合（api）の
 双方が同じラッパーを使うため、ここに置く。

@@ -20,7 +20,7 @@
 係数・標準誤差・z・p値・信頼区間・係数の分散共分散行列・Wald（χ²）・Hansen J（`classical`・`robust`重みは
 `(n − n_absorbed)/n`倍した尺度）。古典的な重みは、閉形式の`IVLIML`（CUEと一致する）の係数とも
 比べる。目的関数が平坦で参照も本実装も数値最適化なので、許容誤差は閉形式の`1e-8`ではない
-（`tests/support/_tolerances_panel.py`の`fe_iv_gmm_cue_reference`）。
+（`tests/support/common/_tolerances_panel.py`の`fe_iv_gmm_cue_reference`）。
 """
 
 from __future__ import annotations

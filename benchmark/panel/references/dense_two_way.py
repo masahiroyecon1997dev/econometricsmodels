@@ -1,7 +1,7 @@
 """不均衡パネルの2-way REの参照が使う、密行列の変換。
 
 参照値の生成スクリプト（`plm`に渡すDriscoll-Kraay用の変換後データ）と、テストの独立な
-手計算（`tests/support/_re_oracle.py`）が同じ定義を使う。本実装（engine）は呼ばない。
+手計算（`tests/support/panel/_re_oracle.py`）が同じ定義を使う。本実装（engine）は呼ばない。
 engineは数値積分で同じ対称平方根を計算するが、ここは観測数×観測数の行列を作って固有値分解
 する。
 """

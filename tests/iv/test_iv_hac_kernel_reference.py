@@ -19,8 +19,8 @@ import pytest
 from _assertions import assert_cov_params_close, assert_dict_close
 from _constants import BENCHMARKS_DIR
 from _fixture_cov import load_fixtures_with_cov
+from _hac_helpers import ROW_TIME, with_row_time
 from _hac_kernel import check_compared_statistics, check_iv_case
-from _helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
 from linearmodels.iv import IV2SLS

@@ -8,7 +8,7 @@
 と同じ4分割）。
 
 `fe_dataset`フィクスチャは`tests/panel/conftest.py`（FEと共用、RE専用の合成
-データセットは無い）、`our_fit_re`ヘルパーは`tests/support/_re_helpers.py`。
+データセットは無い）、`our_fit_re`ヘルパーは`tests/support/panel/_re_helpers.py`。
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ from _assertions import (
     assert_same_estimates,
 )
 from _constants import DATA_DIR
-from _helpers import CASE_SPELLINGS, HAC_AUTO_LAG_SAMPLE_SIZES, respell
+from _hac_helpers import HAC_AUTO_LAG_SAMPLE_SIZES
+from _helpers import CASE_SPELLINGS, respell
 from _panel_helpers import hac_lag_panel_frame
 from _re_helpers import our_fit_re
 from _tolerances import TOLERANCES

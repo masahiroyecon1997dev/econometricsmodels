@@ -21,7 +21,7 @@ from _assertions import (
     assert_dict_differs,
 )
 from _errors import raises_error
-from _helpers import ROW_TIME
+from _hac_helpers import ROW_TIME
 from _iv_helpers import our_fit
 from _tolerances import TOLERANCES
 from _windmeijer_oracle import windmeijer_covariance

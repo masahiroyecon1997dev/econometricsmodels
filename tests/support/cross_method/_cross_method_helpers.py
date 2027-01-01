@@ -1,5 +1,5 @@
-"""`tests/cross_method/`のうち、FE/REの自由度・分布を調べるテスト
-（`test_stat_dist.py`・`test_test_dfs.py`）が共有する定数と補助関数。
+"""`tests/cross_method/`のテストが共有する定数と補助関数（FE/REの推定とパネルの形の定数、
+IVの推定量ごとのオプション）。
 
 パネルのデータは`tests/cross_method/conftest.py`の`panel_df`・`panel_df_unbalanced`
 フィクスチャが作る。定数はそのデータの形（`N_ENTITIES`×`N_PERIODS`）と、

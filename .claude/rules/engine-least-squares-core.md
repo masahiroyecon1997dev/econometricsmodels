@@ -15,7 +15,7 @@ paths:
 
 ## 直交座標のQRと条件数のガード（`orthonormal`）
 
-- **係数・残差・共分散・全体Fは、ピボットなしQR 1本（`OrthonormalDesign::new_checked`）から求める。`X'Xβ=X'y`をCholeskyで解かない。n×kの列ピボットQRや`(X'X)⁻¹`を別に走らせない**: `X'X`は条件数が2乗になる。2本目のQRは大きく遅くなる。ピボットなしにするのは、検定対象が末尾`q`列という性質を保つため。回帰ガード: `new_checked_rejects_rank_deficient_designs_like_checked_col_piv_qr`・`new_checked_reports_exact_collinearity_as_columns_not_as_the_condition_guard`・`new_checked_boundary_does_not_move_with_the_column_scale`、`tests/support/_exact_wald.py`。詳細: `docs/spec/orthogonal-coordinates.md`1章〜3.1節、`docs/spec/ols-spec.md`3.1節。
+- **係数・残差・共分散・全体Fは、ピボットなしQR 1本（`OrthonormalDesign::new_checked`）から求める。`X'Xβ=X'y`をCholeskyで解かない。n×kの列ピボットQRや`(X'X)⁻¹`を別に走らせない**: `X'X`は条件数が2乗になる。2本目のQRは大きく遅くなる。ピボットなしにするのは、検定対象が末尾`q`列という性質を保つため。回帰ガード: `new_checked_rejects_rank_deficient_designs_like_checked_col_piv_qr`・`new_checked_reports_exact_collinearity_as_columns_not_as_the_condition_guard`・`new_checked_boundary_does_not_move_with_the_column_scale`、`tests/support/common/_exact_wald.py`。詳細: `docs/spec/orthogonal-coordinates.md`1章〜3.1節、`docs/spec/ols-spec.md`3.1節。
 - **全体Wald/F・標準誤差は`cov_params`（`B M B`）からではなく、直交座標の`(b̃, M̃)`から作る。`wald_f_test`/`wald_chi2_test`には`(b̃, M̃)`を渡す**: `B = (X'X)⁻¹`の明示的な逆行列は、傾きの相関が約`1 - 1e-11`を超えると桁落ちで`V`が正定値でなくなる。推定量は`Q`を持たず`b̃`と`M̃`だけを保持する。詳細: `docs/spec/orthogonal-coordinates.md`1章。
 - **ランク判定と条件数のガードは、列を単位ノルムに揃えた`R`に対して行う（生の`R`の相対閾値で判定しない）。条件数`1e12`超は列名つきの`Columns`、`5e7`超は`GramMatrix`。`5e7`を厳しくしない（破壊的）**: 生の`R`だと列の単位で合否が動く。QRは`cond(X)`が`1e8`〜`1e15`でも解けてしまうが、係数が静かに大きくずれる。完全な共線は条件数が`1e14`〜`1e16`でランク判定の境界に来るので、`1e12`で列名つきの報告に揃える。詳細: `docs/spec/orthogonal-coordinates.md`3.1節。
 

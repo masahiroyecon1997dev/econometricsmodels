@@ -1,7 +1,7 @@
 """`tests/cross_method/test_pickle.py`が別プロセス（`spawn`）で実行する関数。
 
 `spawn`の子プロセスは関数をモジュール名で再importするため、テストファイルではなく
-`pythonpath`に載る`tests/support/`に置く。
+`pythonpath`に載る`tests/support/cross_method/`に置く。
 """
 
 from __future__ import annotations

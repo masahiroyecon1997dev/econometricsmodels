@@ -38,7 +38,7 @@ usage・APIのページは単独で読めるように自己完結させる）。
 テストの構成・リファレンス・データは[`nonlinear-common.md`](./nonlinear-common.md)11.8節。正規分布固有の点:
 
 - 許容誤差は`ordered_probit_reference`・`ordered_probit_crosscheck`・`ordered_probit_api`（実測値と根拠は
-  `tests/support/_tolerances_nonlinear.py`）。
+  `tests/support/common/_tolerances_nonlinear.py`）。
 - **Rの確率の比較だけ絶対誤差の下限`1e-15`を置く**: `polr`の`predict()`はCDFの差で確率を作るので、
   `near_separation`のごく小さい確率が桁落ちする。
 - 合成データは、`near_separation`が`β1=6`（SEの膨らみがlogitの`β1=8`と同程度）、`boundary_df1`がseed 7、`boundary_df0`（`n=k+K-1=3`、残差自由度0）がseed 23（選び方と`cov_type`の範囲はlogitと同じ）

@@ -19,7 +19,7 @@ CLAUDE.md（特に2章・13章）と`.claude/rules/public-docs.md`は通常自�
 
 - 実装: `python_package/econometricsmodels/`、`engine_pybind/src/`（オプションの`///`、入力検証）、`engine/src/`（推定・検定の実装）
 - 内部仕様書`docs/spec/`（設計判断の読み取り用。**公開側へこの文書への参照を書く提案は禁止**。仕様書と実装が食い違うときは両方を報告する）
-- テストと検証設定: `tests/support/_tolerances_*.py`、`benchmark/`の生成スクリプトとリファレンス呼び出し。`tests/fixtures/benchmarks/`は読み取りに確認が出るため、必要なときだけ読む
+- テストと検証設定: `tests/support/common/_tolerances_*.py`、`benchmark/`の生成スクリプトとリファレンス呼び出し。`tests/fixtures/benchmarks/`は読み取りに確認が出るため、必要なときだけ読む
 - 手元にインストール済みの他パッケージ: `uv run --no-sync python -c "..."`で版や挙動を確認してよい。ネットワークアクセスや、リポジトリ内ファイルの書き換えを伴うコマンドは実行しない
 - あなたはWeb検索ができない。手元で確認できない主張は「要Web確認」とし、確認すべき内容と検索語の案を書いて呼び出し元に委ねる
 
@@ -41,7 +41,7 @@ CLAUDE.md（特に2章・13章）と`.claude/rules/public-docs.md`は通常自�
    - 手法が実際に行う計算（どの自由度補正、どの検定分布、欠損値や共線列の扱い、並べ替えやソート順への依存、正規化・スケーリング）と、文章・式の記述が一致しているか
    - `guide/accepted-data.md`のdtype表が`engine_pybind/src/shared/column_extraction/dtype.rs`の検査と一致しているか
    - `guide/validation.md`のエラー分類が実際の`ValidationError`/`ComputationError`の発生条件と一致しているか
-   - `guide/verification.md`の手法×リファレンス表・許容誤差が、`benchmark/`と`tests/support/_tolerances_*.py`の実際と一致しているか
+   - `guide/verification.md`の手法×リファレンス表・許容誤差が、`benchmark/`と`tests/support/common/_tolerances_*.py`の実際と一致しているか
    - `guide/inference-conventions.md`の手法別の分布・自由度の表が実装と一致しているか
    - 旧い記述の残存（削除・改名されたオプション、未実装機能の言及、「将来対応」と書かれたものが実装済みになっている等）
    - `usage/`のコード例のうえで示される出力・説明が、実行結果と整合しているか（実行が必要なら`uv run --no-sync python`で確認してよい）

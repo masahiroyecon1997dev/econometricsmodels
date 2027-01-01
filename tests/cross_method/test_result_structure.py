@@ -21,7 +21,7 @@ import pytest
 from _assertions import assert_params_table_matches_attributes
 from _constants import WIDE_X
 from _dtype_helpers import make_frame
-from _nonlinear_helpers import heckman_dataset
+from _heckman_data import heckman_dataset
 from econometricsmodels import (
     FE,
     FEIV,

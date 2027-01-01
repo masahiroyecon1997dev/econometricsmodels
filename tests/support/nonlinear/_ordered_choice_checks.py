@@ -14,7 +14,7 @@ Logit/Probit と同じ形の検査（列の指定・欠損・dtype・オプシ�
 - `rtol_se`: 標準誤差と係数の分散共分散行列。
 - `rtol_inference`: z 統計量・p 値・信頼区間の端点（点推定と SE の両方の誤差を受ける）。
 
-`pred_table()`は整数で完全に一致させる。許容誤差は`tests/support/_tolerances_nonlinear.py`の
+`pred_table()`は整数で完全に一致させる。許容誤差は`tests/support/common/_tolerances_nonlinear.py`の
 `ordered_<link>_reference`・`ordered_<link>_crosscheck`・`ordered_<link>_api`。
 
 限界効果（`marginal_effects()`）は statsmodels に無いので、R の葉（`_crosscheck`）の`margeff`

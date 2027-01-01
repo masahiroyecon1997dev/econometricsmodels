@@ -2,7 +2,7 @@
 paths:
   - benchmark/**/*
   - tests/fixtures/**/*
-  - tests/support/_fixture*.py
+  - tests/support/common/_fixture*.py
 ---
 
 # ベンチマーク値のフィクスチャ（benchmark/ ・ tests/fixtures/）
@@ -15,9 +15,9 @@ paths:
 - 理由: CIを軽く保つため（Rパッケージのインストールはビルドが重い）。またリファレンス実装側のバージョンアップで数値が変わり、意図せずテストが壊れることを防ぐため。
 - フィクスチャの命名: 手法・シナリオ・cov_type等が分かる形にする（例: `ols.json`に、シナリオ×cov_typeをネストして持たせる。実例は`tests/fixtures/benchmarks/ols.json`参照）。
   - **最上位は全フィクスチャで`synthetic`・`wooldridge`・`_meta`の3キーに揃える（実データのケースが無いフィクスチャは`wooldridge`を省いてよい）**。`synthetic`は合成データのシナリオと、それを元にした`solver`・`no_intercept`等の特殊ケース、`wooldridge`は実データ（`wage1`・`mroz`・`card`・`wagepan`等）。その下はシナリオ×cov_typeの順にネストする（cov_typeのエントリは、リファレンス実装の結果をそのまま置く。補助値の`hac_lag`は結果と同じ階層に置く）。統計量のキーは公開APIの名前（`params`・`std_errors`・`test_stats`・`p_values`・`conf_int`）に揃える。生成スクリプトは平坦に組み立て、末尾で`benchmark.common.group_by_dataset_source`が二層に振り分ける。
-- **係数の分散共分散行列（`cov_params`）は統計量のJSONに入れず、別のJSON（`<手法>_cov.json`、クロスチェックは`<手法>_cov_crosscheck.json`）に分ける**。行列は行・列とも係数名をキーにした入れ子のdictで、統計量のJSONと同じシナリオ×cov_typeの木に同じ位置の葉として並べる。2つのJSONは同じ`build_fixtures()`から`benchmark/common/cov_fixtures.py`で分けて書くので、キーはずれない。テストは`tests/support/_fixture_cov.py`の`load_fixtures_with_cov`で合流させて読み、葉の`sqrt(diag)`が`std_errors`と一致すること・葉の過不足がないことを読み込み時に確認する。行列の要素は`|ours - ref| <= rtol * sqrt(V_ii * V_jj)`で比べる（非対角成分が0に近くても要素自身の相対誤差に依存しない。絶対誤差のフロアは置かない）。
+- **係数の分散共分散行列（`cov_params`）は統計量のJSONに入れず、別のJSON（`<手法>_cov.json`、クロスチェックは`<手法>_cov_crosscheck.json`）に分ける**。行列は行・列とも係数名をキーにした入れ子のdictで、統計量のJSONと同じシナリオ×cov_typeの木に同じ位置の葉として並べる。2つのJSONは同じ`build_fixtures()`から`benchmark/common/cov_fixtures.py`で分けて書くので、キーはずれない。テストは`tests/support/common/_fixture_cov.py`の`load_fixtures_with_cov`で合流させて読み、葉の`sqrt(diag)`が`std_errors`と一致すること・葉の過不足がないことを読み込み時に確認する。行列の要素は`|ours - ref| <= rtol * sqrt(V_ii * V_jj)`で比べる（非対角成分が0に近くても要素自身の相対誤差に依存しない。絶対誤差のフロアは置かない）。
 - **`tests/cross_method/test_cov_params.py`は、各手法が受け付ける全`cov_type`で、形・対称性・対角の平方根と`std_errors`の一致を確かめる。** 手法・`cov_type`を足したら`COV_TYPES_BY_METHOD`と`METHOD_OPTIONS`に足す（パッケージが受け付ける値との食い違いは同ファイルの検査が検出する）。
-- **行列の葉は、すべてテストで比較する。** 読み込んだ行列が比較されないと、検証した気になるだけで何も検証しない。`assert_cov_params_close`が比較した行列を記録し、全体実行の`pytest tests --check-cov-coverage`（CIで有効）が、読み込んだのに比較されなかった葉を失敗として報告する（絞り込み実行では無効）。リファレンスの行列が本実装の定義と異なる、または手計算でも本実装と同じ計算方法になり独立なリファレンスにならない葉は、行列のフィクスチャに入れず（生成側で落とす）、`tests/support/_fixture_cov.py`の`NO_COV_LEAVES`に理由つきで登録し、`docs/guide/verification-details.md`の「Not compared against a second reference」に載せる。登録した葉に行列があると、登録されていない葉に行列が無いと、読み込み時に失敗する。
+- **行列の葉は、すべてテストで比較する。** 読み込んだ行列が比較されないと、検証した気になるだけで何も検証しない。`assert_cov_params_close`が比較した行列を記録し、全体実行の`pytest tests --check-cov-coverage`（CIで有効）が、読み込んだのに比較されなかった葉を失敗として報告する（絞り込み実行では無効）。リファレンスの行列が本実装の定義と異なる、または手計算でも本実装と同じ計算方法になり独立なリファレンスにならない葉は、行列のフィクスチャに入れず（生成側で落とす）、`tests/support/common/_fixture_cov.py`の`NO_COV_LEAVES`に理由つきで登録し、`docs/guide/verification-details.md`の「Not compared against a second reference」に載せる。登録した葉に行列があると、登録されていない葉に行列が無いと、読み込み時に失敗する。
 - **フィクスチャを生成するスクリプトと、生成されたJSON自体は別の場所に置く**。生成スクリプトは`benchmark/<系統>/fixtures/generate_<手法名>_fixtures.py`（コード、`benchmark/`側で管理。系統ディレクトリ構成は`.claude/skills/reference-benchmark/SKILL.md`参照）、生成物は`tests/fixtures/benchmarks/<手法名>.json`（データ、テスト側で管理）。
 - **生成スクリプトとテストが共有する定義は、`benchmark/`の定数・ケース定義のモジュール（`constants.py`・`*_cases.py`・`datasets.py`。主と交差の生成スクリプトが共有する`fixtures/_<名前>_fixtures.py`も可）に1か所だけ置く**。テストは生成スクリプト（`generate_*`）をimportしない（`tests/cross_method/test_shared_constants.py`が検査する）。
 - **共有する一覧（`cov_type`・シナリオ・実データのケース等）を足したら、`tests/cross_method/test_shared_constants.py`にガードを足す**。同じ定数でパラメータ化するフィクスチャとテストは、要素が消えると一緒に減り、どのテストも失敗しないため。受け付ける値の一覧はエラーの`allowed`と、シナリオの一覧はデータセットのシナリオと突き合わせる。突き合わせる相手がない一覧（意図して一部だけにした一覧、実データのケース、導出していて元と一緒に減る一覧）は、期待値をガードに直接書く（フィクスチャJSONは同じ定数から生成するので、相手にならない）。ガードが無い一覧もある（事後診断・HAC/DKのバンド幅・手法固有のオプションのケース等）。ガードに無い一覧を変えるときは、テストの件数が意図せず減っていないかを確認する。

@@ -12,7 +12,7 @@
 
 `fe_dataset`（baseline、entity/time付きバランスパネル、n_entities=40 x
 n_periods=6）は`tests/panel/conftest.py`、`our_fit`ヘルパー（既定
-`x=["x1","x2"], effects=["entity"]`）は`tests/support/_fe_helpers.py`。
+`x=["x1","x2"], effects=["entity"]`）は`tests/support/panel/_fe_helpers.py`。
 
 Note:
     `CLUSTER_REQUIRED`（`cov_type="cluster"`で`cluster`を省略。`effects`の

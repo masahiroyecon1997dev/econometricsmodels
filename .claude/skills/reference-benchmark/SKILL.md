@@ -46,7 +46,7 @@ Pythonパッケージなので、**リポジトリルートから`python -m benc
 4. 対象系統の`SCENARIOS`と、境界値・悪条件・クラスターの不均衡を確かめる（`testing-policy.md`「テスト用データセット」。完全な多重共線性はエラーの発生確認だけ）。
 5. 実データでも確認し、選定理由と変数構成を`docs/spec/<手法>-spec.md`の「テスト」節に書く。
 6. `tests/fixtures/benchmarks/`にJSONで保存し、`_meta`にリファレンス・版・生成コマンドが入ることを確認する。
-   - **係数の分散共分散行列（`cov_params`）は別のJSON（`<手法>_cov.json`、クロスチェックは`<手法>_cov_crosscheck.json`）に分ける**。リファレンスのアダプタ（`statsmodels_ref.py`・各`r.py`）は各ケースの結果に`cov_params`（`{名前: {名前: 値}}`、切片名は`"const"`）を常に含めて返し、`generate_<手法>_fixtures.py`の`run_fixture_cli`に`cov_output`と`cov_purpose`を渡すと、1回の`build_fixtures()`の結果を、`cov_params`を除いた統計量のJSONと`cov_params`だけの行列のJSONに分けて書く（シナリオのループは`build_fixtures()`の1か所で、2ファイルのキーは構造的にずれない）。テストは`tests/support/_fixture_cov.py`の`load_fixtures_with_cov`で2つを合流させ、`assert_inference_close`が比較する。許容誤差は各ケースの`sqrt(V_ii·V_jj)`を尺度にした相対誤差（`assert_cov_params_close`）。新しい手法・リファレンスを足すときは、Rスクリプトが標準誤差の計算に使った行列をそのまま`cov_params`として出力する。
+   - **係数の分散共分散行列（`cov_params`）は別のJSON（`<手法>_cov.json`、クロスチェックは`<手法>_cov_crosscheck.json`）に分ける**。リファレンスのアダプタ（`statsmodels_ref.py`・各`r.py`）は各ケースの結果に`cov_params`（`{名前: {名前: 値}}`、切片名は`"const"`）を常に含めて返し、`generate_<手法>_fixtures.py`の`run_fixture_cli`に`cov_output`と`cov_purpose`を渡すと、1回の`build_fixtures()`の結果を、`cov_params`を除いた統計量のJSONと`cov_params`だけの行列のJSONに分けて書く（シナリオのループは`build_fixtures()`の1か所で、2ファイルのキーは構造的にずれない）。テストは`tests/support/common/_fixture_cov.py`の`load_fixtures_with_cov`で2つを合流させ、`assert_inference_close`が比較する。許容誤差は各ケースの`sqrt(V_ii·V_jj)`を尺度にした相対誤差（`assert_cov_params_close`）。新しい手法・リファレンスを足すときは、Rスクリプトが標準誤差の計算に使った行列をそのまま`cov_params`として出力する。
 7. テストコードの作成・実行は`/test-new`・`/test-run`に引き継ぐ。
 
 ## 未確定事項

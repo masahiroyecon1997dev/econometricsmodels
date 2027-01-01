@@ -134,7 +134,7 @@ Tobit・Probitと同じ。推定量（two-stepと最尤推定）・共分散・�
 - **engineの単体テストの参照値**は、独立な計算（R）と`sampleSelection`の値をコードに書いたもの。
   `benchmark/nonlinear/references/heckman_engine_values.py`で作り直せる。
 - **two-stepのPythonの照合の参照値は3組**（最尤推定は6.2）。ケースの定義は`benchmark/nonlinear/heckman_cases.py`（生成スクリプトとテストが共有）。
-  許容誤差は`tests/support/_tolerances_nonlinear.py`と`docs/guide/verification.md`。
+  許容誤差は`tests/support/common/_tolerances_nonlinear.py`と`docs/guide/verification.md`。
 
   | フィクスチャ | 参照 | 確かめるもの |
   |---|---|---|

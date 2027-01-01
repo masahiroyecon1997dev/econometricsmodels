@@ -723,7 +723,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 
 - **主リファレンスはstatsmodels `OrderedModel`（`newton`）、クロスチェックはR `MASS::polr`＋`sandwich`**。
   statsmodelsの既定の`nm`は点推定の精度が低いので使わない。手法ごとの比較対象と許容誤差は
-  `docs/guide/verification.md`・`verification-details.md`と`tests/support/_tolerances_nonlinear.py`。
+  `docs/guide/verification.md`・`verification-details.md`と`tests/support/common/_tolerances_nonlinear.py`。
 - **`hc1`と`opg`はRが主**: statsmodelsの`HC1`は`HC0`と同じ値で、`opg`は`cov_type`に無い。`hc1`は
   statsmodelsの`hc0`に`n/(n-k)`を掛けた値とも照合する。`cluster`はRの`vcovCL(type="HC1", cadjust=TRUE)`が
   本実装と同じ式。
@@ -755,7 +755,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   `ORDERED_ERROR_PATH_SCENARIOS`）、baselineの派生（クラスター・信頼水準・`solver`・コードのずらし）、実データは
   `happiness`（`region`でクラスター）と`beauty`（`belavg`・`abvavg`は`y`から作られた列なので、成功パスの
   説明変数に入れない）。
-- **テストの本体は`tests/support/_ordered_choice_checks.py`に1つだけ置き**、手法ごとのファイルは薄いラッパーに
+- **テストの本体は`tests/support/nonlinear/_ordered_choice_checks.py`に1つだけ置き**、手法ごとのファイルは薄いラッパーに
   する。フィクスチャの生成は`benchmark/nonlinear/fixtures/_ordered_fixtures.py`の共有ビルダー。
 
 ### 11.9 未実装・将来課題

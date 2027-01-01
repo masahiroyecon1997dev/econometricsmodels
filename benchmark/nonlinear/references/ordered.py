@@ -17,7 +17,7 @@
 パラメータ化する。直接の `τ` へは累積和で戻し、共分散はヤコビアン `J`（`∂τ/∂θ`）で
 `J V J'` に変換する。閾値の z・p 値・信頼区間は変換後の SE から作る（傾きの値は
 statsmodels の値と同じになる）。statsmodels の Hessian・スコアは数値微分なので、SE には
-`1e-7`〜`1e-5` 程度の数値微分の誤差が乗る（許容誤差は `tests/support/_tolerances_nonlinear.py`）。
+`1e-7`〜`1e-5` 程度の数値微分の誤差が乗る（許容誤差は `tests/support/common/_tolerances_nonlinear.py`）。
 
 **尺度を戻した推定（`x_scales`）**: `scale_variance` は列の尺度が `1e6`・`1e-3` 倍で、
 statsmodels・`polr` とも数値 Hessian が壊れる。`x_scales={"x1": 1e6, "x2": 1e-3}` を渡すと、

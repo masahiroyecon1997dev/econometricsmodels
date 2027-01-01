@@ -115,8 +115,8 @@ def crosscheck_wooldridge() -> dict:
     return load_fixtures_with_cov(FIXTURE_PATH)["wooldridge"]
 
 
-# _assert_close/_assert_dict_closeはtests/support/_assertions.pyのassert_close/
-# assert_dict_closeに対応する。
+# _assert_close/_assert_dict_closeはtests/support/common/_assertions.pyの
+# assert_close/assert_dict_closeに対応する。
 _assert_close = partial(assert_close, rtol=RTOL_STRICT, atol=ATOL)
 _assert_dict_close = partial(assert_dict_close, rtol=RTOL_STRICT, atol=ATOL)
 _assert_fields_close = partial(

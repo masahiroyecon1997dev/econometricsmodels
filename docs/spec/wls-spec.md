@@ -168,7 +168,7 @@ OLSの区間（`ols-spec.md`「区間（`interval`）」）の判断をそのま
 
 ### 3.7 テスト
 
-- 許容誤差: classical/HC0-3/clusterはOLSと同じ`rtol_strict=1e-8`（`tests/support/_tolerances_linear.py`の`wls_crosscheck`）（Rとの実測でほぼ機械精度）。
+- 許容誤差: classical/HC0-3/clusterはOLSと同じ`rtol_strict=1e-8`（`tests/support/common/_tolerances_linear.py`の`wls_crosscheck`）（Rとの実測でほぼ機械精度）。
   HACもOLSと同じ`rtol_strict`（R側は`NeweyWest(adjust = FALSE)`。`adjust = TRUE`（`NeweyWest`の既定は`FALSE`。`kernHAC`・`vcovHAC`の既定）は共分散に
   `n/(n-k)`を掛けるが本実装・statsmodelsは掛けず、WLSでもこのスカラー倍だけが差の全てで、
   OLSと同じ値になる。以前の`rtol_hac=5e-2`（実測約4.3%）は現在の入力では再現しない）。
@@ -223,10 +223,10 @@ OLSの区間（`ols-spec.md`「区間（`interval`）」）の判断をそのま
   拒否し、`resettest`は変換後のモデルと値が異なる（確認済み）。Rの参照値は、`weighted.residuals()`と`model.matrix()`から
   作った`sqrt(w)`倍の変換後データを重みなしの`lm`に当てて作る（`run_wls_diagnostics_crosscheck.R`）。`sqrt(w)`倍の構成は
   本実装と同じなので、独立性は検定の計算の分に限られる（statsmodelsの`wresid`との一致が重みの扱いの独立な確認）。
-- **許容誤差**（`tests/support/_tolerances_linear.py`の`wls_diagnostics_*`）: 統計量・p値は相対`1e-8`（実測は
+- **許容誤差**（`tests/support/common/_tolerances_linear.py`の`wls_diagnostics_*`）: 統計量・p値は相対`1e-8`（実測は
   `1e-12`級）。RESETのF版は`many_regressors`だけ、`linear_reset`の桁落ちでOLSと同じく`1e-5`（実測1.6e-6）。
   厳密なDurbin-Watson p値のRとの比較は絶対`1e-2`（実測の最大は`baseline_wide_regressor_weight`の両側5.2e-3、片側2.6e-3。
-  OLSの最大4.4e-4より大きい）。独立な数値積分（`tests/support/_durbin_watson_oracle.py`。OLSと共有）とは`1e-8`で一致し、
+  OLSの最大4.4e-4より大きい）。独立な数値積分（`tests/support/linear/_durbin_watson_oracle.py`。OLSと共有）とは`1e-8`で一致し、
   ずれはRのPanのアルゴリズム側にある。実データ（n=2017）は厳密な計算が`O(n^3)`なので正規近似だけを照合する。
   非既定の冪のRESETも同じ桁落ちを受ける（実測と項目別の許容誤差は`_tolerances_linear.py`）。F統計量・p値だけが少し
   ずれるケースはその項目だけ緩め、`many_regressors`の`(2, 4)`・`(2, 3, 4)`はF・LMとも0.14〜10%ずれるので

@@ -33,7 +33,7 @@ paths:
 | `accepted-data.md` | 受け付ける入力・列の役割ごとのdtype・変換と精度・引数の型。dtypeの表は`engine_pybind/src/shared/column_extraction/dtype.rs`の検査が正で、検査を変えたら同時に更新する |
 | `validation.md` | バリデーションの考え方と、`ValidationError`/`ComputationError`が出る状況の分類。手法固有の検査・エラーを足したら分類表に1行足す |
 | `error-codes.md` | `tools/render_error_catalog.py`の生成物（手で編集しない）。足し方は`docs/spec/error-handling.md`・`error-style-guide.md` |
-| `verification.md` / `verification-details.md` | 手法×リファレンス・比較する統計量・許容誤差（`tests/support/_tolerances_<系統>.py`が正）・実データ。詳細側はクロスチェックの注記と「Not compared against a second reference」。新手法のテスト作成（`/test-new`）の完了条件に含める |
+| `verification.md` / `verification-details.md` | 手法×リファレンス・比較する統計量・許容誤差（`tests/support/common/_tolerances_<系統>.py`が正）・実データ。詳細側はクロスチェックの注記と「Not compared against a second reference」。新手法のテスト作成（`/test-new`）の完了条件に含める |
 | `performance.md` / `performance-results.md` | 下記 |
 
 ## 性能の公開ページ

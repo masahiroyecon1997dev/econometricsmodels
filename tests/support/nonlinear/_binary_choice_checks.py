@@ -1,7 +1,7 @@
 """Logit/Probitの`test_logit_*.py`/`test_probit_*.py`で重複していた
 テスト本体を関数として集約する。
 
-`tests/support/`は`pyproject.toml`の`pythonpath`に載っているため、
+`tests/support/nonlinear/`は`pyproject.toml`の`pythonpath`に載っているため、
 `tests/nonlinear/`配下から`from _binary_choice_checks import ...`の裸importで
 解決できる。
 

@@ -18,7 +18,7 @@ Note:
     数値微分の刻み幅を厳しくして生成しており（`benchmark/nonlinear/references/
     run_glm_crosscheck.R`参照）、基本方針はRTOL=2e-7（実測最大相対誤差~3.5e-8に対する
     マージン。ATOLは1e-12で純粋な相対誤差比較）。全統計量に同じ許容誤差を使う
-    （根拠は`tests/support/_tolerances_nonlinear.py`の`logit_crosscheck`のコメント参照）。
+    （根拠は`tests/support/common/_tolerances_nonlinear.py`の`logit_crosscheck`のコメント参照）。
 """
 
 from __future__ import annotations

@@ -424,7 +424,7 @@ Tobit固有の差分:
 - **交差検証**: R `censReg`（`maxLik`エンジン）。`survreg`と`maxLik`は最適化実装が完全に独立。
   `censReg`側の`maxLik`収束を`reltol=1e-14 / gradtol=1e-10`まで詰めた上で、合成シナリオは点推定・
   SE・限界効果とも ~2e-9 で一致し`rtol=1e-8`（`tobit_crosscheck`）。実測乖離に基づき個別に緩めた項目
-  （`tests/support/_tolerances.py`）:
+  （`tests/support/common/_tolerances.py`）:
   - `high_condition_number`（x1,x2 相関 0.999）の hc0/hc1: SE・z・信頼区間・限界効果SEが ~1.9e-8
     まで増幅するため`5e-8`。
   - `mroz`（`hours`生スケール）: `censReg`の`maxLik`が`survreg`ほど収束が詰まらず、SE系・Wald・
@@ -471,7 +471,7 @@ Tobit固有の差分:
   （`hc1`・`cluster`は小標本補正、`opg`は`Ψ=Σsᵢsᵢ'`の可逆性が`n>p`を要する。MLEではスコアの和が0で`rank(Ψ)<=n-1`のため。`opg`は`n=k+1`では標準誤差が桁違いに大きくなるので、観測数不足として弾く）。seed 22は、3観測では
   打ち切り観測の位置で`σ→0`に退化するseedが多いので、本実装・`AER::tobit`・`censReg`がそろって
   収束するものを選んだ。`newton`が既定の`tol`でσの最大値の相対`7.6e-8`手前で止まる（尤度が平ら）ため、
-  許容誤差は点推定`1e-6`・SE等`5e-6`・信頼区間`1e-5`（`tests/support/_tolerances_nonlinear.py`。実測最大の約3倍）。R側は`summary.tobit`が残差自由度0で失敗するので、
+  許容誤差は点推定`1e-6`・SE等`5e-6`・信頼区間`1e-5`（`tests/support/common/_tolerances_nonlinear.py`。実測最大の約3倍）。R側は`summary.tobit`が残差自由度0で失敗するので、
   Wald統計量の独立チェックを残差自由度が正のときだけ行う。
   `perfect_multicollinearity`は`ComputationError`パス専用、`scale_variance`（比 1e6）は参照実装との
   数値比較の対象外（Tobit の全体 Wald 検定は相関スケール化した部分行列で判定するため失敗せず、

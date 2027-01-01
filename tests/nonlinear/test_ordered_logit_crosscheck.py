@@ -12,9 +12,9 @@ Note:
 
     `polr`は BFGS 固定で、再 fit を繰り返しても点推定が 1e-7〜1e-6 程度でしか止まらない。
     SE は`polr`の解析勾配を差分した Hessian（差分幅を締めた）と、`estfun.polr`の解析スコアから
-    作るので、点推定より精度が良い。許容誤差（`tests/support/_tolerances_nonlinear.py`の
+    作るので、点推定より精度が良い。許容誤差（`tests/support/common/_tolerances_nonlinear.py`の
     `ordered_logit_crosscheck`）は、点推定・適合度・確率、SE・共分散、z・p 値・信頼区間の
-    3区分（`tests/support/_ordered_choice_checks.py`）。`polr`の設定と理由は
+    3区分（`tests/support/nonlinear/_ordered_choice_checks.py`）。`polr`の設定と理由は
     `benchmark/nonlinear/references/run_polr_crosscheck.R`の冒頭。テストの本体は
     `_ordered_choice_checks.py`（OrderedLogit・OrderedProbit で共通）。
 """

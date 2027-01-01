@@ -6,7 +6,7 @@
 値は`plm::plm(y ~ 1, model = "random", random.method = "walhus")`と`ercomp`の分散成分。
 plmの`swar`・`amemiya`は、説明変数の無いwithin回帰を作れず`empty model`で失敗する。
 Swamy-Arora（本実装の既定）は、1-wayを`linearmodels.RandomEffects`とのライブ照合が、全ケースを
-手計算（`tests/support/_re_oracle.py`）が担う（`tests/panel/test_re_null_model_reference.py`）。
+手計算（`tests/support/panel/_re_oracle.py`）が担う（`tests/panel/test_re_null_model_reference.py`）。
 
 ## ケース
 

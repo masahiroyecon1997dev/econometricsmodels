@@ -21,7 +21,7 @@
 
 `_check_result`は手法ごとに検証するフィールド自体が異なるため、このモジュールには
 含めない（Logit/Probit間では検証フィールドが同一のため、両者のreference側は
-`tests/support/_binary_choice_checks.py`の`check_result`にまとめている）。
+`tests/support/nonlinear/_binary_choice_checks.py`の`check_result`にまとめている）。
 
 限界効果の比較（`check_margeff`）はLogit/Probit/Tobitだけが使うため、
 `_nonlinear_helpers.py`に置く。

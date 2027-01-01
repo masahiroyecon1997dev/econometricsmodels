@@ -29,7 +29,7 @@
 //! - `marginal_effects.rs`: 限界効果とデルタ法
 //! - `predict.rs`: 線形予測子・予測確率・的中表
 //! - `normal.rs`: 標準正規分布の`φ`・`Φ`の評価（クランプ）
-//! - `mills.rs`: 逆ミルズ比・`Φ(x)-1/2`（裾で安定。クランプなし）
+//! - `mills.rs`: 逆ミルズ比（裾で安定。クランプなし）
 //! - `ordered.rs`＋`ordered/`: 順序モデル専用の部品（リンクと尤度の骨格・限界効果・入力検査・中心化）
 //! - `numerics.rs`: 補償和と、コストHessianの正定値の判定
 //! - `optimizer.rs`＋`optimizer/`: `run_solver`と、Newton・BFGS・L-BFGS・line search
@@ -73,8 +73,7 @@ pub use marginal_effects::{
 };
 pub(crate) use marginal_effects::{delta_method_cov, marginal_effects_from_jacobian};
 pub(crate) use mills::{
-    MILLS_CONTINUED_FRACTION_DEPTH, MILLS_CONTINUED_FRACTION_THRESHOLD,
-    inverse_mills_ratio_and_gap, normal_cdf_minus_half,
+    MILLS_CONTINUED_FRACTION_DEPTH, MILLS_CONTINUED_FRACTION_THRESHOLD, inverse_mills_ratio_and_gap,
 };
 pub use normal::{U_CLAMP, clamped_pdf_cdf};
 pub(crate) use numerics::{compensated_sum, cost_hessian_is_positive_definite};

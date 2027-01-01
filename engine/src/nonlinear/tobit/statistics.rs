@@ -3,7 +3,6 @@
 use super::problem::TobitProblem;
 use crate::nonlinear::common::{MleError, compensated_sum};
 use faer::Mat;
-use statrs::distribution::Normal;
 
 /// 非打ち切り観測（`y`が`lower`/`upper`いずれの境界にも一致しない観測）が1件も無い場合、
 /// Tobitモデルは典型的には識別不能になる（`MleError::NoUncensoredObservations`のdoc
@@ -57,7 +56,6 @@ pub(super) fn log_likelihood(
     params: &[f64],
 ) -> f64 {
     let problem = TobitProblem::from_standardized(x.clone(), y.clone(), lower, upper);
-    let normal = Normal::standard();
     // `TobitProblem::cost`と同じ補償和にし、最適化で評価した値と適合度統計量の値を揃える。
-    compensated_sum((0..x.nrows()).map(|i| problem.contribution(i, params, &normal).log_lik))
+    compensated_sum((0..x.nrows()).map(|i| problem.contribution(i, params).log_lik))
 }

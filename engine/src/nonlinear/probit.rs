@@ -37,8 +37,8 @@
 //! ## 数値安定化について
 //!
 //! `Φ(q_i z_i)`は`shared::normal::normal_cdf`（`libm::erfc`。相対誤差約`1e-14`）、
-//! `φ(q_i z_i)`は`statrs::distribution::Normal`の`pdf`を使う（`statrs`の`cdf`は相対誤差が
-//! 約`1e-10`あるので使わない）。
+//! `φ(q_i z_i)`は`shared::normal::normal_pdf`（`statrs`の`cdf`は相対誤差が約`1e-10`あるので
+//! 使わない）。
 //! `1-Φ(z)`を手動計算せず常に`Φ(q_i z_i)`の形（`q_i`で符号を吸収）で評価するため、
 //! `erfc`が両裾で提供する相対精度をそのまま活かせる
 //! （手動で`1.0 - cdf(z)`を計算する場合に生じる桁落ちを避けられる）。

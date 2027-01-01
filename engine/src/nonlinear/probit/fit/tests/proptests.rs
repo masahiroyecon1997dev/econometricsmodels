@@ -141,13 +141,12 @@ proptest! {
 
         let params = est.params();
         let x = est.input().x();
-        let normal = Normal::standard();
         for j in 0..=k {
             let score: f64 = (0..n)
                 .map(|i| {
                     let z: f64 = (0..=k).map(|c| params[c] * x.get(i, c)).sum();
                     let q = 2.0 * y[i] - 1.0;
-                    let (phi, big_phi) = clamped_pdf_cdf(&normal, q * z);
+                    let (phi, big_phi) = clamped_pdf_cdf(q * z);
                     let lambda = q * phi / big_phi;
                     lambda * x.get(i, j)
                 })

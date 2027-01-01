@@ -16,8 +16,8 @@
 //! （`γ_v = γ̃_v / std_v`、`η = z̃'γ̃`）。元の尺度の`γ`の共分散は切片の分散が説明変数の平均の2乗で
 //! 大きくなり、デルタ法の2次形式が桁落ちするため。`β`の傾きは元の尺度でも桁落ちしない。
 
+use crate::shared::normal::normal_pdf;
 use faer::Mat;
-use statrs::distribution::{Continuous, Normal};
 
 use super::fitted::{HeckmanEstimatorKind, HeckmanFitted, HeckmanTarget};
 use crate::nonlinear::common::{
@@ -40,7 +40,6 @@ pub(super) fn heckman_marginal_effects(
     let p = fitted.params().len();
     let x_names = fitted.outcome_param_names();
     let z_names = fitted.selection_param_names();
-    let normal = Normal::standard();
     let selection_x = fitted.selection().input().x();
     let z_scale = ColumnScale::fit(selection_x, fitted.include_intercept());
     let z = &z_scale.standardize(selection_x);
@@ -70,12 +69,12 @@ pub(super) fn heckman_marginal_effects(
     let (w, w_gradient) = match target {
         HeckmanTarget::ExpectedLatent => (0.0, vec![0.0; k_z]),
         HeckmanTarget::ProbSelected => value_and_gradient(z, gamma_standardized, at, |eta| {
-            let phi = normal.pdf(eta);
+            let phi = normal_pdf(eta);
             (phi, -eta * phi)
         }),
         HeckmanTarget::ExpectedSelected => value_and_gradient(z, gamma_standardized, at, |eta| {
             // `λ`と`λ+η`は、裾で引き算せずに得られる。`dδ/dη = λ - δ(λ + (λ+η))`。
-            let (lambda, gap) = inverse_mills_ratio_and_gap(&normal, -eta);
+            let (lambda, gap) = inverse_mills_ratio_and_gap(-eta);
             let delta = lambda * gap;
             (delta, lambda - delta * (lambda + gap))
         }),

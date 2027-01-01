@@ -4,7 +4,6 @@
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く。
 
 use faer::Mat;
-use statrs::distribution::Normal;
 
 use super::cov::{
     Sandwich, SandwichInput, TwoStepCovariance, classical_covariance, sandwich_covariance,
@@ -118,7 +117,6 @@ pub(super) fn fit_heckman(
     // 標準偏差より桁違いに大きくても、選択式の共分散との2次形式が桁落ちしない
     // （`StandardizedEstimate`のdocコメント参照）。
     let z_std = standardized.scale.standardize(selection.input().x());
-    let normal = Normal::new(0.0, 1.0).map_err(|e| CommonError::internal(e.to_string()))?;
     let SecondStep {
         outcome_param_names,
         z,
@@ -169,7 +167,7 @@ pub(super) fn fit_heckman(
                 .map(|i| {
                     let q = 2.0 * *y_selection.get(i, 0) - 1.0;
                     let u = q * linear_predictor(&z_std, i, &standardized.params);
-                    let (phi, big_phi) = clamped_pdf_cdf(&normal, u);
+                    let (phi, big_phi) = clamped_pdf_cdf(u);
                     q * phi / big_phi
                 })
                 .collect();
@@ -315,12 +313,11 @@ pub(super) fn second_step(
     // 逆ミルズ比`λ = φ(η)/Φ(η)`と`δ = λ(λ+η)`。`a = -η`と置くと`λ`は右裾のハザード率で、
     // `λ + η = λ - a`は超過分として引き算せずに得られる（裾で桁落ちしない）。
     let z = Mat::from_fn(n_selected, z_all.ncols(), |i, j| *z_all.get(rows[i], j));
-    let normal = Normal::new(0.0, 1.0).map_err(|e| CommonError::internal(e.to_string()))?;
     let mut mills = Vec::with_capacity(n_selected);
     let mut delta = Vec::with_capacity(n_selected);
     for i in 0..n_selected {
         let eta = linear_predictor(&z, i, gamma);
-        let (lambda, gap) = inverse_mills_ratio_and_gap(&normal, -eta);
+        let (lambda, gap) = inverse_mills_ratio_and_gap(-eta);
         mills.push(lambda);
         delta.push(lambda * gap);
     }

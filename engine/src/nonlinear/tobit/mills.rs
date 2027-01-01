@@ -1,17 +1,15 @@
 //! 切断正規分布の裾を安定して計算する部品（密度比、`ExpectedUncensored`の項）と、打ち切り境界から
-//! 予測値を作る部品（`E[y|x]`・`P(uncensored|x)`・限界効果の境界項）。逆ミルズ比と`Φ(x)-1/2`は
-//! `nonlinear::common`の`mills.rs`。
+//! 予測値を作る部品（`E[y|x]`・`P(uncensored|x)`・限界効果の境界項）。逆ミルズ比は
+//! `nonlinear::common`の`mills.rs`、`φ`・`Φ`は`shared::normal`。
 //!
 //! ここは尤度用のクランプ（`nonlinear::common::clamped_pdf_cdf`、`|z|<=8.13`）を通さない。
 //! 予測値と限界効果では、0であるべき確率・密度が残ると`μ`・境界の値・`z²`が掛かって増幅され、
 //! 打ち切り範囲の外の予測値や、効かない境界で壊れる標準誤差になる。
 
 use crate::nonlinear::common::{
-    MILLS_CONTINUED_FRACTION_DEPTH, MILLS_CONTINUED_FRACTION_THRESHOLD,
-    inverse_mills_ratio_and_gap, normal_cdf_minus_half,
+    MILLS_CONTINUED_FRACTION_DEPTH, MILLS_CONTINUED_FRACTION_THRESHOLD, inverse_mills_ratio_and_gap,
 };
-use crate::shared::normal::{normal_cdf, normal_sf};
-use statrs::distribution::{Continuous, Normal};
+use crate::shared::normal::{normal_cdf, normal_cdf_minus_half, normal_pdf, normal_sf};
 
 /// 片側の裾`Z|Z>a`について、`g=E[Z-a]=λ(a)-a`・`E[(Z-a)²]=1-a·g`・`Var[Z]=1-λ·g`。
 ///
@@ -25,9 +23,9 @@ struct TailMoments {
     variance: f64,
 }
 
-fn tail_moments(normal: &Normal, a: f64) -> TailMoments {
+fn tail_moments(a: f64) -> TailMoments {
     if a < MILLS_CONTINUED_FRACTION_THRESHOLD {
-        let (lambda, gap) = inverse_mills_ratio_and_gap(normal, a);
+        let (lambda, gap) = inverse_mills_ratio_and_gap(a);
         return TailMoments {
             gap,
             second: 1.0 - a * gap,
@@ -69,12 +67,12 @@ fn tail_moments(normal: &Normal, a: f64) -> TailMoments {
 /// 遠いと`za`と`zb`は同じ数に丸まり（`za≈1e16·width`以上）、引き算では幅が0になって`q-r·p=0`の
 /// `0/0`になる。`r`が0に潰れる裾では`p·q/q`の形を通さず極限`(p, 0, gap_p, zb)`を返す
 /// （`p·q`が`za≳1e154`で溢れ、`za=+inf`では`inf/inf`になる）。
-fn upper_tail_pdf_ratios(normal: &Normal, za: f64, zb: f64, width: f64) -> TruncationRatios {
+fn upper_tail_pdf_ratios(za: f64, zb: f64, width: f64) -> TruncationRatios {
     debug_assert!(
         0.0 <= za && za <= zb && width > 0.0,
         "upper tail requires 0 <= za <= zb and a positive width"
     );
-    let (p, gap_p) = inverse_mills_ratio_and_gap(normal, za);
+    let (p, gap_p) = inverse_mills_ratio_and_gap(za);
     let tail = za >= MILLS_CONTINUED_FRACTION_THRESHOLD;
     let r = (-0.5 * width * (zb + za)).exp();
     if r == 0.0 {
@@ -83,12 +81,12 @@ fn upper_tail_pdf_ratios(normal: &Normal, za: f64, zb: f64, width: f64) -> Trunc
             pb: 0.0,
             a_gap: gap_p,
             b_gap: zb,
-            w: tail_moments(normal, za).variance,
+            w: tail_moments(za).variance,
             a_dist: gap_p,
             b_dist: zb,
         };
     }
-    let (q, _) = inverse_mills_ratio_and_gap(normal, zb);
+    let (q, _) = inverse_mills_ratio_and_gap(zb);
     let denom = q - r * p;
     let pa = p * q / denom;
     let pb = r * p * q / denom;
@@ -109,8 +107,8 @@ fn upper_tail_pdf_ratios(normal: &Normal, za: f64, zb: f64, width: f64) -> Trunc
     // `u=Z-za`の1次・2次モーメントを裾ごとの正の量（`tail_moments`）から作り、
     // `w=E[u²]-E[u]²`とする（`1-Pa·A-…`は`O(1)`同士の和で絶対誤差が`ε`になる）。
     // `E[u]=m-za`は`a_dist`そのもの
-    let ta = tail_moments(normal, za);
-    let tb = tail_moments(normal, zb);
+    let ta = tail_moments(za);
+    let tb = tail_moments(zb);
     let rho = r * p / q;
     let one_minus_rho = denom / q;
     let m1 = (ta.gap - rho * (width + tb.gap)) / one_minus_rho;
@@ -176,12 +174,7 @@ impl TruncationRatios {
 /// - 両側で`za<0<zb`: `W`が裾に潰れないので直接計算する（`A`・`B`は正の項の和）
 ///
 /// `width`は両側のときの`zb-za`を`(upper-lower)/σ`から直接作った値（片側では使わない）。
-fn truncation_pdf_ratios(
-    normal: &Normal,
-    za: Option<f64>,
-    zb: Option<f64>,
-    width: f64,
-) -> TruncationRatios {
+fn truncation_pdf_ratios(za: Option<f64>, zb: Option<f64>, width: f64) -> TruncationRatios {
     match (za, zb) {
         (None, None) => TruncationRatios {
             pa: 0.0,
@@ -193,39 +186,39 @@ fn truncation_pdf_ratios(
             b_dist: 0.0,
         },
         (Some(a), None) => {
-            let (lambda, gap) = inverse_mills_ratio_and_gap(normal, a);
+            let (lambda, gap) = inverse_mills_ratio_and_gap(a);
             TruncationRatios {
                 pa: lambda,
                 pb: 0.0,
                 a_gap: gap,
                 b_gap: 0.0,
-                w: tail_moments(normal, a).variance,
+                w: tail_moments(a).variance,
                 a_dist: gap,
                 b_dist: 0.0,
             }
         }
         (None, Some(b)) => {
-            let (lambda, gap) = inverse_mills_ratio_and_gap(normal, -b);
+            let (lambda, gap) = inverse_mills_ratio_and_gap(-b);
             TruncationRatios {
                 pa: 0.0,
                 pb: lambda,
                 a_gap: 0.0,
                 b_gap: gap,
-                w: tail_moments(normal, -b).variance,
+                w: tail_moments(-b).variance,
                 a_dist: 0.0,
                 b_dist: gap,
             }
         }
         (Some(a), Some(b)) => {
             if a >= 0.0 {
-                upper_tail_pdf_ratios(normal, a, b, width)
+                upper_tail_pdf_ratios(a, b, width)
             } else if b <= 0.0 {
-                upper_tail_pdf_ratios(normal, -b, -a, width).mirrored()
+                upper_tail_pdf_ratios(-b, -a, width).mirrored()
             } else {
                 // `Φ(b)-Φ(a)=(Φ(b)-1/2)+(1/2-Φ(a))`は正の項の和（`a<0<b`）
-                let mass = normal_cdf_minus_half(normal, b) + normal_cdf_minus_half(normal, -a);
-                let pa = normal.pdf(a) / mass;
-                let pb = normal.pdf(b) / mass;
+                let mass = normal_cdf_minus_half(b) + normal_cdf_minus_half(-a);
+                let pa = normal_pdf(a) / mass;
+                let pb = normal_pdf(b) / mass;
                 let (a_gap, b_gap) = (pa - a, b + pb);
                 TruncationRatios {
                     pa,
@@ -251,13 +244,7 @@ pub(super) struct UncensoredTerms {
 }
 
 impl UncensoredTerms {
-    pub(super) fn new(
-        mu: f64,
-        sigma: f64,
-        lower: Option<f64>,
-        upper: Option<f64>,
-        normal: &Normal,
-    ) -> Self {
+    pub(super) fn new(mu: f64, sigma: f64, lower: Option<f64>, upper: Option<f64>) -> Self {
         let za = lower.map(|l| (l - mu) / sigma);
         let zb = upper.map(|u| (u - mu) / sigma);
         let width = match (lower, upper) {
@@ -267,7 +254,7 @@ impl UncensoredTerms {
         Self {
             za: za.unwrap_or(0.0),
             zb: zb.unwrap_or(0.0),
-            ratios: truncation_pdf_ratios(normal, za, zb, width),
+            ratios: truncation_pdf_ratios(za, zb, width),
         }
     }
 }
@@ -279,20 +266,14 @@ impl UncensoredTerms {
 /// `μ+σ·(Pa-Pb)`のままだと`μ`と`σ·Pa≈lower-μ`が打ち消し合い、誤差が`ε·|μ|`になる
 /// （境界との差`≈σ²/|μ-bound|`はすぐに丸めに埋もれる）。基準を境界にした式は`μ`を含まないので、
 /// `μ=±inf`でも極限（境界）になる。
-pub(super) fn uncensored_mean(
-    mu: f64,
-    sigma: f64,
-    lower: Option<f64>,
-    upper: Option<f64>,
-    normal: &Normal,
-) -> f64 {
+pub(super) fn uncensored_mean(mu: f64, sigma: f64, lower: Option<f64>, upper: Option<f64>) -> f64 {
     let TruncationRatios {
         pa,
         pb,
         a_gap,
         b_gap,
         ..
-    } = UncensoredTerms::new(mu, sigma, lower, upper, normal).ratios;
+    } = UncensoredTerms::new(mu, sigma, lower, upper).ratios;
     match (lower, upper) {
         (Some(l), _) if mu <= l => l + sigma * (a_gap - pb),
         (_, Some(u)) if mu >= u => u - sigma * (b_gap - pa),
@@ -303,13 +284,13 @@ pub(super) fn uncensored_mean(
 /// `G(z)=E[max(Z-z,0)]=φ(z)-z·Φ(-z)`（`Z`は標準正規、`z>=0`）。`z`が大きいと2項が打ち消し合う
 /// ので、`z>=MILLS_CONTINUED_FRACTION_THRESHOLD`では`φ(z)·(λ(z)-z)/λ(z)`（超過分`λ-z`は
 /// 連分数から引き算なしに得られる）。`z=+inf`では0。
-fn expected_excess(normal: &Normal, z: f64) -> f64 {
+fn expected_excess(z: f64) -> f64 {
     debug_assert!(z >= 0.0, "requires z >= 0");
     if z < MILLS_CONTINUED_FRACTION_THRESHOLD {
-        normal.pdf(z) - z * normal_sf(z)
+        normal_pdf(z) - z * normal_sf(z)
     } else {
-        let (lambda, gap) = inverse_mills_ratio_and_gap(normal, z);
-        normal.pdf(z) * gap / lambda
+        let (lambda, gap) = inverse_mills_ratio_and_gap(z);
+        normal_pdf(z) * gap / lambda
     }
 }
 
@@ -340,19 +321,18 @@ pub(super) fn expected_observed(
     sigma: f64,
     lower: Option<f64>,
     upper: Option<f64>,
-    normal: &Normal,
 ) -> f64 {
     let za = lower.map(|l| (l - mu) / sigma);
     let zb = upper.map(|u| (u - mu) / sigma);
     // 境界が無い方向の`G`は`G(+inf)=0`
-    let excess = |z: Option<f64>| z.map_or(0.0, |z| expected_excess(normal, z));
+    let excess = |z: Option<f64>| z.map_or(0.0, expected_excess);
     match (lower, upper) {
         (Some(l), _) if mu <= l => l + sigma * (excess(za) - excess(zb)),
         (_, Some(u)) if mu >= u => u - sigma * (excess(zb.map(|z| -z)) - excess(za.map(|z| -z))),
         _ => {
             let lower_mass = lower.zip(za).map_or(0.0, |(l, z)| normal_cdf(z) * l);
             let upper_mass = upper.zip(zb).map_or(0.0, |(u, z)| normal_sf(z) * u);
-            let phi = |z: Option<f64>| z.map_or(0.0, |z| normal.pdf(z));
+            let phi = |z: Option<f64>| z.map_or(0.0, normal_pdf);
             lower_mass + upper_mass + prob_uncensored(za, zb) * mu - sigma * (phi(zb) - phi(za))
         }
     }
@@ -362,16 +342,11 @@ pub(super) fn expected_observed(
 ///
 /// `z`は`φ(z)`との積（`z·φ`・`z²·φ`）にだけ使う。境界が無い場合（`None`、`φ=0`）と`φ(z)`が
 /// 0に潰れる場合（`|z|`が約38.6以上）はダミー値`z=0.0`を返し、`inf·0`を作らない。
-pub(super) fn boundary_terms(
-    bound: Option<f64>,
-    mu: f64,
-    sigma: f64,
-    normal: &Normal,
-) -> (f64, f64) {
+pub(super) fn boundary_terms(bound: Option<f64>, mu: f64, sigma: f64) -> (f64, f64) {
     match bound {
         Some(c) => {
             let z = (c - mu) / sigma;
-            let phi = normal.pdf(z);
+            let phi = normal_pdf(z);
             (if phi == 0.0 { 0.0 } else { z }, phi)
         }
         None => (0.0, 0.0),
@@ -386,16 +361,15 @@ mod tests {
 
     /// `(Pa,Pb)`と`ExpectedUncensored`の`(w, ∂w/∂μ, ∂w/∂σ)`を、70〜80桁の10進演算で
     /// 直接評価した参照値（定義通りに`φ/W`・`w=1+ρ2-ρ1²`・偏微分を計算。裾は`W=Φ(-za)-Φ(-zb)`を
-    /// 連分数の`Φ(-z)`から、中央・級数側は`Φ(x)-1/2`のテイラー級数から作る）と突き合わせる。
+    /// 連分数の`Φ(-z)`から、中央・直接計算側は`Φ(x)-1/2`のテイラー級数から作る）と突き合わせる。
     /// 左のみ・右のみ・両側の上側の裾・下側の裾（符号反転）・`zb`が遥か先で片側と一致する場合に
     /// 加え、切り替え点の前後の両側`(2.9,3.1)`・`(-3.2,-2.9)`・`(2.99,3.5)`、中央`(-1,1.5)`、
-    /// 級数側の上側`(0.5,1)`を含む。`z=40`では`Φ(-40)≈3.7e-350`が倍精度でアンダーフローし、
+    /// 直接計算側（`a<3`）の上側`(0.5,1)`を含む。`z=40`では`Φ(-40)≈3.7e-350`が倍精度でアンダーフローし、
     /// 直接計算では`W=0`になる領域。許容は実測（`w`の絶対誤差`2e-16`、`Pa`/`Pb`の相対`1e-16`、
     /// `s_beta`は`z=40`で`3e-15`、`s_sigma`は`z=40`で`1e-13`・`z=1000`で`9e-12`）の約10倍。
     /// 整理前の式（`ε·z³`の桁落ち）は`z=40`以上で許容を超える。
     #[test]
     fn uncensored_terms_and_w_match_high_precision_reference_in_extreme_tails() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         // (label, za, zb, Pa, Pb, w, w_a, w_b)
         #[allow(clippy::type_complexity)]
         let cases: [(&str, Option<f64>, Option<f64>, f64, f64, f64, f64, f64); 15] = [
@@ -510,7 +484,7 @@ mod tests {
                 0.237_423_265_323_732_5,
             ),
             (
-                "two-sided series side (0.5,1)",
+                "two-sided direct side (0.5,1)",
                 Some(0.5),
                 Some(1.0),
                 2.348_945_555_820_274,
@@ -555,21 +529,19 @@ mod tests {
         for (label, za, zb, pa, pb, w, w_a, w_b) in cases {
             let lower = za.map(|z| mu + sigma * z);
             let upper = zb.map(|z| mu + sigma * z);
-            let terms = UncensoredTerms::new(mu, sigma, lower, upper, &normal);
-            // 切り替え点の手前（`a<3`）を通る級数側は`λ`の相対誤差が最大`4e-13`
+            let terms = UncensoredTerms::new(mu, sigma, lower, upper);
+            // 切り替え点付近の3ケースは区間が狭く`Pa`が数〜7なので、一般の式の`w`・微分は`O(Pa²)`の
+            // 項の打ち消し合いで他より誤差が大きい（実測の最大は`w`が`1.3e-14`、微分が`6e-14`）
             let near_switch = label.contains("switch");
-            let ratio_rtol = if near_switch { 1e-12 } else { 1e-14 };
-            assert_relative_eq(terms.ratios.pa, pa, ratio_rtol, &format!("{label}: Pa"));
-            assert_relative_eq(terms.ratios.pb, pb, ratio_rtol, &format!("{label}: Pb"));
+            assert_relative_eq(terms.ratios.pa, pa, 1e-14, &format!("{label}: Pa"));
+            assert_relative_eq(terms.ratios.pb, pb, 1e-14, &format!("{label}: Pb"));
 
             let x_point = [1.0, 2.0];
-            let (w_actual, s_beta, s_sigma) =
-                uncensored_w_and_s(&x_point, mu, sigma, lower, upper, &normal);
+            let (w_actual, s_beta, s_sigma) = uncensored_w_and_s(&x_point, mu, sigma, lower, upper);
             let z_scale = za.unwrap_or(0.0).abs().max(zb.unwrap_or(0.0).abs());
-            // `w`は両側の一般の式`1-Pa·A-Pb·B+2·Pa·Pb`（`O(1)`同士の和）なので絶対誤差は数`ε`（片側・`za>=3`の裾は`tail_moments`で相対精度）。切り替え点付近の
-            // 級数側は`Pa`・`Pb`・`A`・`B`の誤差（`λ`で最大`4e-13`、`gap`で最大`4e-12`）が`O(10)`倍で効く
+            // `w`は両側の一般の式`1-Pa·A-Pb·B+2·Pa·Pb`（`O(1)`同士の和）なので絶対誤差は数`ε`（片側・`za>=3`の裾は`tail_moments`で相対精度）
             assert!(
-                (w_actual - w).abs() <= if near_switch { 2e-12 } else { 2e-15 },
+                (w_actual - w).abs() <= if near_switch { 5e-14 } else { 2e-15 },
                 "{label}: w actual={w_actual:e}, expected={w:e}"
             );
             let dw_dmu = -(w_a + w_b) / sigma;
@@ -577,7 +549,7 @@ mod tests {
             assert!(
                 (s_beta[1] - dw_dmu * x_point[1]).abs()
                     <= if near_switch {
-                        5e-12
+                        2e-13
                     } else {
                         // `w_a=Pa(w-(m-za)²)`は旧式（`O(1)`同士の和）より`A`・`Pb`の誤差が`w_a`に直接入る分
                         // 大きく、`(0.5,1)`の`s_beta`で旧許容`2e-15`に対し実測`2.3e-15`
@@ -590,7 +562,7 @@ mod tests {
             assert!(
                 (s_sigma - dw_dsigma).abs()
                     <= if near_switch {
-                        2e-11
+                        3e-13
                     } else {
                         1e-15 * z_scale * z_scale + 1e-15
                     },
@@ -611,7 +583,6 @@ mod tests {
     #[test]
     #[allow(clippy::excessive_precision)]
     fn w_and_its_derivatives_are_accurate_far_in_the_tail() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         // (label, za, zb, Pa, Pb, w, w_a, w_b)
         #[allow(clippy::type_complexity)]
         let cases: [(&str, f64, Option<f64>, f64, f64, f64, f64, f64); 13] = [
@@ -755,14 +726,14 @@ mod tests {
                     (true, None) => (None, Some(-za), pb, pa, -w_b, -w_a),
                 };
                 let label = format!("{label} mirror={mirror}");
-                let terms = UncensoredTerms::new(0.0, 1.0, lower, upper, &normal);
+                let terms = UncensoredTerms::new(0.0, 1.0, lower, upper);
                 // `Pa`・`Pb`は`1e-12`、`w`は`1e-9`（狭い区間`(3,3.01)`の実測が`7e-11`。`m-za`の引き算の分）
                 assert_relative_eq(terms.ratios.pa, pa_ref, 1e-12, &format!("{label}: Pa"));
                 assert_relative_eq(terms.ratios.pb, pb_ref, 1e-12, &format!("{label}: Pb"));
                 assert_relative_eq(terms.ratios.w, w, 1e-9, &format!("{label}: w"));
 
                 let (w_actual, s_beta, s_sigma) =
-                    uncensored_w_and_s(&[1.0], 0.0, 1.0, lower, upper, &normal);
+                    uncensored_w_and_s(&[1.0], 0.0, 1.0, lower, upper);
                 assert_relative_eq(w_actual, w, 1e-9, &format!("{label}: clamped w"));
                 let s_beta_ref = -(w_a_ref + w_b_ref);
                 // `σ=1`なので`∂w/∂σ=-(za·w_a+zb·w_b)`。`za`・`zb`は鏡像で符号が反転する
@@ -793,17 +764,16 @@ mod tests {
     /// 境界を外した場合（`lower=None`）と一致する。
     #[test]
     fn a_non_binding_bound_beyond_overflow_changes_nothing() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
-        let base = uncensored_w_and_s(&[1.0, 2.0], 0.3, 1.5, None, Some(1.0), &normal);
+        let base = uncensored_w_and_s(&[1.0, 2.0], 0.3, 1.5, None, Some(1.0));
         for far in [-1e18, -1e100, -1e200, -1e300, -1e308] {
-            let got = uncensored_w_and_s(&[1.0, 2.0], 0.3, 1.5, Some(far), Some(1.0), &normal);
+            let got = uncensored_w_and_s(&[1.0, 2.0], 0.3, 1.5, Some(far), Some(1.0));
             assert_eq!(got.0, base.0, "lower={far:e}: w");
             assert_eq!(got.1, base.1, "lower={far:e}: s_beta");
             assert_eq!(got.2, base.2, "lower={far:e}: s_sigma");
         }
         for far in [1e200, 1e300, 1e308] {
-            let one_sided = uncensored_w_and_s(&[1.0], 0.3, 1.5, Some(-1.0), None, &normal);
-            let got = uncensored_w_and_s(&[1.0], 0.3, 1.5, Some(-1.0), Some(far), &normal);
+            let one_sided = uncensored_w_and_s(&[1.0], 0.3, 1.5, Some(-1.0), None);
+            let got = uncensored_w_and_s(&[1.0], 0.3, 1.5, Some(-1.0), Some(far));
             assert_eq!(got.0, one_sided.0, "upper={far:e}: w");
             assert_eq!(got.1, one_sided.1, "upper={far:e}: s_beta");
             assert_eq!(got.2, one_sided.2, "upper={far:e}: s_sigma");
@@ -814,7 +784,6 @@ mod tests {
     /// 極限（`w→0`、微分→0）になる。`tail_moments`の`second`・`variance`が0に潰れ、`Pa=inf`の方向は微分を0にする。
     #[test]
     fn w_and_its_derivatives_vanish_at_extreme_distances() {
-        let normal = Normal::new(0.0, 1.0).unwrap();
         for (mu, lower, upper) in [
             (-1e154, Some(0.0), None),
             (-1e200, Some(0.0), None),
@@ -825,7 +794,7 @@ mod tests {
             (f64::INFINITY, None, Some(0.0)),
             (f64::INFINITY, Some(-1.0), Some(0.0)),
         ] {
-            let (w, s_beta, s_sigma) = uncensored_w_and_s(&[1.0], mu, 1.0, lower, upper, &normal);
+            let (w, s_beta, s_sigma) = uncensored_w_and_s(&[1.0], mu, 1.0, lower, upper);
             let label = format!("mu={mu:e}, lower={lower:?}, upper={upper:?}");
             assert!(w.is_finite() && w < 1e-12, "{label}: w={w:e}");
             assert!(

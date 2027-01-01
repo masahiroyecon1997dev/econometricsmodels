@@ -3,7 +3,6 @@
 //! テストは`fitted/tests.rs`と`fitted/tests/`にテーマ別で置く。
 
 use faer::Mat;
-use statrs::distribution::Normal;
 
 use super::marginal_effects::heckman_marginal_effects;
 use crate::nonlinear::common::{
@@ -199,13 +198,11 @@ impl HeckmanFitted {
         let z = self.selection.input().x();
         let gamma = self.gamma();
         let mills_coefficient = self.mills_coefficient();
-        let normal = Normal::standard();
         (0..z.nrows())
             .map(|i| match target {
                 HeckmanTarget::ExpectedLatent => self.outcome_index(i),
                 HeckmanTarget::ExpectedSelected => {
-                    let (lambda, _) =
-                        inverse_mills_ratio_and_gap(&normal, -linear_predictor(z, i, gamma));
+                    let (lambda, _) = inverse_mills_ratio_and_gap(-linear_predictor(z, i, gamma));
                     self.outcome_index(i)
                         .map(|index| index + mills_coefficient * lambda)
                 }
@@ -245,12 +242,11 @@ impl HeckmanFitted {
             )
         };
         let mills_coefficient = self.mills_coefficient();
-        let normal = Normal::standard();
         (0..n_rows)
             .map(|i| match target {
                 HeckmanTarget::ExpectedLatent => latent(i),
                 HeckmanTarget::ExpectedSelected => {
-                    let (lambda, _) = inverse_mills_ratio_and_gap(&normal, -eta(i));
+                    let (lambda, _) = inverse_mills_ratio_and_gap(-eta(i));
                     latent(i) + mills_coefficient * lambda
                 }
                 HeckmanTarget::ProbSelected => normal_cdf(eta(i)),

@@ -1,12 +1,12 @@
 //! LMラダーの1ステップ（`regularized_newton_step`・`predicted_decrease`）のテスト。
 
-use crate::nonlinear::common::line_search::FeasibleRegion;
-use crate::nonlinear::common::newton::IndefiniteStep;
-use crate::nonlinear::common::newton::MAX_LM_ATTEMPTS;
-use crate::nonlinear::common::newton::NEWTON_COST_RESOLUTION_FACTOR;
-use crate::nonlinear::common::newton::RegularizedStep;
-use crate::nonlinear::common::newton::predicted_decrease_is_below_cost_resolution;
-use crate::nonlinear::common::newton::regularized_newton_step;
+use crate::nonlinear::common::optimizer::line_search::FeasibleRegion;
+use crate::nonlinear::common::optimizer::newton::IndefiniteStep;
+use crate::nonlinear::common::optimizer::newton::MAX_LM_ATTEMPTS;
+use crate::nonlinear::common::optimizer::newton::NEWTON_COST_RESOLUTION_FACTOR;
+use crate::nonlinear::common::optimizer::newton::RegularizedStep;
+use crate::nonlinear::common::optimizer::newton::predicted_decrease_is_below_cost_resolution;
+use crate::nonlinear::common::optimizer::newton::regularized_newton_step;
 use argmin::core::CostFunction;
 use argmin::core::Error as OptimizerError;
 use argmin::core::Problem;

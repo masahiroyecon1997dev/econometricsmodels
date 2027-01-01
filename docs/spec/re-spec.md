@@ -40,7 +40,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   RE構造（1-wayか2-wayか）を決める列で、`dk_time`はDriscoll-Kraay HAC（`cov_type="dk"`）専用の
   時点列。`cov_type="dk"`では`dk_time`が必須で、`effects`の列を借用しない（意図と違う列が
   選ばれても気づけないため）。2-wayでも`dk_time`は`effects[1]`と別の時間粒度を指定できる。
-  エンジンでは`ReInput.time`が2-wayの時間次元、DKの時点列は`ReCovType::Dk { time }`（必須の
+  エンジンでは`ReInput`の2つ目の次元が2-wayの時間次元、DKの時点列は`ReCovType::Dk { time }`（必須の
   `TimeKeys`）で別に渡す（FEの`FeCovType::Dk.time`と同じ）。`effects`の列は`y`・`x`と重複できず、
   `effects`内でも重複できない。
 - **個体（2-wayは時点も）が1つだけの入力は全推定法で拒否する**（`EFFECT_GROUPS_TOO_FEW`）: その効果の分散は
@@ -395,7 +395,7 @@ wx.shape[1]`）と自動的に一致する。委譲先の`OlsEstimator`の`aic()
   "heteroskedastic"（HC1相当）しか持たない。REは`plm::vcovHC(fit, method="white1",
   type="HC2"/"HC3")`と比べる（バランス・不均衡とも`plm`自身のREと機械精度で一致する）。
 - `ReCovType::Cluster`の`q`（傾き係数の数、切片を除く）は`df_model - 1`。`ReCovType::Dk`は
-  `time`（必須の`TimeKeys`、`REOptions.dk_time`由来）を持つ。2-wayの時間次元（`ReInput.time`、`effects[1]`由来）とは独立で借用しない。
+  `time`（必須の`TimeKeys`、`REOptions.dk_time`由来）を持つ。2-wayの時間次元（`ReInput`の2つ目の次元、`effects[1]`由来）とは独立で借用しない。
 - **`Cluster`・`Dk`はfixest（R）・Stata型の小標本補正**: `linearmodels`の`n/(n-k)`型は、fixest・Stataの
   `xtreg,re vce(cluster)`利用者が期待する値と一致しないので使わない。REは`extra_df`が常に`0`
   （固定効果ダミーが設計行列に無くFEのようなネスト判定が不要）なため、`Cluster`の`K`

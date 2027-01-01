@@ -26,7 +26,7 @@ NUMERIC_DTYPES = [
 ]
 
 # 中に`UInt128`を持つネスト型と、メッセージに出るdtype名（最外の型名）。`List`・`Array`の
-# 入れ子、複数フィールド・入れ子の`Struct`、多次元の`Array`を含め、判定の再帰をすべて通す。
+# 入れ子、複数フィールド・入れ子の`Struct`、多次元の`Array`を含める。
 NESTED_UINT128_DTYPES = [
     (pl.List(pl.UInt128), "List"),
     (pl.Array(pl.UInt128, 2), "Array"),
@@ -43,8 +43,7 @@ NESTED_UINT128_DTYPES = [
 ]
 
 # 中に`UInt128`という名前の`Enum`・フィールドを持つが、`UInt128`そのものは含まないネスト型。
-# 取り込めるdtypeなので、`UInt128`と取り違えてはいけない（ネスト型なのでどの役割にも使えず、
-# 呼び名は最外の型名）。
+# ネスト型なのでどの役割にも使えず、呼び名は`UInt128`ではなく最外の型名。
 NESTED_LOOKALIKE_DTYPES = [
     (pl.List(pl.Enum(["UInt128", "b"])), "List"),
     (pl.Struct({"a": pl.Enum(["UInt128", "b"])}), "Struct"),
@@ -77,6 +76,19 @@ EXTENSION_DTYPES = [
     (pl.List(pl.Struct({"a": pl.Extension("my_ext", pl.Int64)})), "List"),
 ]
 
+# `Map`を持つ版のpolarsだけの一覧（最古の対応版には`Map`が無い）。キー・値が`UInt128`・
+# `Extension`の`Map`は、取り込むとpanicする形。
+MAP_DTYPES = (
+    [
+        (pl.Map(pl.String, pl.Int64), "Map"),
+        (pl.Map(pl.String, pl.UInt128), "Map"),
+        (pl.Map(pl.UInt128, pl.Int64), "Map"),
+        (pl.Map(pl.String, pl.Extension("my_ext", pl.Int64)), "Map"),
+    ]
+    if hasattr(pl, "Map")
+    else []
+)
+
 # 推定に使わない列に置いても`fit()`を壊してはいけないdtype。
 UNUSED_COLUMN_DTYPES = [
     *NUMERIC_DTYPES,
@@ -101,6 +113,7 @@ UNUSED_COLUMN_DTYPES = [
     *(dtype for dtype, _ in NESTED_UINT128_DTYPES),
     *(dtype for dtype, _ in NESTED_LOOKALIKE_DTYPES),
     *(dtype for dtype, _ in EXTENSION_DTYPES),
+    *(dtype for dtype, _ in MAP_DTYPES),
     pl.Null,
 ]
 
@@ -123,6 +136,7 @@ NON_NUMERIC_DTYPES = [
     *NESTED_UINT128_DTYPES,
     *NESTED_LOOKALIKE_DTYPES,
     *EXTENSION_DTYPES,
+    *MAP_DTYPES,
 ]
 
 
@@ -174,9 +188,10 @@ def unused_column(dtype: pl.DataType) -> pl.Series:
             *NESTED_UINT128_DTYPES,
             *NESTED_LOOKALIKE_DTYPES,
             *EXTENSION_DTYPES,
+            *MAP_DTYPES,
         )
     ):
-        # `UInt128`・`Extension`を中に持つ値は作れる形が限られるので、全行が欠損の列にする
+        # `Map`と、`UInt128`・`Extension`を中に持つ値は作れる形が限られるので、全行が欠損の列にする
         # （dtypeの検査は欠損値の検査より先に行われる）。
         return pl.Series("unused", [None] * N, dtype=dtype)
     return pl.Series("unused", np.arange(N) % 100, dtype=pl.Int64).cast(dtype)

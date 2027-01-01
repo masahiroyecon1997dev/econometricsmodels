@@ -47,7 +47,8 @@ const MAX_ROUNDS: usize = 200;
 
 /// 多項ロジットで、`DualSimplex`が失敗したときに`DenseSimplex`で解き直す変数の数の上限。実測では
 /// 144変数までは解き直しが全て成功し（最大46秒）、180・288変数は解き直しも失敗して、失敗するまでに
-/// 2分〜16分かかった。
+/// 2分〜16分かかった（比検定に同点の許容幅`1e-15`を置いていた時点の実測で、厳密比較では
+/// 測り直していない）。
 const MAX_VARIABLES_FOR_RESOLVE: usize = 150;
 
 /// 多項ロジットの最初の作業集合の行数の下限と、1ラウンドに足す行数の下限。
@@ -682,6 +683,34 @@ mod tests {
                     "k={k}, seed={seed}"
                 );
             }
+        }
+    }
+
+    /// 半分の列が残りの列とほぼ同じ（差が`1e-6`倍）で、`y`は`x`と無関係な二値（分離しない）。
+    /// 単体法の比検定に同点の許容幅を置くと、許容幅が`1e-15`でも、この種のデータでピボット上限まで
+    /// 終わらなかった。
+    #[test]
+    fn does_not_fail_on_near_duplicate_columns_without_separation() {
+        let (n, half) = (1000, 32);
+        for seed in [4, 13] {
+            let mut rng = Lcg(seed);
+            let mut cols: Vec<Vec<f64>> = (0..half)
+                .map(|_| (0..n).map(|_| rng.next_unit()).collect())
+                .collect();
+            for j in 0..half {
+                let copy = cols[j].iter().map(|v| v + 1e-6 * rng.next_unit()).collect();
+                cols.push(copy);
+            }
+            let y: Vec<f64> = (0..n).map(|_| f64::from(rng.next_unit() > 0.0)).collect();
+            let refs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+            let x = design(&refs);
+            let (_, scale) = standardize_columns(&x, true);
+            let result = detect_separation(&x, &scale, &response(&y), &DenseSimplex);
+            assert_eq!(
+                result.as_ref().map_err(|e| e.to_string()),
+                Ok(&SeparationVerdict::NotSeparated),
+                "seed={seed}"
+            );
         }
     }
 

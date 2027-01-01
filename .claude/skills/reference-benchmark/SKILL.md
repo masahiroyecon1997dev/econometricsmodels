@@ -1,6 +1,6 @@
 ---
 name: reference-benchmark
-description: 主リファレンス（statsmodels/linearmodels。TobitやFE/REの一部はR）と独立実装のクロスチェックで、合成データセット/Wooldridgeデータセットを使って推定手法のベンチマーク値を生成し、tests/fixtures/benchmarks/にJSONとして固定する。新しい推定手法のテスト作成（/test-new）の一部として使用する。
+description: 主リファレンス（手法ごとに選ぶ。statsmodels/linearmodels/R）と独立実装のクロスチェックで、合成データセット/Wooldridgeデータセットを使って推定手法のベンチマーク値を生成し、tests/fixtures/benchmarks/にJSONとして固定する。新しい推定手法のテスト作成（/test-new）の一部として使用する。
 argument-hint: "[手法名]"
 allowed-tools: Read, Write, Bash(python3 -m benchmark.:*), Bash(python -m benchmark.:*), Bash(uv run python -m benchmark.:*), Bash(Rscript benchmark/:*), Bash(pytest:*)
 ---
@@ -15,7 +15,7 @@ allowed-tools: Read, Write, Bash(python3 -m benchmark.:*), Bash(python -m benchm
 
 - OLS/WLS/Logit/Probit/順序モデルはstatsmodels（順序モデルのHC1・OPGはR `MASS::polr`）、IVはlinearmodels、TobitはR `AER::tobit`、FEIV・3次元以上のFEはR `fixest`が主。FE（1・2次元）とREは`cov_type`によってlinearmodelsとR（`fixest`・`plm`）を使い分ける。
 - 新しい統計量・`cov_type`は、**主リファレンスと独立実装の一致を先に確認してからフィクスチャを固定する**。対象は係数・標準誤差に限らず、公開する統計量の全て。
-- pyfixestはリファレンスに使わない（`testing-policy.md`「リファレンス実装」）。
+- pyfixestは、別の根拠でも裏付けられる統計量に限って使う（`testing-policy.md`「リファレンス実装」）。
 - statsmodelsの離散選択モデルは、`hc1`が小標本補正されずHC0と同じ値、`opg`は非対応（`score_obs`から手計算し、限界効果はR `marginaleffects`の`vcov=`）。詳細は`docs/spec/logit-spec.md`「テスト」。
 
 ## `benchmark/`の構成

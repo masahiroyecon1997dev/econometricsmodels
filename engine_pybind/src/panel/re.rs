@@ -826,7 +826,7 @@ pub(crate) fn build_re_input(
 
     let input = ReInput::from_group_codes(&y_slice, &x_slices, x, entity_groups, time_keys, y)
         .map_err(panel_error_to_pyerr)?
-        .with_effect_names(effects[0].clone(), effects.get(1).cloned());
+        .with_effect_names(effects.clone());
 
     Ok(BuiltReInput {
         input,
@@ -945,17 +945,11 @@ fn fit_frame(
             .cloned()
             .zip(estimator.theta_by_entity().iter().copied())
             .collect(),
-        // `theta_by_time`は2-wayのときだけ`Some`で、そのとき`time_keys`もある。
+        // `theta_by_time`は2-wayのときだけ`Some`で、そのとき`time_periods`もある。
         theta_time: estimator
             .theta_by_time()
-            .zip(estimator.input().time_keys())
-            .map(|(theta, time)| {
-                time.periods()
-                    .iter()
-                    .cloned()
-                    .zip(theta.iter().copied())
-                    .collect()
-            }),
+            .zip(estimator.input().time_periods())
+            .map(|(theta, periods)| periods.iter().cloned().zip(theta.iter().copied()).collect()),
         cov_type: cov_type_name,
         dk_bandwidth_used: estimator.dk_bandwidth_used(),
         n_clusters: estimator.n_clusters().map(|g| g as i64),
@@ -1025,7 +1019,7 @@ mod tests {
 
         assert_eq!(input.nobs(), 6);
         assert_eq!(input.x_names(), &["x1".to_string()]);
-        assert_eq!(input.time_keys(), None);
+        assert_eq!(input.time_periods(), None);
         assert_eq!(effects, ReEffects::OneWay);
         assert_eq!(cov_type, ReCovType::Classical);
         assert_eq!(cov_type_name, "classical");
@@ -1033,7 +1027,7 @@ mod tests {
 
     #[test]
     fn build_re_input_passes_dk_time_to_the_cov_type_not_to_the_input() {
-        // `dk_time`は`ReCovType::Dk.time`に渡り（HACの時系列順序）、`ReInput`の`time`
+        // `dk_time`は`ReCovType::Dk.time`に渡り（HACの時系列順序）、`ReInput`の2つ目の次元
         // （2-wayの時間次元）にはならない。
         let df = well_formed_df();
         let mut options = default_options();
@@ -1054,7 +1048,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(input.time_keys(), None);
+        assert_eq!(input.time_periods(), None);
         assert_eq!(effects, ReEffects::OneWay);
         let ReCovType::Dk { time, .. } = cov_type else {
             panic!("expected ReCovType::Dk");
@@ -1079,7 +1073,7 @@ mod tests {
 
         assert_eq!(effects, ReEffects::TwoWay);
         assert_eq!(
-            input.time_keys().map(|t| t.periods().to_vec()),
+            input.time_periods().map(<[String]>::to_vec),
             Some(vec!["1".to_string(), "2".to_string()])
         );
     }

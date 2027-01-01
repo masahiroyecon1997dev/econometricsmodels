@@ -30,35 +30,27 @@
 //! - `predict.rs`: 線形予測子・予測確率・的中表
 //! - `normal.rs`: 標準正規分布の`φ`・`Φ`の評価（クランプ）
 //! - `mills.rs`: 逆ミルズ比・`Φ(x)-1/2`（裾で安定。クランプなし）
-//! - `ordered.rs`＋`ordered/`: 順序モデルのリンクと尤度・勾配・Hessianの骨格・限界効果
-//! - `numerics.rs`: 補償和・ノルム・小さな密行列演算
-//! - `solver.rs`: `run_solver`と`BudgetedProblem`
-//! - `line_search.rs`: line searchの定数と停滞の判定
-//! - `newton.rs`: `FaerNewton`
-//! - `bfgs.rs`: `FaerBfgs`
-//! - `lbfgs.rs`: `FaerLbfgs`
+//! - `ordered.rs`＋`ordered/`: 順序モデル専用の部品（リンクと尤度の骨格・限界効果・入力検査・中心化）
+//! - `numerics.rs`: 補償和と、コストHessianの正定値の判定
+//! - `optimizer.rs`＋`optimizer/`: `run_solver`と、Newton・BFGS・L-BFGS・line search
 //! - `initial.rs`: 設計行列のランクチェックと初期値
 //! - `standardize.rs`: 列の標準化と逆変換
 //! - `cov.rs`: `cov_type`別の共分散行列と、`CovType`からの振り分け
 //! - `test_support.rs`: 複数ファイルのテストが共有するフィクスチャ（`#[cfg(test)]`）
 
-mod bfgs;
 mod cov;
 mod error;
 mod goodness_of_fit;
 mod initial;
-mod lbfgs;
-mod line_search;
 mod marginal_effects;
 mod mills;
-mod newton;
 mod normal;
 mod numerics;
+mod optimizer;
 mod options;
 mod ordered;
 mod predict;
 mod scaled_design;
-mod solver;
 mod standardize;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -74,8 +66,7 @@ pub use error::MleError;
 pub use goodness_of_fit::{GoodnessOfFit, goodness_of_fit, log_likelihood_null};
 pub(crate) use goodness_of_fit::{goodness_of_fit_with_df_model, log_likelihood_null_from_counts};
 pub use initial::ols_based_initial_params;
-pub(crate) use initial::{validate_full_rank, validate_full_rank_with_cutpoints};
-pub(crate) use line_search::FeasibleRegion;
+pub(crate) use initial::validate_full_rank;
 pub use marginal_effects::{
     CategoryMarginalEffects, FittedModelForMarginalEffects, MarginalEffects, MarginalEffectsAt,
     column_means, column_medians, dydx_and_jacobian, marginal_effects_from_w_s,
@@ -87,29 +78,31 @@ pub(crate) use mills::{
 };
 pub use normal::{U_CLAMP, clamped_pdf_cdf};
 pub(crate) use numerics::{compensated_sum, cost_hessian_is_positive_definite};
+pub(crate) use optimizer::FeasibleRegion;
+pub use optimizer::{SolverOutput, run_solver, run_solver_keeping_problem};
+pub(crate) use optimizer::{
+    run_solver_keeping_problem_avoiding_saddles, run_solver_keeping_problem_in_region,
+};
 pub use options::{CovType, MleFitOptions, SolverType};
 pub(crate) use ordered::{
-    LogisticLink, NormalLink, OrderedFittedForMarginalEffects, OrderedProblem,
-    category_probabilities, cutpoints_increasing, ordered_log_likelihood, ordered_marginal_effects,
+    CenteredScale, LogisticLink, NormalLink, ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES,
+    OrderedFittedForMarginalEffects, OrderedProblem, category_probabilities, cutpoint_names,
+    cutpoints_increasing, ordered_log_likelihood, ordered_marginal_effects,
+    validate_full_rank_with_cutpoints, validate_no_constant_regressors,
+    validate_no_cutpoint_name_collision,
 };
 pub(crate) use predict::{category_pred_table, linear_predictor, linear_predictor_range};
 pub use predict::{pred_table, predict_from_link, predict_new_data};
 pub(crate) use scaled_design::{ScaledDesign, scaled_orthonormal_design};
-pub use solver::{SolverOutput, run_solver, run_solver_keeping_problem};
-pub(crate) use solver::{
-    run_solver_keeping_problem_avoiding_saddles, run_solver_keeping_problem_in_region,
-};
-pub(crate) use standardize::{CenteredScale, power_of_two_scale};
+pub(crate) use standardize::power_of_two_scale;
 pub use standardize::{
     ColumnScale, destandardize_cov_params, destandardize_params, standardize_columns,
-};
-pub(crate) use validation::{
-    ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES, cutpoint_names, validate_categorical_y,
-    validate_cluster_cov_type, validate_consecutive_categories, validate_fit_preconditions,
-    validate_no_constant_regressors, validate_no_cutpoint_name_collision,
-    validate_outcome_not_constant,
 };
 pub use validation::{
     validate_binary_y, validate_confidence_level, validate_has_regressors, validate_mle_options,
     validate_observations_for_cov_type, validate_sufficient_observations,
+};
+pub(crate) use validation::{
+    validate_categorical_y, validate_cluster_cov_type, validate_consecutive_categories,
+    validate_fit_preconditions, validate_outcome_not_constant,
 };

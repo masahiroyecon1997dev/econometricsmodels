@@ -213,7 +213,7 @@ fn ensure_no_singleton_groups_with_no_observations_succeeds() {
             // となりうる要素自体が存在しないため`Ok(())`になる。
             assert_eq!(
                 ensure_no_singleton_groups(
-                    &EffectNames::default(),
+                    &EffectNames::defaults(2),
                     &[&GroupCodes::from_labels(&[])]
                 ),
                 Ok(())

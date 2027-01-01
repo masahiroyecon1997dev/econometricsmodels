@@ -8,11 +8,11 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 
 use super::bfgs::FaerBfgs;
-use super::error::MleError;
 use super::lbfgs::{FaerLbfgs, LBFGS_HISTORY_SIZE};
 use super::line_search::{FeasibleRegion, convert_optimizer_error, wolfe_line_search};
 use super::newton::{FaerNewton, IndefiniteStep};
-use super::options::SolverType;
+use crate::nonlinear::common::MleError;
+use crate::nonlinear::common::SolverType;
 use crate::shared::error::CommonError;
 
 /// `run_solver`の出力。
@@ -516,7 +516,7 @@ where
 #[cfg(test)]
 mod tests {
 
-    use super::super::numerics::identity_matrix;
+    use super::super::linalg::identity_matrix;
     use super::super::test_support::*;
     use super::*;
 

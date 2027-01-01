@@ -431,9 +431,11 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 - **使う列だけ取り込む**: `fit_*`と`predict()`/`augment()`の`new_data`は、`PyDataFrame`への変換（全列をArrow経由で取り込む）を
   直接行わず、`check_dataframe`（`polars.DataFrame`か。違えば`TypeError`）→`select_columns`で**推定に指名された列だけ**を取り込む
   （`SelectedData.frame`と元のオブジェクト`SelectedData.source`）。未使用の`UInt128`列がpolars-coreのpanicを、`Extension`列が
-  `ComputeError`を起こすのを避けるため（`UNREADABLE_DTYPES`）。指名する列は`fit_*`が`y`・`x`等と各`*Options::data_columns()`
+  `ComputeError`を起こすのを避けるため（`UNREADABLE_DTYPES`）。ネスト型（`List`・`Array`・`Struct`・`Map`）はどの役割にも
+  使えないので、指名されても取り込まない（取り込むと、内側の型やチャンクの分かれ方によって行数が壊れるかpanicし、dtypeの
+  エラーではなく`INTERNAL_ERROR`になるため）。指名する列は`fit_*`が`y`・`x`等と各`*Options::data_columns()`
   （`cluster`・`hac_time`・`time`・`dk_time`）から作るので、**列名を持つオプションを足したら`data_columns()`に足す**（足さないと
-  `COLUMN_NOT_FOUND`になる）。存在しない列は選ばず、取り込めないdtypeの列は`Null`型の目印の列に置き換え、どちらも列を引く側
+  `COLUMN_NOT_FOUND`になる）。存在しない列は選ばず、取り込まないdtypeの列は`Null`型の目印の列に置き換え、どちらも列を引く側
   （`extract_f64_column`・`missing_column_error`）が`COLUMN_NOT_FOUND`・`COLUMN_UNSUPPORTED_DTYPE`にする。検査の順序は列を引く位置で
   決まる（`tests/cross_method/test_validation_order.py`）。`augment()`は取り込んだ`DataFrame`ではなく元のオブジェクトに予測値を
   足すので、推定に使わない列も出力に残る（参照を持つだけでコピーしない）。
@@ -473,7 +475,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 - `hac_bandwidth_used`（自動選択の値）は、`tests/linear/test_ols_api.py`が複数の標本サイズ
   （境界`n=51200`を含む）でPython側の独立実装`benchmark.common.hac_auto_lag`と直接比較する
   （Rust側`shared::covariance::resolve_hac_bandwidth`との式の一致の直接検証。WLS・IV・FE/REのDKも各`*_api.py`で同様）。
-- pyfixestはリファレンスに使わない（v0.60.0のHC2/HC3がfixestと系統的に乖離し、HC1用の小標本補正が
+- OLSの照合にpyfixestは使わない（v0.60.0のHC2/HC3がfixestと系統的に乖離し、HC1用の小標本補正が
   加わっているとみなすと説明できる差だったため。原因は断定していない。性能比較にも使わない:
   [`../performance/ols.md`](../performance/ols.md)）。
 - 実データセット: `wage1`（`lwage ~ educ + exper + tenure`）・

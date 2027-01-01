@@ -16,7 +16,7 @@ $ARGUMENTS
 ## 手順
 
 1. **リファレンス実装の選定**
-   - 対象手法に応じて、主リファレンス（多くは**statsmodels** / **linearmodels**。TobitはR `AER::tobit`、FEIV・3次元以上のFEはR `fixest`、FE・REは`cov_type`によってRも主になる。一覧は`docs/guide/verification.md`）と、独立クロスチェック用の実装を選定する。pyfixestはリファレンスに使わない（`.claude/rules/testing-policy.md`「リファレンス実装」参照）。
+   - 対象手法に応じて、主リファレンス（言語で優先せず、`.claude/rules/testing-policy.md`「リファレンス実装」の基準で選ぶ。既存の手法の一覧は`docs/guide/verification.md`）と、独立クロスチェック用の実装を選定する。pyfixestを使う条件も同じ節にある。
    - 選定理由をユーザーに提示する。
 
 2. **ベンチマーク値の作成**

@@ -21,6 +21,7 @@
 //!
 //! - `error.rs`: `PanelError`・`PanelDimension`・`BetweenMeans`
 //! - `index.rs`: `PanelIndex`・`EffectNames`
+//! - `input.rs`: `PanelInput`（FE・REの入力データ。`FeInput`・`ReInput`はその別名）
 //! - `time_keys.rs`: `TimeKeys`
 //! - `validation.rs`: 入力の次元検証と、singleton・分散ゼロ・バランス・時間変化の検査
 //! - `transform.rs`: 準偏差変換・within変換
@@ -39,6 +40,7 @@ mod dummy_leverage;
 mod error;
 mod fe_adjustment;
 mod index;
+mod input;
 mod moment_cov;
 mod overall_wald;
 mod panel_cov;
@@ -60,8 +62,10 @@ pub use error::{BetweenMeans, ColumnRole, PanelDimension, PanelError};
 pub(crate) use fe_adjustment::{
     DummyLeverageCache, absorbed_parameters, fe_cluster_k_correction, leverage_full,
 };
+#[cfg(test)]
 pub(crate) use index::EffectNames;
 pub use index::PanelIndex;
+pub use input::PanelInput;
 pub(crate) use moment_cov::{
     PanelMoment, PanelMomentInput, panel_moment_covariance, panel_moment_factor,
 };
@@ -78,5 +82,4 @@ pub(crate) use validation::{
     covers_every_combination, ensure_no_constant_columns, ensure_no_singleton_groups,
     ensure_no_zero_variance_columns, time_varying_regressor_indices,
     two_way_time_varying_regressor_indices, validate_column_lengths, validate_confidence_level,
-    validate_panel_input,
 };

@@ -341,4 +341,42 @@ mod tests {
 
         assert_eq!(out, vec![13.0, 17.0, -25.0, -15.0]);
     }
+
+    // ── WithinTransform ────────────────────────────────────────────────────
+
+    #[test]
+    fn within_transform_one_way_applies_the_same_entity_demeaning_to_any_column() {
+        // 不均衡で行が個体ごとにまとまっていない入力。a: 行0・4、b: 行1・2・3。
+        let entity = entities(&["a", "b", "b", "b", "a"]);
+        let within = WithinTransform::one_way(&entity);
+
+        assert_eq!(
+            within.apply(&[10.0, 3.0, 6.0, 9.0, 20.0]),
+            vec![-5.0, -3.0, 0.0, 3.0, 5.0]
+        );
+        // 操作変数のような別の列にも、同じ変換を使い回せる。
+        assert_eq!(
+            within.apply(&[1.0, 4.0, 4.0, 4.0, 3.0]),
+            vec![-1.0, 0.0, 0.0, 0.0, 1.0]
+        );
+    }
+
+    #[test]
+    fn within_transform_two_way_is_the_double_demeaning_of_a_balanced_panel() {
+        // 2個体×3時点。行は順不同。個体平均はa=3・b=7、時点平均は2・5・8、全体平均は5で、
+        // 期待値は`x - x̄_i - x̄_t + x̄`。
+        let entity = entities(&["b", "a", "a", "b", "a", "b"]);
+        let time = entities(&["2", "1", "3", "1", "2", "3"]);
+        let within = WithinTransform::two_way(&entity, &time);
+
+        assert_eq!(
+            within.apply(&[8.0, 1.0, 6.0, 3.0, 2.0, 10.0]),
+            vec![1.0, 1.0, 0.0, -1.0, -1.0, 0.0]
+        );
+        // 個体の効果と時点の効果の和だけの列は0になる。
+        assert_eq!(
+            within.apply(&[14.0, 1.0, 7.0, 11.0, 4.0, 17.0]),
+            vec![0.0; 6]
+        );
+    }
 }

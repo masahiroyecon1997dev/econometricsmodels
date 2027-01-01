@@ -32,7 +32,7 @@ A result that reads the data again after `fit()` keeps a shallow copy of your Da
     - IV: `cragg_donald()`, `kleibergen_paap()`, `effective_f()` and `c_stat()` rebuild the inputs from the kept data and compute their statistic again on every call (`c_stat()` estimates the model twice, by two-step GMM). Each takes up to about as long as `fit()`.
     - FEIV: `cragg_donald()`, `kleibergen_paap()` and `effective_f()` estimate the model again on every call, and so does the first read of `fixed_effects`, so each costs about as much as `fit()`. `c_stat()` also estimates it again (twice, by two-step GMM) and costs at most about as much as `fit()`.
 
-`FEResults`, `REResults` and the nonlinear results (`LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults`, `HeckmanResults`) keep the data in the same way and read it in `augment()` (FE and RE also for the tables above); the nonlinear ones also read it to rebuild the design matrix when a pickle is restored. The first-stage results of an `IVResults` or a `FEIVResults` share the copy that the parent result keeps.
+`FEResults`, `REResults`, `LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults` and `HeckmanResults` keep the data in the same way and read it in `augment()` (FE and RE also for the tables above). All of them except `FEResults` and `REResults` also read it to rebuild the design matrix when a pickle is restored. The first-stage results of an `IVResults` or a `FEIVResults` share the copy that the parent result keeps.
 
 ## Column types by role
 

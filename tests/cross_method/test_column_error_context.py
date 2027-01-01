@@ -12,10 +12,12 @@ import pytest
 from _dtype_helpers import make_frame
 from _errors import raises_error
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -296,3 +298,35 @@ def test_dk_time_role_is_named_dk_time(frame: pl.DataFrame) -> None:
         allowed=TIME_ALLOWED,
     ):
         FE(broken, "y", ["x1"], ["entity"], options=options).fit()
+
+
+@pytest.mark.parametrize(
+    ("column", "argument", "dtype", "label", "allowed"),
+    [
+        ("y", "y", pl.String, "String", NUMERIC_ALLOWED),
+        ("d", "treated", pl.String, "String", NUMERIC_ALLOWED),
+        ("t", "time", pl.Boolean, "Boolean", TIME_ALLOWED),
+        ("start", "treatment_time", pl.Boolean, "Boolean", TIME_ALLOWED),
+        ("entity", "entity", pl.Duration, "Duration", IDENTITY_ALLOWED),
+        ("x1", "covariates", pl.String, "String", NUMERIC_ALLOWED),
+    ],
+    ids=["y", "treated", "time", "treatment_time", "entity", "covariates"],
+)
+def test_did_column_errors_name_the_role_of_the_column(
+    frame: pl.DataFrame,
+    column: str,
+    argument: str,
+    dtype: pl.DataType,
+    label: str,
+    allowed: list[str],
+) -> None:
+    broken = frame.with_columns(pl.lit(1).cast(dtype).alias(column))
+    with raises_error(
+        ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
+        column=column,
+        argument=argument,
+        dtype=label,
+        allowed=allowed,
+    ):
+        options = DIDOptions(covariates=["x1"])
+        DID(broken, "y", "d", "start", "entity", "t", options=options).fit()

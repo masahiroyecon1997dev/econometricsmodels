@@ -36,17 +36,19 @@ A result that reads the data again after `fit()` keeps a shallow copy of your Da
 
 ## Column types by role
 
-A column is read in one of four roles, and each role accepts different dtypes. The outcome `y` of MultinomialLogit, OrderedLogit and OrderedProbit and `selected` of Heckman are numeric values with an extra condition on their values, each listed in its own row of the table. A dtype that is not accepted in a role raises a `ValidationError` that names the column and its dtype. Nothing is converted behind your back: in particular, a string column is never parsed as numbers, and a date column is never turned into a count of days.
+A column is read in one of four roles, and each role accepts different dtypes. The outcome `y` of MultinomialLogit, OrderedLogit and OrderedProbit, `selected` of Heckman and `treated` of DID are numeric values with an extra condition on their values, each listed in its own row of the table. A dtype that is not accepted in a role raises a `ValidationError` that names the column and its dtype. Nothing is converted behind your back: in particular, a string column is never parsed as numbers, and a date column is never turned into a count of days.
 
 | Role | Arguments | Accepted dtypes |
 |---|---|---|
-| Numeric value | `y`, `x`, `weight`, `x_exog`, `x_endog`, `instruments`, `x_select` | Integers (`Int8` to `Int128`, `UInt8` to `UInt64`; `UInt128` is not accepted in any role), floats (`Float16`, `Float32`, `Float64`), `Boolean`, `Decimal` |
-| Numeric value, 0/1 indicator | `selected` in Heckman | The dtypes of a numeric value. The values must be 0 or 1 (`False` or `True`) |
+| Numeric value | `y`, `x`, `weight`, `x_exog`, `x_endog`, `instruments`, `x_select`, `covariates` | Integers (`Int8` to `Int128`, `UInt8` to `UInt64`; `UInt128` is not accepted in any role), floats (`Float16`, `Float32`, `Float64`), `Boolean`, `Decimal` |
+| Numeric value, 0/1 indicator | `selected` in Heckman, `treated` in DID | The dtypes of a numeric value. The values must be 0 or 1 (`False` or `True`) |
 | Numeric value, unordered category codes | `y` in MultinomialLogit | The dtypes of a numeric value. The values must also be whole numbers that code the categories as consecutive integers, from 3 to 10 categories (see [Validation and errors](validation.md#method-specific)). The order of the codes has no meaning. `Boolean` passes the dtype check but has at most two categories, so it is rejected |
 | Numeric value, ordered category codes | `y` in OrderedLogit and OrderedProbit | The dtypes of a numeric value. The values must also be whole numbers that code the categories as consecutive integers, from 3 to 30 categories (see [Validation and errors](validation.md#method-specific)). `Boolean` passes the dtype check but has at most two categories, so it is rejected |
-| Group identity | the first column of `effects` (FE, FEIV, RE), the third and later columns of `effects` (FE, FEIV), `cluster` | Integers, floats, `String`, `Categorical`, `Enum`, `Boolean`, `Date`, `Datetime` (no time zone) |
-| Time period (panel) | the second column of `effects` (FE, FEIV, RE, two-way), `dk_time` | Integers, floats, `String`, `Categorical`, `Enum`, `Date`, `Datetime` (no time zone) |
+| Group identity | the first column of `effects` (FE, FEIV, RE), the third and later columns of `effects` (FE, FEIV), `entity` in DID, `cluster` | Integers, floats, `String`, `Categorical`, `Enum`, `Boolean`, `Date`, `Datetime` (no time zone) |
+| Time period (panel) | the second column of `effects` (FE, FEIV, RE, two-way), `dk_time`, `time` and `treatment_time` in DID | Integers, floats, `String`, `Categorical`, `Enum`, `Date`, `Datetime` (no time zone) |
 | Time order (HAC) | `hac_time` | Integers, floats, `Decimal`, `Date`, `Datetime` (with or without a time zone). Not `Boolean`, which has at most two distinct values |
+
+In `DID`, `treatment_time` holds values of `time`, so it must have the same dtype as `time` (a column of the `Null` dtype, which has no values at all, is also accepted, and is then reported as missing on the treated rows). With `relative_time="values"`, `time` must be an integer column.
 
 In `FE`, `FEIV` and `RE`, the role of a column in `effects` follows its position, not its content: the first column is read as a group identity (an entity) and the second as a time period, and the order is not checked. A *group* is one level of a column of `effects`, for example one entity. If you pass the time column first, it is treated as the entity.
 
@@ -76,7 +78,7 @@ Numeric values are converted to 64-bit floating point before the estimation. Flo
 
 The conversion is silent. If the exact value matters, check the range of your data before estimating.
 
-The magnitude of a numeric column is limited as well. The largest absolute value of each column used in estimation (`y`, `x`, `x_select`, weights and instruments) must be between `1e-70` and `1e70`, except that a column of zeros is not rejected here. In Heckman, only the selected rows of `y` and `x` count, but a column of `x` that is also in `x_select` is checked on every row. Outside that range the squares that the standard errors need would overflow or underflow, so the column is rejected with `COLUMN_MAGNITUDE_OUT_OF_RANGE` instead. Change the unit of the column, for example from yen to million yen. The `new_data` of `predict()` is not limited this way.
+The magnitude of a numeric column is limited as well. The largest absolute value of each column used in estimation (`y`, `x`, `x_select`, `covariates`, weights and instruments) must be between `1e-70` and `1e70`, except that a column of zeros is not rejected here. In Heckman, only the selected rows of `y` and `x` count, but a column of `x` that is also in `x_select` is checked on every row. Outside that range the squares that the standard errors need would overflow or underflow, so the column is rejected with `COLUMN_MAGNITUDE_OUT_OF_RANGE` instead. Change the unit of the column, for example from yen to million yen. The `new_data` of `predict()` is not limited this way.
 
 Group identity and time period columns are compared by their text form, so only equality matters for a group identity. A time period also has an order, which comes from the values of the column rather than from the text (see the next section). Floats are accepted but must be finite: a NaN or an infinite value in a float column of any of these roles is an error, as it is for numeric values. Because the comparison is on the text form, `0.0` and `-0.0` are different groups. If such values can occur in a float key, convert the column to an integer or a string first.
 
@@ -86,9 +88,9 @@ Tokens such as `"NA"`, `"NaN"`, `"null"` and `"None"` are not treated as missing
 
 ## Order of time periods
 
-For `cov_type="dk"` (Driscoll-Kraay) in FE, FEIV and RE, the package puts the periods of the `dk_time` column in time order. The same order applies to the second column of `effects` in FE, FEIV and RE, which defines the time effects. You do not need to sort the data: the order comes from the values of the column, not from the text of the labels, so integers with different numbers of digits (`1, 2, ..., 12`), negative numbers and decimals are ordered correctly:
+For `cov_type="dk"` (Driscoll-Kraay) in FE, FEIV and RE, the package puts the periods of the `dk_time` column in time order. The same order applies to the second column of `effects` in FE, FEIV and RE, which defines the time effects, and to `time` in DID (where `treatment_time` is ordered together with it). You do not need to sort the data: the order comes from the values of the column, not from the text of the labels, so integers with different numbers of digits (`1, 2, ..., 12`), negative numbers and decimals are ordered correctly:
 
-| Dtype of `dk_time` or of the second `effects` column | Order of the periods |
+| Dtype of the time column (`dk_time`, the second `effects` column, or `time` in DID) | Order of the periods |
 |---|---|
 | Integers, floats | Numeric, ascending |
 | `Date`, `Datetime` (no time zone) | Chronological |
@@ -114,10 +116,12 @@ Arguments that name columns must have the expected Python type. A mistake in the
 | Argument | Type |
 |---|---|
 | `data`, `new_data` | `polars.DataFrame` |
-| `y`, `weight`, `selected` | `str` |
+| `y`, `weight`, `selected`, `treated`, `treatment_time`, `time` | `str` |
+| `entity` | `str`, or `None` |
 | `x`, `x_exog`, `x_endog`, `instruments`, `effects`, `x_select` | `list` of `str` (not a `str`, a tuple, or a `polars.Series`) |
 | `options` | The options class of the method (for example `OLSOptions`), or omitted |
 | `cluster`, `hac_time`, `dk_time` (fields of the options) | `str`, or `None` |
+| `covariates` (a field of `DIDOptions`) | `list` of `str` |
 
 ```python
 # TypeError at fit(): x must be a list of column names, got str. Pass a list, for example x=["x1"].
@@ -126,9 +130,9 @@ OLS(df, y="y", x="x1").fit()
 OLS(df, y="y", x=["x1"]).fit()  # correct
 ```
 
-Numeric options are checked the same way, both when the options object is created and when an attribute is assigned. An integer option (`max_iter`, `gmm_max_iter`, `base_category`) must be an `int` (or `None` where that is a default), and a real-valued option (`confidence_level`, `tol`, `gmm_tol`, `kappa`, `fuller_alpha`, `lower`, `upper`, `hac_bandwidth`, `dk_bandwidth`) must be an `int` or a `float`. A `bool`, a string, or `None` where a number is required raises `TypeError`: `OLSOptions(hac_bandwidth=True)` is an error, not a bandwidth of 1. Whether the value is acceptable (a range, NaN, a very large integer, or a fractional `hac_bandwidth` or `dk_bandwidth` with the Bartlett or Parzen kernel) is checked at `fit()` and raises `ValidationError`. The iteration limits are `max_iter` (Logit, Probit, Tobit, MultinomialLogit, OrderedLogit, OrderedProbit, Heckman), which must be between 1 and 10,000, and `gmm_max_iter` (IV), which must be between 3 and 10,000: a larger value is rejected, because a problem that does not converge would run for an unbounded time and cannot be interrupted.
+Numeric options are checked the same way, both when the options object is created and when an attribute is assigned. An integer option (`max_iter`, `gmm_max_iter`, `base_category`, `anticipation`) must be an `int` (or `None` where that is a default), and a real-valued option (`confidence_level`, `tol`, `gmm_tol`, `kappa`, `fuller_alpha`, `lower`, `upper`, `hac_bandwidth`, `dk_bandwidth`) must be an `int` or a `float`. A `bool`, a string, or `None` where a number is required raises `TypeError`: `OLSOptions(hac_bandwidth=True)` is an error, not a bandwidth of 1. Whether the value is acceptable (a range, NaN, a very large integer, or a fractional `hac_bandwidth` or `dk_bandwidth` with the Bartlett or Parzen kernel) is checked at `fit()` and raises `ValidationError`. The iteration limits are `max_iter` (Logit, Probit, Tobit, MultinomialLogit, OrderedLogit, OrderedProbit, Heckman), which must be between 1 and 10,000, and `gmm_max_iter` (IV), which must be between 3 and 10,000: a larger value is rejected, because a problem that does not converge would run for an unbounded time and cannot be interrupted.
 
-A flag option (`include_intercept`, `raise_on_non_convergence`, `windmeijer`) must be a `bool` or a NumPy boolean, again both when the options object is created and when an attribute is assigned. Other values that Python treats as true or false, such as `1`, `0` or a string, raise `TypeError`. `raise_on_non_convergence` of `IVOptions` and `FEIVOptions` also accepts `None`, its default.
+A flag option (`include_intercept`, `raise_on_non_convergence`, `windmeijer`, `repeated_cross_section`) must be a `bool` or a NumPy boolean, again both when the options object is created and when an attribute is assigned. Other values that Python treats as true or false, such as `1`, `0` or a string, raise `TypeError`. `raise_on_non_convergence` of `IVOptions` and `FEIVOptions` also accepts `None`, its default.
 
 ## Where to look next
 

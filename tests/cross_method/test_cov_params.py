@@ -15,12 +15,14 @@ from _assertions import assert_close, assert_dict_close
 from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -125,6 +127,18 @@ def _re(df, *, two_way=False, **options):
     ).fit()
 
 
+def _did(df, **options):
+    return DID(
+        df,
+        y="y",
+        treated="d",
+        treatment_time="start",
+        entity="entity",
+        time="time",
+        options=DIDOptions(**options),
+    ).fit()
+
+
 # 手法（と、結果の形が変わるオプション）ごとの、受け付ける`cov_type`の全体。
 # `test_cov_types_cover_every_value_the_option_accepts`が、パッケージが受け付ける値と
 # 食い違うと失敗する（`cov_type`を足したら、ここにも足す）。
@@ -158,6 +172,7 @@ COV_TYPES_BY_METHOD = {
     "fe-gmm-two-way": ("classical", "hc1", "hc2", "hc3", "cluster", "dk"),
     "re": ("classical", "hc1", "hc2", "hc3", "cluster", "dk"),
     "re-two-way": ("classical", "hc1", "hc2", "hc3", "cluster", "dk"),
+    "did": ("robust", "cluster"),
 }
 
 # 手法ごとの、`cov_type`以外の固定のオプション。
@@ -183,6 +198,7 @@ METHOD_OPTIONS = {
     "fe-gmm-two-way": (_fe_iv_gmm, {"two_way": True}),
     "re": (_re, {}),
     "re-two-way": (_re, {"two_way": True}),
+    "did": (_did, {}),
 }
 
 # `cov_type`が列を要求するときに足すオプション（HACは重複のない順序列、DKは時点列）。

@@ -102,6 +102,21 @@ fn to_param_value(ty: ParamType, value: &Bound<'_, PyAny>) -> PyResult<ParamValu
     })
 }
 
+/// 段階の補助値を、`params`の同名の値で埋める。
+#[cfg(debug_assertions)]
+fn fill_stage_values<const N: usize>(
+    params: &Bound<'_, PyDict>,
+    values: [(&str, &mut String); N],
+) -> PyResult<()> {
+    for (name, value) in values {
+        *value = params
+            .get_item(name)?
+            .ok_or_else(|| PyValueError::new_err(format!("stage needs {name}")))?
+            .extract()?;
+    }
+    Ok(())
+}
+
 #[cfg(debug_assertions)]
 fn stage_from_params(name: &str, params: &Bound<'_, PyDict>) -> PyResult<Stage> {
     let mut stage = Stage::samples()
@@ -120,6 +135,19 @@ fn stage_from_params(name: &str, params: &Bound<'_, PyDict>) -> PyResult<Stage> 
                 .get_item("test")?
                 .ok_or_else(|| PyValueError::new_err("stage needs test"))?
                 .extract()?;
+        }
+        Stage::PropensityScoreModel { cohort, time } => {
+            fill_stage_values(params, [("cohort", cohort), ("time", time)])?;
+        }
+        Stage::OutcomeRegression {
+            group,
+            cohort,
+            time,
+        } => {
+            fill_stage_values(
+                params,
+                [("group", group), ("cohort", cohort), ("time", time)],
+            )?;
         }
         _ => {}
     }

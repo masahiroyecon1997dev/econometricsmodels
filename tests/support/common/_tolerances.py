@@ -1,7 +1,7 @@
 """数値比較の許容誤差（値）の集約。
 
 系統別の辞書（`_tolerances_linear.py`・`_tolerances_nonlinear.py`・
-`_tolerances_iv.py`・`_tolerances_panel.py`・横断テスト用の
+`_tolerances_iv.py`・`_tolerances_panel.py`・`_tolerances_causal.py`・横断テスト用の
 `_tolerances_cross_method.py`）を結合した単一の`TOLERANCES`を
 公開する。テストは`from _tolerances import TOLERANCES`で参照し、
 `TOLERANCES["ols_reference"]`のようにテストファイル名の接頭辞で引く。
@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from _tolerances_causal import CAUSAL_TOLERANCES
 from _tolerances_cross_method import CROSS_METHOD_TOLERANCES
 from _tolerances_iv import IV_TOLERANCES
 from _tolerances_linear import LINEAR_TOLERANCES
@@ -42,4 +43,5 @@ TOLERANCES: dict[str, dict[str, float]] = _merge(
     IV_TOLERANCES,
     PANEL_TOLERANCES,
     CROSS_METHOD_TOLERANCES,
+    CAUSAL_TOLERANCES,
 )

@@ -84,6 +84,11 @@ nav:
               - Usage: usage/fe_iv.md
               - Options and results: api/fe_iv.md
               - Definitions: methods/fe_iv.md
+      - Causal inference:
+          - DID:
+              - Usage: usage/did.md
+              - Options and results: api/did.md
+              - Definitions: methods/did.md
   - Guides:
       - Arguments and options: guide/api-conventions.md
       - Accepted data: guide/accepted-data.md

@@ -80,8 +80,10 @@ Every method's results share these fields (except where the table says otherwise
 | `cov_params` | Covariance matrix of the coefficients under `cov_type`: a `dict` of `dict`s keyed by coefficient name on both axes (Tobit also has `"sigma"` as the last row and column; OrderedLogit and OrderedProbit have their cutpoints after the coefficients) |
 | `param_names` | The coefficient names, in order (`"const"` first when there is an intercept; Tobit ends with `"sigma"`, and OrderedLogit and OrderedProbit end with their cutpoints) |
 | `stat_dist`, `stat_df` | The distribution behind `test_stats` and `p_values` (`"t"` or `"normal"`) and its degrees of freedom (`None` for the normal distribution) |
-| `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom (`df_resid` is `None` in the two-step Heckman estimator) |
-| `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV and FEIV; `None` in the two-step Heckman estimator, which has no likelihood) |
+| `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom (`df_resid` is `None` in the two-step Heckman estimator, and DID has no `df_resid`) |
+| `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV, FEIV and DID; `None` in the two-step Heckman estimator, which has no likelihood) |
+
+`DID` has a single coefficient key, `"att"`, the overall effect; its other effects are [tables](usage/did.md#reading-the-results).
 
 The remaining fields depend on the method (for example `r_squared` for OLS, `lr_statistic` for Logit, `hausman_statistic` for RE). They are grouped by purpose at the top of each results class on the method's *Options and results* page.
 
@@ -114,10 +116,11 @@ Methods with extra inputs add arguments:
 - `WLS` takes `weight`.
 - `Heckman` takes `selected`, the selection indicator, and `x_select`, the explanatory variables of the selection equation, in addition to `x`.
 - The panel models `FE`, `FEIV` and `RE` take `effects`, a list of columns: the entity first, then the time period (`FE` and `FEIV` accept up to five, `RE` up to two). `FEIV` takes `x_exog`, `x_endog` and `instruments` as well.
+- `DID` takes `treated`, `treatment_time`, `entity` and `time` in place of `x`.
 
 Columns that define the model are arguments; everything optional, including optional columns such as `cluster`, goes in the options object. [Arguments and options](guide/api-conventions.md) gives the rule and lists the arguments of every model.
 
-The default `cov_type` is `"classical"` in every model. For panel data, classical standard errors are typically too small, so consider `cov_type="cluster"` with `cluster`. The *Options at a glance* table on each method's *Options and results* page lists the available types.
+The default `cov_type` is `"classical"` in every model except `DID`, where it is `"robust"`. For panel data, classical standard errors are typically too small, so consider `cov_type="cluster"` with `cluster`. The *Options at a glance* table on each method's *Options and results* page lists the available types.
 
 ## Handling errors
 

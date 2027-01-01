@@ -202,7 +202,8 @@ def make_frame(seed: int = 7) -> pl.DataFrame:
 
     `y`（連続）・`y01`（二値）・`yc`（0で左打ち切り）・`yo`（`y`の四分位で区切った1〜4の
     順序カテゴリ。整数）・`s`（選択の指示）・`ys`（`s`が偽の行がnullの`y`）・`x1`・`x2`・操作変数`z`/`z2`・
-    重み`w`・`entity`・`t`（時点0..5）・`cluster`（10グループ）を含む。
+    重み`w`・`entity`・`t`（時点0..5）・`cluster`（10グループ）と、DID用の処置群の指示`d`・
+    処置時点`start`（`entity % 3`が0の個体は処置されず、1は時点3、2は時点4から）を含む。
     """
     rng = np.random.default_rng(seed)
     x1 = rng.normal(0.0, 1.0, N)
@@ -229,4 +230,6 @@ def make_frame(seed: int = 7) -> pl.DataFrame:
     return frame.with_columns(
         pl.Series("s", selected),
         ys=pl.when(pl.lit(pl.Series(selected))).then(pl.col("y")),
+        d=(pl.col("entity") % 3 > 0).cast(pl.Int64),
+        start=pl.when(pl.col("entity") % 3 > 0).then(2 + pl.col("entity") % 3),
     )

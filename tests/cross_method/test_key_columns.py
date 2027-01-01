@@ -24,12 +24,14 @@ from _dtype_helpers import (
 from _errors import approx_param, raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -140,6 +142,16 @@ CLUSTER_FITS = {
     "RE": lambda d: RE(
         d, "y", ["x1"], ["entity"], options=REOptions(**CLUSTER)
     ).fit(),
+    # `cluster`は個体内で変わるので、反復クロスセクションにする。
+    "DID": lambda d: DID(
+        d,
+        "y",
+        "d",
+        "start",
+        None,
+        "t",
+        options=DIDOptions(repeated_cross_section=True, **CLUSTER),
+    ).fit(),
 }
 
 ENTITY_FITS = {
@@ -161,7 +173,26 @@ ENTITY_FITS = {
         options=FEIVOptions(estimator="gmm"),
     ).fit(),
     "RE": lambda d: RE(d, "y", ["x1"], ["entity"]).fit(),
+    "DID": lambda d: DID(d, "y", "d", "start", "entity", "t").fit(),
 }
+
+
+def _did_by_time(d: pl.DataFrame) -> object:
+    """`treatment_time`は`time`と同じdtypeが要るので、差し替えられた`t`の値から作り直す。
+
+    入れ子のdtype（`List`等）の`t`では作り直さない。`time`が先に拒否されるので`start`は読まれず、
+    欠損を含む入れ子の列は取り込み自体が失敗しうる。
+    """
+    if not d["t"].dtype.is_nested():
+        start = (
+            pl.when(pl.col("start") == 3)
+            .then(pl.col("t").get(3))
+            .when(pl.col("start") == 4)
+            .then(pl.col("t").get(4))
+        )
+        d = d.with_columns(start=start)
+    return DID(d, "y", "d", "start", "entity", "t").fit()
+
 
 TIME_FITS = {
     "FE.effects_time": lambda d: FE(d, "y", ["x1"], ["entity", "t"]).fit(),
@@ -210,6 +241,7 @@ TIME_FITS = {
         ["entity"],
         options=REOptions(cov_type="dk", dk_time="t"),
     ).fit(),
+    "DID.time": _did_by_time,
 }
 
 # 同一性だけのキーに使えないdtype / 時点のキーに使えないdtypeと、メッセージ中の呼び名。
@@ -369,7 +401,7 @@ def test_unsupported_dtype_as_entity_raises(frame, method, dtype, label):
         ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
         column="entity",
         dtype=label,
-        argument="effects",
+        argument=_key_argument("entity", method),
         data_argument="data",
     ):
         ENTITY_FITS[method](df)
@@ -502,11 +534,13 @@ NULL_KEY_CASES = [
 
 
 def _key_argument(column, method):
-    """キー列`column`を渡した引数名（時点の列は、手法によって`effects`か`dk_time`）。"""
+    """キー列`column`を渡した引数名（時点の列は、手法によって`effects`・`dk_time`・`time`）。"""
     if column == "entity":
-        return "effects"
+        return "entity" if method.startswith("DID") else "effects"
     if column != "t":
         return column
+    if method.startswith("DID"):
+        return "time"
     return "dk_time" if method.endswith("dk_time") else "effects"
 
 
@@ -956,7 +990,7 @@ def test_datetime_with_time_zone_is_rejected_as_entity(frame, method):
         ErrorCode.COLUMN_TIMEZONE_NOT_SUPPORTED,
         column="entity",
         time_zone="UTC",
-        argument="effects",
+        argument=_key_argument("entity", method),
         data_argument="data",
     ):
         ENTITY_FITS[method](_aware(frame, "entity"))

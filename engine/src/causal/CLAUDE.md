@@ -1,0 +1,32 @@
+# engine/src/causal/ 実装ノート（DID）
+
+このファイルは `engine/src/causal/` 配下のファイルを読み書きするときだけ自動ロードされる。
+
+## モジュール構成
+
+- `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`doubly_robust`・`aggregate`・`cov`・`fit`・`options`・`pre_trend`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
+
+## 入力の契約
+
+- **抽出の単位は、パネルが個体、反復クロスセクションが行。個体数を前提にした添字を行に使わない（`DidInput::unit_of`を通す）**: `cohorts`・影響関数・クラスターのコードはすべて単位ごと。
+- **パネルを個体×時点の密な配列にしない**: 時点の列の指定を誤ると個体数×時点の数が行数の2乗の規模になる。
+- **`time`と`treatment_time`は、大小が時間順になる同じ尺度の整数で渡す。順序のない型（文字列等）の順位は、2列の値を合わせた集合で付ける**: 列ごとに順位を付けると、処置時点が黙って別の期に対応する。
+- **`fit`の指定（対照群・予期の期数・クラスター）に依存する検査は`fit`に、データだけで決まる検査は`DidInput::new`に置く**: 基準期の有無は予期の期数で変わる。
+
+## 推定
+
+- **群をまたぐ平均の標準誤差には、群の構成比を推定した分を足す（`Aggregator::by_cohort_size`）**: 群内のばらつきだけだと過小になる。回帰ガード: `different_cohort_effects_leave_the_uncertainty_of_the_weights`。
+- **クラスターがある場合、構成比の項は単位ごとに足さず、`件数 × 項`をクラスターごとに合計してから最後の単位に1回足す**: 項が打ち消し合うとき、単位ごとの加算の丸め誤差は件数とともに増える。回帰ガード: `the_weight_term_stays_zero_up_to_rounding_with_large_cohorts_in_one_cluster`。
+- **影響関数を`個体数×(g,t)の数`の行列として持たない。`Comparison`の要約から必要なときに組み立てる**: 群と時点が多いと、密な行列は数GBになる。
+- **クラスターの和は、行ごとのコードを個体ごとに絞って（`GroupCodes::select_rows`）から`cluster_meat`に渡す**: 影響関数は個体ごとの値なので、行ごとのコードのまま渡すと長さと単位が食い違う。
+- **標準誤差が0かどうかを`== 0.0`で判定しない（`cov::inference`を通す）**: 群と対照がそれぞれ1クラスターのとき等は数学的に0だが、丸めで`1e-16`程度になり、p値0の推論を黙って返す。回帰ガード: `a_cluster_variance_that_is_zero_up_to_rounding_gives_no_inference`。
+- **群の平均は偏差の和で補正する（単純な加算の平均に戻さない）。しきい値に件数を掛けない**: 単純な加算の誤差は件数とともに増え、大きいセルで0の判定をすり抜ける。件数を掛けたしきい値は、値が大きくばらつきが小さいデータの正しい標準誤差を落とす。回帰ガード: `large_constant_cells_give_no_inference`・`a_tiny_relative_variation_in_large_cells_is_still_tested`。
+- **小標本の補正（`cluster_correction`）を掛けない**: 他の手法と異なる。回帰ガード: `did/fit/tests/reference.rs`。
+
+## 共変量（二重頑健推定、`did/doubly_robust.rs`）
+
+- **傾向スコアの打ち切りは対照の重みを0にするだけで、ロジットと回帰の推定から除かない**: `DRDID`と値が一致しなくなる。回帰ガード: `controls_with_extreme_propensity_scores_are_trimmed`。
+- **反復クロスセクションの影響関数は、処置群の回帰を推定した分も入れる**: パネルと違って処置群の回帰が効果に入り、抜くと標準誤差だけが合わなくなる。回帰ガード: `a_repeated_cross_section_matches_did`。
+- **ロジットと回帰は、元の尺度ではなく比較ごとに中心と尺度をそろえた共変量で行う**: 値は一次変換に依らないが、平均の大きい列は桁落ちする。回帰ガード: `shifting_and_rescaling_the_covariates_does_not_change_the_estimates`。
+- **影響関数の回帰の方向は`Z'Z`を作って解かず、QRの`R`で解く**: 条件数が2乗になり、ほぼ共線な共変量で標準誤差だけが黙って崩れる。回帰ガード: `nearly_collinear_covariates_among_the_controls_keep_the_std_error_accurate`。
+- **ロジットの`NonConvergence`をそのまま返さない（`PropensityScoreNotConverged`にする）**: `NOT_CONVERGED`の`hint`は`max_iter`を案内するが、DIDにその指定はない。

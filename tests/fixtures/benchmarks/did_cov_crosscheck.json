@@ -1,0 +1,217 @@
+{
+  "synthetic": {
+    "two_by_two": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.179637996996987
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0949904730215913
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.179637996996987
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0949904730215913
+            }
+          }
+        }
+      }
+    },
+    "common_timing": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.123509269748514
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0871598800430591
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.123509269748514
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0871598800430591
+            }
+          }
+        }
+      }
+    },
+    "rcs_common_timing": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.217950362265926
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.108460129576165
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.217950362265926
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.108460129576165
+            }
+          }
+        }
+      }
+    }
+  },
+  "wooldridge": {
+    "kielmc": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 73644070.2692683
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 5103150.71572968
+            }
+          }
+        }
+      },
+      "never_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 73644070.2692683
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 5103150.71572968
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 73644070.2692683
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 5103150.71572968
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 73644070.2692683
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 5103150.71572968
+            }
+          }
+        }
+      }
+    },
+    "injury_ky": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0047551271989257
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.000733324169763784
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0047551271989257
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.000733324169763784
+            }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "method": "did",
+    "primary_reference": "fixest",
+    "purpose": "DIDの全体ATTの分散（did_crosscheck.jsonと同じ木の葉）。",
+    "source_fixture": "did_crosscheck.json",
+    "generated_at": "2027-01-01T05:54:10.238064+00:00",
+    "fixest_version": "0.14.2",
+    "r_version": "R version 4.5.3 (2026-03-11)"
+  }
+}

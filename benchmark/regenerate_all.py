@@ -42,6 +42,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from fnmatch import fnmatch
 from pathlib import Path
 
+from benchmark.causal.freeze import freeze as _freeze_causal
 from benchmark.common import DATA_DIR
 from benchmark.iv.freeze import freeze as _freeze_iv
 from benchmark.linear.freeze import freeze as _freeze_linear
@@ -155,11 +156,15 @@ _FIXTURE_MODULES = [
     "benchmark.panel.fixtures.generate_fe_iv_gmm_cue_c_statistic_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_c_statistic_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_ivreg2r_crosscheck_fixtures",
+    "benchmark.causal.fixtures.generate_did_fixtures",
+    "benchmark.causal.fixtures.generate_did_crosscheck_fixtures",
+    "benchmark.causal.fixtures.generate_did_dr_crosscheck_fixtures",
 ]
 
 
 # 時間のかかる生成スクリプト。並列実行で最後に長い1本が残らないように、先に始める。
 _SLOWEST = (
+    "did",
     "re_variance_method",
     "ordered_logit",
     "re_crosscheck",
@@ -206,12 +211,13 @@ def select_modules(patterns: list[str]) -> list[str]:
 
 
 def regenerate_datasets() -> None:
-    """3系統の合成データセットを `tests/fixtures/benchmarks/data/` へ凍結する。"""
+    """全系統の合成データセットを `tests/fixtures/benchmarks/data/` へ凍結する。"""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     _freeze_linear(DATA_DIR)
     _freeze_nonlinear(DATA_DIR)
     _freeze_iv(DATA_DIR)
     _freeze_panel(DATA_DIR)
+    _freeze_causal(DATA_DIR)
     print(f"[ok] frozen datasets -> {DATA_DIR}")
 
 

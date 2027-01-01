@@ -60,6 +60,7 @@ mod test_support;
 
 pub use fitted::LogitFitted;
 pub use input::LogitInput;
+pub(crate) use model::logistic;
 pub use problem::LogitProblem;
 
 /// Logitの推定結果。`fit`でのバリデーション・最適化・`cov_type`に応じたSE計算・

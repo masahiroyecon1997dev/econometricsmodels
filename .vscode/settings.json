@@ -10,6 +10,7 @@
     "tests/support/nonlinear",
     "tests/support/iv",
     "tests/support/panel",
+    "tests/support/causal",
     "tests/support/cross_method"
   ],
   "r.lsp.enabled": false

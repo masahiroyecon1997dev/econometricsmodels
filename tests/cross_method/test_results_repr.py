@@ -20,12 +20,14 @@ import pytest
 from _assertions import assert_close
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     FEIVOptions,
     FEOptions,
     Heckman,
@@ -163,7 +165,19 @@ def _re(df, **options):
     ).fit()
 
 
-# 手法の順は linear → nonlinear → iv → panel。
+def _did(df, **options):
+    return DID(
+        df,
+        y="y",
+        treated="d",
+        treatment_time="start",
+        entity="entity",
+        time="time",
+        options=DIDOptions(**options),
+    ).fit()
+
+
+# 手法の順は linear → nonlinear → iv → panel → causal。
 FITS = {
     "OLSResults": _ols,
     "WLSResults": _wls,
@@ -178,6 +192,7 @@ FITS = {
     "FEResults": _fe,
     "FEIVResults": _fe_iv,
     "REResults": _re,
+    "DIDResults": _did,
 }
 
 RESULTS = [
@@ -353,6 +368,11 @@ COV_TYPE_CASES = {
     "iv-hc1": (_iv, {"cov_type": "hc1"}, "hc1"),
     "fe-dk": (_fe, {"cov_type": "dk", "dk_time": "time"}, "dk"),
     "re-hc1": (_re, {"cov_type": "hc1"}, "hc1"),
+    "did-cluster": (
+        _did,
+        {"cov_type": "cluster", "cluster": "entity"},
+        "cluster",
+    ),
 }
 
 

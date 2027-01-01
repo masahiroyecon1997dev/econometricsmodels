@@ -68,8 +68,8 @@
   how your numbers were checked (see
   [Numerical verification](#numerical-verification)).
 - Projects that use more than one method over time — the same interface
-  covers linear, discrete-choice, IV, and panel models today, with more on
-  the way (see [Implemented models](#implemented-models)).
+  covers linear, discrete-choice, IV, panel and difference-in-differences
+  models today, with more on the way (see [Implemented models](#implemented-models)).
 - Already working in polars, where handing data to the Rust core through
   Arrow avoids unnecessary conversion overhead.
 
@@ -232,9 +232,11 @@ Currently implemented:
 - IV (2SLS, GMM, LIML, k-class)
 - FE (fixed effects), FEIV (fixed effects two-stage least squares or GMM),
   RE (random effects)
+- DID (difference-in-differences with single or staggered treatment timing,
+  Callaway and Sant'Anna)
 
 More methods are planned, including further discrete-choice models and
-causal inference designs. What is planned or in progress, and in what
+other causal inference designs. What is planned or in progress, and in what
 order, is tracked in
 [GitHub Issues](https://github.com/masahiroyecon1997dev/econometricsmodels/issues).
 
@@ -270,6 +272,7 @@ model tests — for each supported covariance type.
 | FEIV<sup>3</sup> | R `fixest` (`feols` with instruments) | linearmodels `IV2SLS` with dummy variables, R `plm`, R `ivDiag` | 1e-8 / 1e-8 |
 | FEIV (`estimator="gmm"`)<sup>4</sup> | linearmodels `IVGMM` on within-transformed data | R `momentfit` on within-transformed data, FE-2SLS references (`fixest`, `plm`) | 1e-8 / 1e-8 |
 | RE<sup>1</sup> | linearmodels `RandomEffects`, R `plm` | R `plm`, statsmodels `OLS` and `GLS` | 1e-8 / 1e-8 |
+| DID | R `did`; R `DRDID` for unbalanced panels | R `fixest` event study (one treatment date, no covariates); `differences` and `diff-diff` with covariates | 1e-8 / 1e-8 (1e-6 for the primary with covariates; see the verification page) |
 
 <sup>1</sup> For FE and RE, linearmodels covers only classical and HC1
 standard errors. Its cluster and Driscoll-Kraay standard errors use

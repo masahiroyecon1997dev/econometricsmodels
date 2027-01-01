@@ -128,6 +128,23 @@ pub enum ErrorCode {
     AmemiyaRequiresWithinVariation,
     NonPositiveIdiosyncraticVariance,
     VarianceComponentsMomentsSingular,
+    TreatmentIndicatorNotBinary,
+    TreatedGroupEmpty,
+    ColumnVariesWithinEntity,
+    TreatmentTimeAfterLastPeriod,
+    TimeDuplicatedWithinEntity,
+    TreatedObservationsWithoutBasePeriod,
+    NeverTreatedGroupEmpty,
+    PostTreatmentEffectsNotEstimable,
+    PreTrendPeriodsEmpty,
+    PreTrendCoefficientsAllExcluded,
+    PreTrendCovarianceSingular,
+    PropensityScoreControlsAllTrimmed,
+    PropensityScoreNotConverged,
+    RepeatedCrossSectionRequired,
+    TreatmentTimeDtypeMismatch,
+    RelativeTimeValuesUnsupported,
+    AnticipationNegative,
 }
 
 impl ErrorCode {
@@ -247,6 +264,23 @@ impl ErrorCode {
         Self::AmemiyaRequiresWithinVariation,
         Self::NonPositiveIdiosyncraticVariance,
         Self::VarianceComponentsMomentsSingular,
+        Self::TreatmentIndicatorNotBinary,
+        Self::TreatedGroupEmpty,
+        Self::ColumnVariesWithinEntity,
+        Self::TreatmentTimeAfterLastPeriod,
+        Self::TimeDuplicatedWithinEntity,
+        Self::TreatedObservationsWithoutBasePeriod,
+        Self::NeverTreatedGroupEmpty,
+        Self::PostTreatmentEffectsNotEstimable,
+        Self::PreTrendPeriodsEmpty,
+        Self::PreTrendCoefficientsAllExcluded,
+        Self::PreTrendCovarianceSingular,
+        Self::PropensityScoreControlsAllTrimmed,
+        Self::PropensityScoreNotConverged,
+        Self::RepeatedCrossSectionRequired,
+        Self::TreatmentTimeDtypeMismatch,
+        Self::RelativeTimeValuesUnsupported,
+        Self::AnticipationNegative,
     ];
 
     /// 公開される識別子（例: `"COLUMN_NOT_FOUND"`）。
@@ -375,6 +409,25 @@ impl ErrorCode {
             Self::AmemiyaRequiresWithinVariation => "AMEMIYA_REQUIRES_WITHIN_VARIATION",
             Self::NonPositiveIdiosyncraticVariance => "NON_POSITIVE_IDIOSYNCRATIC_VARIANCE",
             Self::VarianceComponentsMomentsSingular => "VARIANCE_COMPONENTS_MOMENTS_SINGULAR",
+            Self::TreatmentIndicatorNotBinary => "TREATMENT_INDICATOR_NOT_BINARY",
+            Self::TreatedGroupEmpty => "TREATED_GROUP_EMPTY",
+            Self::ColumnVariesWithinEntity => "COLUMN_VARIES_WITHIN_ENTITY",
+            Self::TreatmentTimeAfterLastPeriod => "TREATMENT_TIME_AFTER_LAST_PERIOD",
+            Self::TimeDuplicatedWithinEntity => "TIME_DUPLICATED_WITHIN_ENTITY",
+            Self::TreatedObservationsWithoutBasePeriod => {
+                "TREATED_OBSERVATIONS_WITHOUT_BASE_PERIOD"
+            }
+            Self::NeverTreatedGroupEmpty => "NEVER_TREATED_GROUP_EMPTY",
+            Self::PostTreatmentEffectsNotEstimable => "POST_TREATMENT_EFFECTS_NOT_ESTIMABLE",
+            Self::PreTrendPeriodsEmpty => "PRE_TREND_PERIODS_EMPTY",
+            Self::PreTrendCoefficientsAllExcluded => "PRE_TREND_COEFFICIENTS_ALL_EXCLUDED",
+            Self::PreTrendCovarianceSingular => "PRE_TREND_COVARIANCE_SINGULAR",
+            Self::PropensityScoreControlsAllTrimmed => "PROPENSITY_SCORE_CONTROLS_ALL_TRIMMED",
+            Self::PropensityScoreNotConverged => "PROPENSITY_SCORE_NOT_CONVERGED",
+            Self::RepeatedCrossSectionRequired => "REPEATED_CROSS_SECTION_REQUIRED",
+            Self::TreatmentTimeDtypeMismatch => "TREATMENT_TIME_DTYPE_MISMATCH",
+            Self::RelativeTimeValuesUnsupported => "RELATIVE_TIME_VALUES_UNSUPPORTED",
+            Self::AnticipationNegative => "ANTICIPATION_NEGATIVE",
         }
     }
 
@@ -428,7 +481,9 @@ pub struct ErrorSpec {
 /// 文脈句が使う補助値（`endog_name`等）はバリアントのフィールドとして持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stage {
-    FirstStage { endog_name: String },
+    FirstStage {
+        endog_name: String,
+    },
     SecondStage,
     WuHausmanRegression,
     WithinRegression,
@@ -440,9 +495,20 @@ pub enum Stage {
     PooledRegression,
     QuasiDemeanedRegression,
     HausmanRegression,
-    DiagnosticAuxiliaryRegression { test: String },
+    DiagnosticAuxiliaryRegression {
+        test: String,
+    },
     SelectionEquation,
     OutcomeEquation,
+    PropensityScoreModel {
+        cohort: String,
+        time: String,
+    },
+    OutcomeRegression {
+        group: String,
+        cohort: String,
+        time: String,
+    },
 }
 
 impl Stage {
@@ -465,6 +531,8 @@ impl Stage {
             Self::DiagnosticAuxiliaryRegression { .. } => "DIAGNOSTIC_AUXILIARY_REGRESSION",
             Self::SelectionEquation => "SELECTION_EQUATION",
             Self::OutcomeEquation => "OUTCOME_EQUATION",
+            Self::PropensityScoreModel { .. } => "PROPENSITY_SCORE_MODEL",
+            Self::OutcomeRegression { .. } => "OUTCOME_REGRESSION",
         }
     }
 
@@ -497,6 +565,12 @@ impl Stage {
             }
             Self::SelectionEquation => r#"In the selection equation: "#,
             Self::OutcomeEquation => r#"In the outcome equation: "#,
+            Self::PropensityScoreModel { .. } => {
+                r#"In the propensity score model for cohort '{cohort}' at time '{time}': "#
+            }
+            Self::OutcomeRegression { .. } => {
+                r#"In the outcome regression of the {group} units for cohort '{cohort}' at time '{time}': "#
+            }
         }
     }
 
@@ -523,6 +597,15 @@ impl Stage {
             },
             Self::SelectionEquation,
             Self::OutcomeEquation,
+            Self::PropensityScoreModel {
+                cohort: String::new(),
+                time: String::new(),
+            },
+            Self::OutcomeRegression {
+                group: String::new(),
+                cohort: String::new(),
+                time: String::new(),
+            },
         ]
     }
 
@@ -546,6 +629,19 @@ impl Stage {
             Self::HausmanRegression => Vec::new(),
             Self::SelectionEquation => Vec::new(),
             Self::OutcomeEquation => Vec::new(),
+            Self::PropensityScoreModel { cohort, time } => vec![
+                ("cohort", ParamValue::Str(cohort.clone())),
+                ("time", ParamValue::Str(time.clone())),
+            ],
+            Self::OutcomeRegression {
+                group,
+                cohort,
+                time,
+            } => vec![
+                ("group", ParamValue::Str(group.clone())),
+                ("cohort", ParamValue::Str(cohort.clone())),
+                ("time", ParamValue::Str(time.clone())),
+            ],
             Self::DiagnosticAuxiliaryRegression { test } => {
                 vec![("test", ParamValue::Str(test.clone()))]
             }
@@ -3349,6 +3445,444 @@ pub static CATALOG: &[ErrorSpec] = &[
         ),
         stage_allowed: false,
     },
+    ErrorSpec {
+        code: ErrorCode::TreatmentIndicatorNotBinary,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "value",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"The treatment indicator at row {row} (0-based) of column '{column}' (given as {argument}) in {data_argument} must be 0 or 1, got {value}."#,
+        hint: Some(
+            r#"Code the treatment indicator as 0 and 1, for example by casting a boolean column to an integer."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatedGroupEmpty,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} marks no observation as treated, so there is no treatment effect to estimate."#,
+        hint: Some(r#"Use data that contain treated observations."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::ColumnVariesWithinEntity,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} must have one value within each entity, but the value changes at row {row} (0-based)."#,
+        hint: Some(r#"Make column '{column}' constant within each entity."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatmentTimeAfterLastPeriod,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "selected",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "count",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {count} value(s) after the last time period in the data, the first at row {row} (0-based)."#,
+        hint: Some(
+            r#"Set column '{selected}' to 0 and leave column '{column}' missing for observations not treated within the data."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TimeDuplicatedWithinEntity,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} repeats a time period within an entity at row {row} (0-based)."#,
+        hint: Some(r#"Remove rows until each entity has one row per time period."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatedObservationsWithoutBasePeriod,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "count",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "anticipation",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {count} treated observation(s) that start treatment too early, the first at row {row} (0-based): no time period comes before the treatment and its {anticipation} anticipation period(s)."#,
+        hint: Some(r#"Remove those rows."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::NeverTreatedGroupEmpty,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} marks every observation as treated, so there are no never treated observations to use as controls with control_group="never_treated"."#,
+        hint: Some(r#"Add observations that are never treated to the data."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PostTreatmentEffectsNotEstimable,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"No group in column '{column}' (given as {argument}) in {data_argument} has a time period after the start of treatment in which it can be compared with controls, so no treatment effect can be estimated."#,
+        hint: Some(
+            r#"Use data in which a treated group and controls are both observed before and after the treatment starts."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PreTrendPeriodsEmpty,
+        class: ErrorClass::Validation,
+        params: &[],
+        message: r#"The pre-trend test has nothing to test: no treated group can be compared with controls in a time period before its base period."#,
+        hint: Some(
+            r#"Use data with more time periods before the treatment starts, or set a smaller anticipation."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PreTrendCoefficientsAllExcluded,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "relative_times",
+                ty: ParamType::StrList,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "mixed_relative_times",
+                ty: ParamType::StrList,
+                in_text: false,
+            },
+            ParamSpec {
+                name: "zero_std_error_relative_times",
+                ty: ParamType::StrList,
+                in_text: false,
+            },
+        ],
+        message: r#"Every pre-treatment coefficient of the event study was left out of the pre-trend test: each of relative time(s) {relative_times} either averages anticipation periods or has a standard error of zero."#,
+        hint: Some(r#"Check these relative times in event_study."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PreTrendCovarianceSingular,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "n_coefficients",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_units",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The covariance matrix of the pre-trend test is singular for {n_coefficients} coefficient(s) with {n_units} sampling unit(s), which are clusters with cov_type="cluster" and otherwise entities or observations."#,
+        hint: Some(
+            r#"Use data with more clusters, entities, or observations, or check for time periods with repeated outcomes."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PropensityScoreControlsAllTrimmed,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "cohort",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "time",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"The effect of cohort '{cohort}' at time '{time}' cannot be estimated: in at least one of the two periods compared, every control unit has a propensity score of at least 0.995 and is trimmed."#,
+        hint: Some(
+            r#"Add control units that resemble the treated units, or remove covariates that almost separate the two groups."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PropensityScoreNotConverged,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "cohort",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "time",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_iter",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The propensity score model for cohort '{cohort}' at time '{time}' did not converge after {n_iter} iteration(s)."#,
+        hint: Some(
+            r#"Remove covariates that almost separate the treated units from the control units."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::RepeatedCrossSectionRequired,
+        class: ErrorClass::Validation,
+        params: &[],
+        message: r#"entity is None, and data without an entity column are estimated only with repeated_cross_section=True."#,
+        hint: Some(r#"Pass the entity column as entity, or set repeated_cross_section=True."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatmentTimeDtypeMismatch,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "dtype",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "time_column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "time_dtype",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has dtype {dtype}, but the time column '{time_column}' has dtype {time_dtype}. These columns are compared, so they need the same dtype, including the time unit of a Datetime and the categories of an Enum."#,
+        hint: Some(r#"Make the dtypes match, for example by casting one column."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::RelativeTimeValuesUnsupported,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "dtype",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"relative_time="values" counts time from the values of column '{column}' (given as {argument}) in {data_argument}, which needs integers whose differences fit in a signed 64-bit integer. The column has dtype {dtype}."#,
+        hint: Some(r#"Use an integer time column, or set relative_time="periods"."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::AnticipationNegative,
+        class: ErrorClass::Validation,
+        params: &[ParamSpec {
+            name: "value",
+            ty: ParamType::Int,
+            in_text: true,
+        }],
+        message: r#"anticipation is a number of periods and must be 0 or more, got {value}."#,
+        hint: Some(r#"Use 0, or a positive number of periods."#),
+        stage_allowed: false,
+    },
 ];
 
 #[cfg(test)]
@@ -3488,6 +4022,15 @@ mod tests {
             },
             Stage::SelectionEquation,
             Stage::OutcomeEquation,
+            Stage::PropensityScoreModel {
+                cohort: "2015".into(),
+                time: "2016".into(),
+            },
+            Stage::OutcomeRegression {
+                group: "control".into(),
+                cohort: "2015".into(),
+                time: "2016".into(),
+            },
         ]
     }
 
@@ -3555,7 +4098,7 @@ mod tests {
                 "as_str does not match the variant name"
             );
         }
-        assert_eq!(all_stages().len(), 15, "all_stages() must list every Stage");
+        assert_eq!(all_stages().len(), 17, "all_stages() must list every Stage");
         for stage in all_stages() {
             let debug = format!("{stage:?}");
             let name = debug.split([' ', '{']).next().unwrap_or("");

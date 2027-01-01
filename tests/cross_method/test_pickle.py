@@ -75,6 +75,7 @@ TRANSIENT = frozenset(
         "KleibergenPaapOutput",
         "EffectiveFOutput",
         "CStatisticOutput",
+        "PreTrendTestOutput",
     }
 )
 
@@ -168,6 +169,25 @@ def _heckman_raw(**options):
         "s",
         ["x1", "z"],
         _lib.HeckmanOptions(**options),
+    )
+
+
+def _did_raw() -> object:
+    """後半6個体が時点3から処置のDIDの結果。時点の値が`Date`の列を持つ。"""
+    treated = pl.col("entity") >= 4
+    frame = _frame().with_columns(
+        d=treated.cast(pl.Int64),
+        t=pl.date(2000 + pl.col("t"), 1, 1),
+        adopt=pl.when(treated).then(pl.date(2003, 1, 1)),
+    )
+    return _lib.fit_did(
+        frame,
+        "y",
+        "d",
+        "adopt",
+        "entity",
+        "t",
+        _lib.DIDOptions(cov_type="cluster", cluster="entity"),
     )
 
 
@@ -337,6 +357,17 @@ SAMPLES = {
     ),
     # 頑健な共分散は、1段目の`V_γ`と`γ`のブロックが違う。
     "HeckmanResult": lambda: _heckman_raw(cov_type="hc0"),
+    "DIDOptions": lambda: _lib.DIDOptions(
+        cov_type="cluster",
+        confidence_level=0.9,
+        cluster="entity",
+        covariates=["x1"],
+        control_group="not_yet_treated",
+        anticipation=1,
+        relative_time="values",
+        repeated_cross_section=True,
+    ),
+    "DIDResult": lambda: _did_raw(),
     "MarginalEffectsResult": lambda: _logit_raw().marginal_effects(),
     "CategoryMarginalEffectsResult": lambda: (
         _ordered_logit_raw().marginal_effects()
@@ -1175,14 +1206,15 @@ def test_restore_checks_the_type_of_every_field(
             _lib._restore_pickled(kind, version, broken)
 
 
-# 係数の分散共分散行列（`cov_params`）を状態に持たない結果クラス。推定量の結果ではなく、
-# 検定・限界効果の結果なので係数の共分散行列を持たない。
+# 係数の分散共分散行列（`cov_params`）を状態に持たない結果クラス。検定・限界効果の結果は
+# 係数の共分散行列を持たず、`DIDResult`は全体ATTの分散を標準誤差から作る。
 _RESULTS_WITHOUT_COV_PARAMS = frozenset(
     {
         "CensoringFitCategoryResult",
         "CensoringFitCheckResult",
         "MarginalEffectsResult",
         "CategoryMarginalEffectsResult",
+        "DIDResult",
     }
 )
 _RESULT_NAMES = sorted(name for name in SAMPLES if name.endswith("Result"))

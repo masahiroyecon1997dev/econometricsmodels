@@ -44,7 +44,8 @@ python -m benchmark.regenerate_all --jobs 1           # 順に実行（既定は
 - `benchmark/`配下のRスクリプト（`*.R`）は、独立実装によるクロスチェック用に以下の
   Rパッケージを使用します。
   - `fixest` / `plm` / `ivreg` / `momentfit` / `sandwich` / `lmtest` / `AER` / `censReg` /
-    `maxLik` / `survival` / `numDeriv`: GPL-2 / GPL-3（パッケージにより異なる）
+    `maxLik` / `survival` / `numDeriv` / `did` / `DRDID`: GPL-2 / GPL-3（パッケージにより
+    異なる）
   - `jsonlite`: MIT
   - `AER`（`tobit`＝`survival::survreg` の薄ラッパー）は Tobit の主リファレンス、
     `censReg`（`maxLik` エンジン）は Tobit の交差検証、`numDeriv` は Tobit 限界効果の

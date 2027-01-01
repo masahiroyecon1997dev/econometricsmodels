@@ -151,6 +151,7 @@ pythonpath = [
     "tests/support/nonlinear",
     "tests/support/iv",
     "tests/support/panel",
+    "tests/support/causal",
     "tests/support/cross_method",
 ]
 # 1テストの上限（秒）。最も遅いテスト（test_gil_release.py）がローカルで約27秒、CIは数倍遅いので、

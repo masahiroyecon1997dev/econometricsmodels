@@ -30,12 +30,14 @@ from _dtype_helpers import make_frame
 from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
     WLS,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -59,6 +61,8 @@ from econometricsmodels import (
     WLSOptions,
 )
 
+from benchmark.causal import datasets as did_datasets
+from benchmark.causal import did_cases
 from benchmark.common import hac_kernel_keys
 from benchmark.iv import (
     constants as iv_constants,
@@ -191,6 +195,12 @@ def _feiv(df, **options):
         instruments=["z", "z2"],
         effects=["entity"],
         options=FEIVOptions(**options),
+    ).fit()
+
+
+def _did(df, **options):
+    return DID(
+        df, "y", "d", "start", "entity", "t", options=DIDOptions(**options)
     ).fit()
 
 
@@ -382,6 +392,20 @@ def test_fe_gmm_specs_use_every_accepted_value(option, field):
     assert sorted(used - {None}) == allowed
 
 
+@pytest.mark.parametrize(
+    ("option", "values"),
+    [
+        ("cov_type", did_cases.COV_TYPES),
+        ("control_group", did_cases.CONTROL_GROUPS),
+        ("relative_time", did_cases.RELATIVE_TIMES),
+    ],
+)
+def test_did_cases_use_every_accepted_value(option, values):
+    df = make_frame()
+    allowed = _allowed(option, lambda: _did(df, **{option: UNKNOWN}))
+    assert sorted(values) == allowed
+
+
 # ── 突き合わせる相手がない一覧 ────────────────────────────────────────
 
 SIX = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
@@ -398,6 +422,86 @@ def _variance_cases(cases):
 
 
 PINNED_LISTS = {
+    # DIDの参照値のシナリオ・実データと、全ての組み合わせを調べるシナリオ。
+    "did.SCENARIOS": (
+        list(did_cases.SCENARIOS),
+        [
+            "baseline",
+            "small_n",
+            "high_variance",
+            "heteroskedastic",
+            "autocorrelated",
+            "heavy_tails",
+            "large_level",
+            "single_unit_cohort",
+            "many_cohorts",
+            "two_by_two",
+            "common_timing",
+            "unequal_spacing",
+            "coinciding_relative_time",
+            "no_never_treated",
+            "cluster_imbalanced",
+            "two_clusters",
+            "unbalanced",
+            "unbalanced_small",
+            "rcs_baseline",
+            "rcs_common_timing",
+        ],
+    ),
+    "did.REAL_DATASETS": (
+        list(did_datasets.REAL_DATASETS),
+        ["kielmc", "injury_ky", "ezunem", "jtrain_hrsemp", "jtrain_lscrap"],
+    ),
+    "did.FULL_GRID_SCENARIOS": (
+        list(did_cases.FULL_GRID_SCENARIOS),
+        [
+            "baseline",
+            "unequal_spacing",
+            "coinciding_relative_time",
+            "unbalanced",
+            "rcs_baseline",
+        ],
+    ),
+    "did.ANTICIPATIONS": (list(did_cases.ANTICIPATIONS), [0, 1]),
+    "did.LONG_ANTICIPATION": (
+        [
+            list(did_cases.LONG_ANTICIPATION_SCENARIOS),
+            did_cases.LONG_ANTICIPATION,
+        ],
+        [["baseline", "unbalanced", "rcs_baseline"], 2],
+    ),
+    "did.NOT_YET_TREATED_ONLY": (
+        list(did_cases.NOT_YET_TREATED_ONLY),
+        ["no_never_treated"],
+    ),
+    "did.NO_ANTICIPATION": (
+        list(did_cases.NO_ANTICIPATION),
+        [
+            "two_by_two",
+            "kielmc",
+            "injury_ky",
+            "jtrain_hrsemp",
+            "jtrain_lscrap",
+        ],
+    ),
+    "did.REAL_VALUES_RELATIVE_TIME": (
+        list(did_cases.REAL_VALUES_RELATIVE_TIME),
+        ["kielmc"],
+    ),
+    "did.CONFIDENCE_LEVEL": (
+        [did_cases.CONFIDENCE_LEVEL_SCENARIO, did_cases.CONFIDENCE_LEVEL],
+        ["baseline", 0.9],
+    ),
+    "did.CROSSCHECK_SCENARIOS": (
+        list(did_cases.CROSSCHECK_SCENARIOS),
+        [
+            "two_by_two",
+            "common_timing",
+            "rcs_common_timing",
+            "kielmc",
+            "injury_ky",
+        ],
+    ),
     # LIML・Fuller・k-classの照合（linearmodels・ivreg2r）の推定量の設定と、ケースの数。
     "iv.K_CLASS_ESTIMATORS": (
         list(K_CLASS_ESTIMATORS),

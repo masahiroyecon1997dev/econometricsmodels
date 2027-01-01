@@ -20,6 +20,10 @@ from benchmark.causal.datasets import (
 
 CONTROL_GROUPS = ("never_treated", "not_yet_treated")
 ANTICIPATIONS = (0, 1)
+# 2期の予期も調べるシナリオ（バランス・不均衡・反復クロスセクションの代表。どの群にも
+# 基準期がある）。
+LONG_ANTICIPATION_SCENARIOS = ("baseline", "unbalanced", "rcs_baseline")
+LONG_ANTICIPATION = 2
 RELATIVE_TIMES = ("periods", "values")
 COV_TYPES = ("robust", "cluster")
 
@@ -95,6 +99,8 @@ def cases(name: str) -> list[dict[str, object]]:
     relative_times: tuple[str, ...] = ("periods",)
     if name in FULL_GRID_SCENARIOS:
         anticipations, relative_times = ANTICIPATIONS, RELATIVE_TIMES
+        if name in LONG_ANTICIPATION_SCENARIOS:
+            anticipations = (*ANTICIPATIONS, LONG_ANTICIPATION)
     elif name in REAL_DATASETS:
         if name not in NO_ANTICIPATION:
             anticipations = ANTICIPATIONS

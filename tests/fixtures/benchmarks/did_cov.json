@@ -65,6 +65,38 @@
           }
         }
       },
+      "never_treated/a2/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0726612234211102
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0724805311951126
+            }
+          }
+        }
+      },
+      "never_treated/a2/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0726612234211102
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0724805311951126
+            }
+          }
+        }
+      },
       "not_yet_treated/a0/periods": {
         "robust": {
           "cov_params": {
@@ -125,6 +157,38 @@
           "cov_params": {
             "att": {
               "att": 0.032181940495992
+            }
+          }
+        }
+      },
+      "not_yet_treated/a2/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0726612234211102
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0724805311951126
+            }
+          }
+        }
+      },
+      "not_yet_treated/a2/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0726612234211102
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0724805311951126
             }
           }
         }
@@ -897,6 +961,38 @@
           }
         }
       },
+      "never_treated/a2/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0923936351845707
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.101905052336886
+            }
+          }
+        }
+      },
+      "never_treated/a2/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0923936351845707
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.101905052336886
+            }
+          }
+        }
+      },
       "not_yet_treated/a0/periods": {
         "robust": {
           "cov_params": {
@@ -957,6 +1053,38 @@
           "cov_params": {
             "att": {
               "att": 0.0932953849606726
+            }
+          }
+        }
+      },
+      "not_yet_treated/a2/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0923936351845707
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.101905052336886
+            }
+          }
+        }
+      },
+      "not_yet_treated/a2/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0923936351845707
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.101905052336886
             }
           }
         }
@@ -1061,6 +1189,38 @@
           }
         }
       },
+      "never_treated/a2/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0743515553648986
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.145915354947641
+            }
+          }
+        }
+      },
+      "never_treated/a2/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0743515553648986
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.145915354947641
+            }
+          }
+        }
+      },
       "not_yet_treated/a0/periods": {
         "robust": {
           "cov_params": {
@@ -1121,6 +1281,38 @@
           "cov_params": {
             "att": {
               "att": 0.126129812569247
+            }
+          }
+        }
+      },
+      "not_yet_treated/a2/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0743515553648986
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.145915354947641
+            }
+          }
+        }
+      },
+      "not_yet_treated/a2/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0743515553648986
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.145915354947641
             }
           }
         }
@@ -1402,7 +1594,7 @@
     "primary_reference": "did",
     "purpose": "DIDの全体ATTの分散（did.jsonと同じ木の葉）。",
     "source_fixture": "did.json",
-    "generated_at": "2027-01-01T05:58:33.607413+00:00",
+    "generated_at": "2027-01-01T06:52:24.612363+00:00",
     "did_version": "2.5.1",
     "DRDID_version": "1.4.1",
     "r_version": "R version 4.5.3 (2026-03-11)"

@@ -1,0 +1,1410 @@
+{
+  "synthetic": {
+    "baseline": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0741737738197799
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.096979573637225
+            }
+          }
+        }
+      },
+      "never_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0741737738197799
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.096979573637225
+            }
+          }
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0677833677370787
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0307670471480912
+            }
+          }
+        }
+      },
+      "never_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0677833677370787
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0307670471480912
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0756955590727608
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0966416050869947
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0756955590727608
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0966416050869947
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0704854303050714
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.032181940495992
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0704854303050714
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.032181940495992
+            }
+          }
+        }
+      },
+      "confidence_level": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0741737738197799
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.096979573637225
+            }
+          }
+        }
+      }
+    },
+    "small_n": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.366664754088916
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.616156682612445
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.398832159380296
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.61349780960457
+            }
+          }
+        }
+      }
+    },
+    "high_variance": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 5.10706269460709
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 2.91090641162381
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 5.13026864691769
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 3.1380523680263
+            }
+          }
+        }
+      }
+    },
+    "heteroskedastic": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.283608328346415
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.254948920600942
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.290827005615345
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.254131119027131
+            }
+          }
+        }
+      }
+    },
+    "autocorrelated": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0367223858442971
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0732223733117884
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0375525460517549
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0723271500942572
+            }
+          }
+        }
+      }
+    },
+    "heavy_tails": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.445760776412202
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.259993581777275
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.454904405479496
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.289631755717288
+            }
+          }
+        }
+      }
+    },
+    "large_level": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.00450190290418574
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.00373076471065203
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.00450280762781645
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.00373589020985596
+            }
+          }
+        }
+      }
+    },
+    "single_unit_cohort": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.436194415276825
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0143144089414389
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.441878834699009
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0174679502366986
+            }
+          }
+        }
+      }
+    },
+    "many_cohorts": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0353435861969226
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0286769125815447
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0371591360199555
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0320160706922022
+            }
+          }
+        }
+      }
+    },
+    "two_by_two": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.179637996996987
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0949904730215914
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.179637996996987
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0949904730215914
+            }
+          }
+        }
+      }
+    },
+    "common_timing": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.123509269748516
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0871598800430605
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.123509269748516
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0871598800430605
+            }
+          }
+        }
+      }
+    },
+    "unequal_spacing": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0421852581702487
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.044089360058739
+            }
+          }
+        }
+      },
+      "never_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0421852581702487
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.044089360058739
+            }
+          }
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0604713636022339
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0836960429242025
+            }
+          }
+        }
+      },
+      "never_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0604713636022339
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0836960429242025
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.04617984012324
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0420261751305197
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.04617984012324
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0420261751305197
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0656385116445105
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0878853367099107
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0656385116445105
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0878853367099107
+            }
+          }
+        }
+      }
+    },
+    "coinciding_relative_time": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0789987725008583
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0960736411081935
+            }
+          }
+        }
+      },
+      "never_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0789987725008583
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0960736411081935
+            }
+          }
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.10386917782152
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0491679914782806
+            }
+          }
+        }
+      },
+      "never_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.10386917782152
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0491679914782806
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0848999314386435
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.110512098316828
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0848999314386435
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.110512098316828
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.10386917782152
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0491679914782806
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.10386917782152
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0491679914782806
+            }
+          }
+        }
+      }
+    },
+    "no_never_treated": {
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0796893299676452
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0273906319671406
+            }
+          }
+        }
+      }
+    },
+    "cluster_imbalanced": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0747358752619465
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.00313113363494384
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0755552697093123
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.00227168325276832
+            }
+          }
+        }
+      }
+    },
+    "two_clusters": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0564010862785765
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.099339968852821
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0599683419411946
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.100005771045264
+            }
+          }
+        }
+      }
+    },
+    "unbalanced": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0622203353369955
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0636558925088156
+            }
+          }
+        }
+      },
+      "never_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0622203353369955
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0636558925088156
+            }
+          }
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0805882516361582
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0897455181639335
+            }
+          }
+        }
+      },
+      "never_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0805882516361582
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0897455181639335
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0690557705124825
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0703805480365669
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0690557705124825
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0703805480365669
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0841715093032479
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0932953849606726
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0841715093032479
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0932953849606726
+            }
+          }
+        }
+      }
+    },
+    "unbalanced_small": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.140990235410508
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.142263060946074
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.12611488493297
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.118485987776054
+            }
+          }
+        }
+      }
+    },
+    "rcs_baseline": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0806798350268902
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.155426663020137
+            }
+          }
+        }
+      },
+      "never_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0806798350268902
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.155426663020137
+            }
+          }
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0963777317078254
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.124399946688052
+            }
+          }
+        }
+      },
+      "never_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0963777317078254
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.124399946688052
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0814262701604403
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.147637415728651
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0814262701604403
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.147637415728651
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0999525646933963
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.126129812569247
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0999525646933963
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.126129812569247
+            }
+          }
+        }
+      }
+    },
+    "rcs_common_timing": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.217950362265925
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.108460129576165
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.217950362265925
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.108460129576165
+            }
+          }
+        }
+      }
+    }
+  },
+  "wooldridge": {
+    "kielmc": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 73644070.2692681
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 5103150.7157297
+            }
+          }
+        }
+      },
+      "never_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 73644070.2692681
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 5103150.7157297
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 73644070.2692681
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 5103150.7157297
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/values": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 73644070.2692681
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 5103150.7157297
+            }
+          }
+        }
+      }
+    },
+    "injury_ky": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.00475512719892598
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.000733324169763698
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.00475512719892598
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.000733324169763698
+            }
+          }
+        }
+      }
+    },
+    "ezunem": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0087462397127209
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0087462397127209
+            }
+          }
+        }
+      },
+      "never_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.00671227422849102
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.00671227422849102
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.00899764805319431
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.00899764805319431
+            }
+          }
+        }
+      },
+      "not_yet_treated/a1/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.00671227422849102
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.00671227422849102
+            }
+          }
+        }
+      }
+    },
+    "jtrain_hrsemp": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 12.4001134543104
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 12.4001134543104
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 12.1227372187571
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 12.1227372187571
+            }
+          }
+        }
+      }
+    },
+    "jtrain_lscrap": {
+      "never_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0323155530751443
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0323155530751443
+            }
+          }
+        }
+      },
+      "not_yet_treated/a0/periods": {
+        "robust": {
+          "cov_params": {
+            "att": {
+              "att": 0.0300539896262706
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "att": {
+              "att": 0.0300539896262706
+            }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "method": "did",
+    "primary_reference": "did",
+    "purpose": "DIDの全体ATTの分散（did.jsonと同じ木の葉）。",
+    "source_fixture": "did.json",
+    "generated_at": "2027-01-01T05:58:33.607413+00:00",
+    "did_version": "2.5.1",
+    "DRDID_version": "1.4.1",
+    "r_version": "R version 4.5.3 (2026-03-11)"
+  }
+}

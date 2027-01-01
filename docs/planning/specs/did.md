@@ -269,8 +269,8 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 | 集約・全体ATT・イベントスタディの共分散（engine） | #840 | #887 | `feat/did`へマージ済み |
 | 事前トレンド検定（engine） | #841 | #888 | `feat/did`へマージ済み |
 | engine_pybind | #842 | #891 | `feat/did`へマージ済み |
-| Pythonラッパー | #843 | | 実装済み（`feat/did`向けPR） |
-| 参照値とpytest（共変量なし） | #844 | | **次** |
+| Pythonラッパー | #843 | #899 | `feat/did`へマージ済み |
+| 参照値とpytest（共変量なし） | #844 | | 参照値はコミット済み（`feat/did-reference`、未push・PR未作成）。pytestは未着手 |
 | 二重頑健推定（engine） | #845 | | 未着手 |
 | 共変量の公開 | #846 | | 未着手 |
 | ドキュメント | #847 | | 未着手 |
@@ -290,13 +290,32 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
   CARGO_PROFILE_TEST_DEBUG=0`で実行する。拡張は`export VIRTUAL_ENV="$PWD/.venv"`してから
   `uv run --no-sync maturin develop`でビルドする。
 
-### 10.3 次の作業（#844: 参照値とpytest）
+### 10.3 次の作業（#844のpytest）
 
-1. #843のPRが`feat/did`にマージされたことを確かめ、worktree `did`で`origin/feat/did`から作業ブランチを切る。
-2. Issue #844の本文とコメント（落としやすい項目）を確認する。
+devで進んでいるテストのリファクタリングが終わり、`dev`を取り込んでから書く。
+
+- 作業ブランチはworktree `did`の`feat/did-reference`。`origin/dev`の取り込み（`tests/support/`の分割を
+  含む。`_tolerances_causal.py`は`tests/support/common/`へ移した）と参照値がコミット済みで、pushして
+  いない。参照値だけを先に`feat/did`向けPRにするか、pytestと一緒にするかは未定。
+- 参照値は、固定した時点で本パッケージの公開値と全ケースで一致した（確認は使い捨てのスクリプトで
+  行ったので、リポジトリには残っていない）。
+
+- 公開APIの`tests/causal/test_did_{api,validation,reference,crosscheck}.py`の4ファイルにする。
+  `test_did_binding.py`の内容は移して削除する。
+- 参照値は`tests/fixtures/benchmarks/did*.json`。データは`benchmark/causal/datasets.py`の
+  `load_dataset`、ケースは`did_cases.py`の`cases`（テストは`generate_*`をimportしない）。
+  - 葉は`[synthetic|wooldridge][データ名][option_key][cov_type]`。表の行のキーは公開APIと同じ。
+  - `pre_trend_test`は、`null`なら`PRE_TREND_PERIODS_EMPTY`、`singular`を持つなら
+    `PRE_TREND_COVARIANCE_SINGULAR`を送出するケース。
+  - `did_crosscheck.json`（`fixest`）は`group_time_effects`の列が少ない（件数の列が無い）。
+- `tests/cross_method/test_shared_constants.py`にシナリオと実データの一覧のガードを足す。
+- `docs/guide/verification.md`（版の一覧に`did`・`DRDID`）と`verification-details.md`を更新する。
+  不均衡パネルの集約と、相対時点が重なるケースの集約は、`run_did.R`が定義式から計算した値で
+  独立性が限定的と書く。
 
 手元の検査で時間がかかるもの: `cargo test -p engine_pybind`は初回のコンパイルが10分を超えるので
 バックグラウンドで実行する（`PYO3_PYTHON`と`LD_LIBRARY_PATH`が要る。`CLAUDE.md`5章）。
+`generate_did_fixtures`は約5分かかる。
 
 ### 10.4 後の段階に残した点
 

@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import polars as pl
 import pytest
 from _assertions import assert_close
@@ -20,6 +22,7 @@ from _dtype_helpers import make_frame
 from _errors import approx_param, raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
@@ -182,6 +185,11 @@ FIT_CASES = {
         lambda d: RE(d, "y", ["x1", "x2"], ["entity"]).fit(),
         [("y", "y"), ("x1", "x"), ("x2", "x")],
     ),
+    # 時点の2列（`time`・`treatment_time`）は大きさの窓の対象外のキー列なので、下で別に確かめる。
+    "DID": (
+        lambda d: DID(d, "y", "d", "start", "entity", "t").fit(),
+        [("y", "y"), ("d", "treated")],
+    ),
 }
 
 FIT_COLUMN_CASES = [
@@ -225,6 +233,39 @@ def test_fit_succeeds_when_no_value_is_broken(frame, method):
     fit, _ = FIT_CASES[method]
 
     fit(frame)
+
+
+# `start`が値を持つ（処置群の）行。
+TREATED_ROW = 6
+
+
+@pytest.mark.parametrize("bad", BAD_VALUES)
+@pytest.mark.parametrize(
+    ("column", "argument", "row"),
+    [("t", "time", ROW), ("start", "treatment_time", TREATED_ROW)],
+    ids=["time", "treatment_time"],
+)
+def test_bad_value_in_a_did_period_column_raises(
+    frame, column, argument, row, bad
+):
+    """時点の2列も、欠損・NaN・無限大を列名つきで拒否する。"""
+    assert frame["start"][TREATED_ROW] is not None
+    periods = frame.with_columns(pl.col("t", "start").cast(pl.Float64))
+    df = _break(periods, column, bad, row)
+    fit = partial(FIT_CASES["DID"][0], df)
+
+    # `treatment_time`の処置群の行の欠損は、専用のエラーになる。
+    if bad is None and column == "start":
+        with raises_error(
+            ErrorCode.COLUMN_NULL_ON_SELECTED_ROWS,
+            column=column,
+            argument=argument,
+            selected="d",
+            count=1,
+        ):
+            fit()
+        return
+    _assert_rejected(fit, column, argument, "data", bad, row)
 
 
 # ── predict()・augment(): new_dataの全てのx列 ─────────────────────────
@@ -365,6 +406,8 @@ INSIDE_CASES = [
     for column, argument in columns
     if argument != "x" or column == "x1"
     if not (argument == "y" and method in _NONLINEAR_BINARY_OR_ORDERED)
+    # 0/1の指示の列は、尺度を変えると値の検査で拒否される。
+    if argument != "treated"
 ]
 INSIDE_TOLERANCE = TOLERANCES["numeric_column_values"]
 

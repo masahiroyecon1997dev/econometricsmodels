@@ -11,8 +11,10 @@ import inspect
 import re
 from typing import Any
 
+import econometricsmodels
 import pytest
 from econometricsmodels import (
+    DIDOptions,
     FEIVOptions,
     FEOptions,
     HeckmanOptions,
@@ -122,6 +124,15 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "kappa": 0.5,
         "fuller_alpha": 1.0,
     },
+    DIDOptions: {
+        "cov_type": "cluster",
+        "confidence_level": 0.9,
+        "cluster": "g",
+        "control_group": "not_yet_treated",
+        "anticipation": 1,
+        "relative_time": "values",
+        "repeated_cross_section": True,
+    },
 }
 CLASSES = list(NON_DEFAULT_KWARGS)
 RUST_ONLY_TOKENS = ("Some(", "true", "false")
@@ -135,6 +146,13 @@ def _attrs(options: object) -> dict[str, Any]:
 def _rebuild(options: object) -> object:
     cls = type(options)
     return eval(repr(options), {cls.__name__: cls})
+
+
+def test_every_options_class_is_listed() -> None:
+    exported = {
+        name for name in econometricsmodels.__all__ if name.endswith("Options")
+    }
+    assert {cls.__name__ for cls in CLASSES} == exported
 
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)

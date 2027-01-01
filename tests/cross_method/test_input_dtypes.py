@@ -25,6 +25,7 @@ from _errors import approx_param, raises_error
 from _helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    DID,
     FE,
     IV,
     OLS,
@@ -378,6 +379,8 @@ ROLE_FITS = {
     "ordered_logit.y": lambda d: OrderedLogit(d, "col", ["x1"]).fit(),
     "ordered_probit.y": lambda d: OrderedProbit(d, "col", ["x1"]).fit(),
     "ols.x": lambda d: OLS(d, "y", ["col"]).fit(),
+    "did.y": lambda d: DID(d, "col", "d", "start", "entity", "t").fit(),
+    "did.treated": lambda d: DID(d, "y", "col", "start", "entity", "t").fit(),
 }
 
 BINARY_Y_ROLES = {"logit.y", "probit.y"}
@@ -410,6 +413,9 @@ def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
     if role == "heckman.selected":
         # `ys`がnullの行と食い違わないように、`make_frame`の指示と同じ値にする。
         values = make_frame()["s"].cast(pl.Int64).to_numpy()
+    elif role == "did.treated":
+        # `start`がnullの行と食い違わないように、`make_frame`の指示と同じ値にする。
+        values = make_frame()["d"].to_numpy()
     elif role in BINARY_Y_ROLES:
         values = np.arange(N) % 2
         values[:4] = [0, 1, 1, 0]

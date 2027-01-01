@@ -40,6 +40,7 @@ import numpy as np
 import polars as pl
 import pytest
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
@@ -101,6 +102,14 @@ FITS: dict[str, Callable[[pl.DataFrame], object]] = {
         effects=["entity"],
     ).fit(),
     "RE": lambda d: RE(d, y="y", x=X_NAMES, effects=["entity"]).fit(),
+    "DID": lambda d: DID(
+        d,
+        y="y",
+        treated="d",
+        treatment_time="start",
+        entity="entity",
+        time="period",
+    ).fit(),
 }
 
 # ケースごとの行数（`PERIODS`の倍数）。開発環境（devプロファイルのビルド）で1回の呼び出しが
@@ -123,6 +132,7 @@ ROWS = {
     "FEIV": 160_000,
     "FEIV.fit_gmm": 120_000,
     "RE": 200_000,
+    "DID": 600_000,
     # 推定後のメソッド。White検定は補助回帰の項数が多く、同じ行数でも遅い。
     # `marginal_effects`は`fit()`より桁違いに速いので行数が大きく、測定の外の`fit()`に
     # 時間がかかる（Logit・Probitで約10秒）。
@@ -316,8 +326,11 @@ HOLDING_METHODS: dict[str, set[str]] = {
     "augment": _ALL,
     "censoring_fit_check": {"Tobit"},
     "cutpoint_identification_check": {"OrderedLogit", "OrderedProbit"},
-    "params_table": _ALL,
+    "params_table": _ALL | {"DID"},
     "pred_table": _NONLINEAR - {"Tobit"},
+    # 行ごとの再計算をせず、係数の数（時点の数で決まる）の3乗で済む。行数を増やしても
+    # 長くならないので、この検査の方法では測れない。
+    "pre_trend_test": {"DID"},
     "predict": {"OLS", "WLS"} | _NONLINEAR,
 }
 
@@ -360,7 +373,7 @@ MAX_ATTEMPTS = 5
 @lru_cache(maxsize=1)
 def make_data(n: int) -> pl.DataFrame:
     """全手法で使える列を持つ`n`行のデータ。`y_bin`（二値）・`y_cens`（0で左打ち切り）・
-    `y_ord`（潜在変数の四分位で区切った1〜4の順序カテゴリ）・`s`（選択の指示）・`y_sel`（`s`が偽の行がnull）・`w`（重み）・`entity`（10期のパネル）・時間順`t`・内生変数`endog`と操作変数`z1`/`z2`を含む。"""
+    `y_ord`（潜在変数の四分位で区切った1〜4の順序カテゴリ）・`s`（選択の指示）・`y_sel`（`s`が偽の行がnull）・`w`（重み）・`entity`（10期のパネル）・時間順`t`・内生変数`endog`と操作変数`z1`/`z2`・パネル内の時点`period`・処置群の指示`d`と処置時点`start`（個体の3分の1は処置されない）を含む。"""
     rng = np.random.default_rng(587)
     x = rng.normal(size=(n, len(X_NAMES)))
     z = rng.normal(size=(n, 2))
@@ -376,6 +389,8 @@ def make_data(n: int) -> pl.DataFrame:
         w=rng.uniform(0.5, 2.0, size=n),
         entity=np.arange(n) // PERIODS,
         t=np.arange(n),
+        period=np.arange(n) % PERIODS,
+        d=(np.arange(n) // PERIODS % 3 > 0).astype(int),
         endog=endog,
         z1=z[:, 0],
         z2=z[:, 1],
@@ -383,7 +398,8 @@ def make_data(n: int) -> pl.DataFrame:
         s=x[:, 0] + z[:, 0] + rng.normal(size=n) > 0,
     )
     return pl.DataFrame(frame).with_columns(
-        y_sel=pl.when(pl.col("s")).then(pl.col("y"))
+        y_sel=pl.when(pl.col("s")).then(pl.col("y")),
+        start=pl.when(pl.col("d") == 1).then(3 + pl.col("entity") % 5),
     )
 
 

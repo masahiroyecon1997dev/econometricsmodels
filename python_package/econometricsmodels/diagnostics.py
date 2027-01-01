@@ -5,8 +5,9 @@ Post-estimation diagnostics (for example `OLSResults.white_test()`,
 methods that the user calls after fitting; they are never computed by
 `fit()`. Each returns a frozen dataclass so that values are read as
 attributes (`result.p_value`), like the properties of the fit results.
-Use `to_dict()` to get a plain `dict`. The hypothesis tests (those of OLS
-and the C statistic of IV and FEIV) share `DiagnosticResult`. The
+Use `to_dict()` to get a plain `dict`. The hypothesis tests (those of OLS,
+the C statistic of IV and FEIV, and the pre-trend test of DID) share
+`DiagnosticResult`. The
 weak-instrument diagnostics of IV and FEIV are not tests with a single
 p-value: the Cragg-Donald and effective F statistics are compared with
 critical values, and the Kleibergen-Paap result holds two statistics (the
@@ -31,6 +32,7 @@ __all__ = [
     "EffectiveFResult",
     "JarqueBeraTestResult",
     "KleibergenPaapResult",
+    "PreTrendTestResult",
     "ResetTestResult",
     "WhiteTestResult",
 ]
@@ -230,6 +232,31 @@ class DurbinWatsonTestResult(DiagnosticResult):
     nobs: int
     method: Literal["exact", "normal"]
     alternative: Literal["greater", "less", "two-sided"]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PreTrendTestResult(ChiSquareFResult):
+    """Result of `DIDResults.pre_trend_test()`.
+
+    `distribution` is always `"chi2"`, `df_denom` is always `None` and
+    `df` is the number of tested coefficients (`len(relative_times)`).
+
+    Attributes are read-only, but `relative_times` and `excluded` are plain
+    lists: do not modify them in place, and note that the instance is
+    therefore not hashable. `to_dict()` returns copies.
+
+    Attributes:
+        relative_times: Relative times of the tested coefficients of the
+            event study, in ascending order.
+        excluded: Relative times before the treatment that were left out
+            of the test, one dict each with the keys `relative_time` and
+            `reason`: `"mixed_with_anticipation"` (the coefficient also
+            averages periods of anticipation) or `"zero_std_error"` (its
+            standard error is zero up to rounding). Empty if none.
+    """
+
+    relative_times: list[int]
+    excluded: list[dict[str, Any]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

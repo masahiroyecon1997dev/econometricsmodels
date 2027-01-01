@@ -7,7 +7,8 @@
 
 - 先頭の引数は`data: pl.DataFrame`と`y: str`
 - `options`は最後で、キーワード専用、デフォルト`None`
-- `y`と`options`の間は必須の列引数だけ（デフォルト値なし、`str`か`list[str]`）
+- `y`と`options`の間は必須の列引数だけ（デフォルト値なし、`str`か`list[str]`）。例外は
+  `DID`の`entity`（`str | None`。`None`は反復クロスセクション）
 - `str`の引数は単数形、`list[str]`の引数は`x`・`x_*`・複数形の名前
 - 必須の列引数と同名のフィールドを`*Options`に持たない
 - 必須の列引数の名前が公開ガイドの表に載っている（ガイドの更新漏れを防ぐ）
@@ -31,6 +32,9 @@ GUIDE = (
 
 _PARAMETER = inspect.Parameter
 
+# 必須の列引数のうち、`None`を渡せるもの（推定クラス名と引数名の組）。
+NULLABLE_COLUMNS = {("DID", "entity")}
+
 
 def _estimators() -> list[str]:
     """`<名前>Options`と`<名前>Results`を持つ公開クラス（推定クラス）の名前。"""
@@ -52,7 +56,9 @@ def _option_fields(options_cls: type) -> set[str]:
 
 
 def _violations(
-    signature: inspect.Signature, option_fields: set[str]
+    signature: inspect.Signature,
+    option_fields: set[str],
+    nullable: frozenset[str] = frozenset(),
 ) -> list[str]:
     """署名が規則から外れている点を、人が読める文のリストで返す。"""
     problems: list[str] = []
@@ -83,7 +89,9 @@ def _violations(
             )
         if p.kind is not _PARAMETER.POSITIONAL_OR_KEYWORD:
             problems.append(f"{p.name}: must be positional-or-keyword")
-        if p.annotation is str:
+        if p.annotation is str or (
+            p.name in nullable and p.annotation == str | None
+        ):
             if p.name.endswith("s"):
                 problems.append(
                     f"{p.name}: a single column (str) takes a singular name"
@@ -116,6 +124,7 @@ ESTIMATORS = _estimators()
 def test_every_estimator_is_checked() -> None:
     """検査が空振りしない（全推定クラスが対象になっている）。"""
     assert ESTIMATORS == [
+        "DID",
         "FE",
         "FEIV",
         "Heckman",
@@ -137,7 +146,8 @@ def test_estimator_follows_the_argument_rule(name: str) -> None:
     cls = getattr(econometricsmodels, name)
     options_cls = getattr(econometricsmodels, f"{name}Options")
     signature = inspect.signature(cls, eval_str=True)
-    assert _violations(signature, _option_fields(options_cls)) == []
+    nullable = frozenset(p for e, p in NULLABLE_COLUMNS if e == name)
+    assert _violations(signature, _option_fields(options_cls), nullable) == []
 
 
 @pytest.mark.parametrize("name", ESTIMATORS)
@@ -173,8 +183,13 @@ def test_detector_flags_each_kind_of_violation() -> None:
         "plural str": "def f(data: pl.DataFrame, y: str, x: list[str], weights: str, *, options=None): ...",
         "singular list": "def f(data: pl.DataFrame, y: str, instrument: list[str], *, options=None): ...",
         "bad type": "def f(data: pl.DataFrame, y: str, x: int, *, options=None): ...",
+        "nullable column": "def f(data: pl.DataFrame, y: str, entity: str | None, *, options=None): ...",
     }
     for label, src in cases.items():
         assert _violations(make(src), set()), label
 
     assert _violations(make(ok), {"x"}), "name clash with an options field"
+
+    # 例外に挙げた引数だけが`None`を受け付ける。
+    nullable = make(cases["nullable column"])
+    assert _violations(nullable, set(), frozenset({"entity"})) == []

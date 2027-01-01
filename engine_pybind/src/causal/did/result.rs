@@ -460,6 +460,13 @@ impl DIDResult {
         vec![vec![self.att_std_error.map(|se| se * se)]]
     }
 
+    /// Read by `repr()` of every method. Always `None`: `params` holds one coefficient, whose
+    /// variance can be zero only when its inference is already `None`.
+    #[getter(_cov_rank_bound)]
+    fn cov_rank_bound(&self) -> Option<(usize, usize)> {
+        None
+    }
+
     #[getter]
     fn stat_dist(&self) -> &'static str {
         "normal"
@@ -565,15 +572,15 @@ impl DIDResult {
     }
 
     /// Wald test that the pre-treatment coefficients of the event study are all zero.
-    fn pre_trend_test(&self, py: Python<'_>) -> PyResult<PreTrendTestOutput> {
+    // 保持した値だけを使う`O(k^3)`（`k`は係数の数で、時点の数で決まる）で、行ごとの`O(n)`の
+    // 再計算をしないので、GILは手放さない。
+    fn pre_trend_test(&self) -> PyResult<PreTrendTestOutput> {
         guard(|| {
-            py.detach(|| {
-                let test = self
-                    .pre_trend_data()?
-                    .test()
-                    .map_err(causal_error_to_pyerr)?;
-                Ok(PreTrendTestOutput::from(test))
-            })
+            let test = self
+                .pre_trend_data()?
+                .test()
+                .map_err(causal_error_to_pyerr)?;
+            Ok(PreTrendTestOutput::from(test))
         })
     }
 }

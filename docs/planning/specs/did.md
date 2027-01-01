@@ -268,9 +268,9 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 | 不均衡パネル・反復クロスセクション（engine） | #839 | #883 | `feat/did`へマージ済み |
 | 集約・全体ATT・イベントスタディの共分散（engine） | #840 | #887 | `feat/did`へマージ済み |
 | 事前トレンド検定（engine） | #841 | #888 | `feat/did`へマージ済み |
-| engine_pybind | #842 | | 実装済み（`feat/did-bindings`、PR前） |
-| Pythonラッパー | #843 | | **次** |
-| 参照値とpytest（共変量なし） | #844 | | 未着手 |
+| engine_pybind | #842 | #891 | `feat/did`へマージ済み |
+| Pythonラッパー | #843 | | 実装済み（`feat/did`向けPR） |
+| 参照値とpytest（共変量なし） | #844 | | **次** |
 | 二重頑健推定（engine） | #845 | | 未着手 |
 | 共変量の公開 | #846 | | 未着手 |
 | ドキュメント | #847 | | 未着手 |
@@ -290,27 +290,20 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
   CARGO_PROFILE_TEST_DEBUG=0`で実行する。拡張は`export VIRTUAL_ENV="$PWD/.venv"`してから
   `uv run --no-sync maturin develop`でビルドする。
 
-### 10.3 後の段階に残した点
+### 10.3 次の作業（#844: 参照値とpytest）
 
-- **Pythonラッパー（#843）**:
-  - `_lib.fit_did(data, y, treated, treatment_time, entity, time, options)`・`_lib.DIDOptions`・`DIDResult`がある。
-    表（`list[dict]`）と`event_study_cov`はそのまま公開できる形。時点の値（`cohort`・`time`）は元の列の値。
-  - `std_errors`・`test_stats`・`p_values`・`conf_lower`・`conf_upper`・`cov_params`は`None`を含みうる。
-    `params_table()`と`to_dict`系が`None`を通すことを確かめる。他の結果にある`cov_params_rank_deficient`は
-    持たせていないので、共通の基底クラスが読むかを確認する。
-  - `pre_trend_test()`の返り値（`PreTrendTestOutput`）は`ChiSquareFResult`の継承型に包み、
-    `relative_times`と`excluded`を落とさない（5章）。docstringに、係数が除かれる条件と、推定できない(g,t)は
-    平均に入らず、相対時点ごと消えると`excluded`にも載らないことを書く。
-  - `cohort_effects`の`n_treated`（群の全単位）と`group_time_effects`の`n_treated`（比較に使った件数）は
-    意味が違うので、docstringに書く。
-  - 空のデータは`TREATED_GROUP_EMPTY`になる（他の手法の行数不足の`code`とは異なる）。検証順の横断テストに
-    載せるときに扱いを確認する。
-  - 公開ガイド`docs/guide/validation.md`の検査順に、DIDの分を足す（`anticipation`の負値、
-    `repeated_cross_section`の指定、列の取り込み順`y`→`treated`→`time`→`treatment_time`→`entity`→`cluster`）。
-  - `Datetime("ns")`の時点は、結果の`cohort`・`time`の値がマイクロ秒に切り捨てられる（推定は区別する）。
-    公開ドキュメントに書くか決める。
-  - クラスを公開すると、横断テスト（署名の`entity: str | None`の例外、GILの`FITS`と
-    `docs/guide/performance.md`の表、結果の構造の`CASES`等）の対象になる。
+1. #843のPRが`feat/did`にマージされたことを確かめ、worktree `did`で`origin/feat/did`から作業ブランチを切る。
+2. Issue #844の本文とコメント（落としやすい項目）を確認する。
+
+手元の検査で時間がかかるもの: `cargo test -p engine_pybind`は初回のコンパイルが10分を超えるので
+バックグラウンドで実行する（`PYO3_PYTHON`と`LD_LIBRARY_PATH`が要る。`CLAUDE.md`5章）。
+
+### 10.4 後の段階に残した点
+
+- **横断テスト（#844で判断）**: `_did`は`tests/cross_method/`の署名・型・順序・構造の検査に登録した。
+  数値の不変性を確かめる検査（`test_large_offset.py`・`test_unit_invariance.py`等）には足していない。
+- **公開ドキュメント（#847）**: `docs/guide/`の引数一覧・検査順・エラー分類・分布・列の型の表は#843で
+  追記した。`usage/`・`api/`・`methods/`のページができたら、引数一覧の`DID`にリンクを付ける。
 - **`n_trimmed`列**: 共変量の段階で足す（共変量が無ければ出さない状態で、#842時点の表には無い）。
 - **pytest**: 落としやすい項目はIssue #844のコメントにまとめた。
 - **事前トレンド検定の数値精度の限界**: 単位の数が係数の数より多いのにランクが足りない場合（処置が
@@ -320,7 +313,7 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
   不変性（proptest）。
 - **共変量**: `n_trimmed`は未実装。影響関数は比較の要約から組み立てている（`Comparison::add_influence`）
   ので、第1段階の推定の分もそこに足す。
-- **公開ドキュメント**: 群が1個体や1クラスターの場合は標準誤差が過小になることを書く（4章）。
-  `docs/guide/validation.md`の分類表にDIDのエラーを足す。
+- **公開ドキュメント**: 群が1個体や1クラスターの場合は標準誤差が過小になることを書く（4章。
+  `DIDResults`のdocstringには書いた）。
 - **性能**: `event_study_cov`の計算は単位数×相対時点数の密な行列を使う（反復クロスセクション300万行、
   相対時点200で約4.8GBの見積もり）。(g,t)の影響関数は集約のたびに作り直している。

@@ -25,6 +25,8 @@ This page gives the rule for what is an argument and what is an option, lists th
 - A column argument that takes one column is a `str` and has a singular name: `y`, `weight`, and column options such as `cluster` and `hac_time`.
 - A column argument that takes several columns is a `list[str]`. It is called `x`, starts with `x_`, or is a plural: `x`, `x_exog`, `x_endog`, `instruments`, `effects`.
 
+The one required column that can be `None` is `entity` in `DID`: `entity=None` means repeated cross sections, which have no unit identifier, and needs `DIDOptions(repeated_cross_section=True)` as well, so that a variable that happens to be `None` does not change the design silently.
+
 The `TypeError` raised for a value of the wrong type is described in [Argument types](accepted-data.md#argument-types).
 
 ## Arguments and column options of every model
@@ -44,6 +46,7 @@ The `TypeError` raised for a value of the wrong type is described in [Argument t
 | [`FE`](../usage/fe.md) | `y`, `x`, `effects` | `cluster`, `dk_time` |
 | [`RE`](../usage/re.md) | `y`, `x`, `effects` | `cluster`, `dk_time` |
 | [`FEIV`](../usage/fe_iv.md) | `y`, `x_exog`, `x_endog`, `instruments`, `effects` | `cluster`, `dk_time` |
+| `DID` | `y`, `treated`, `treatment_time`, `entity`, `time` | `cluster` |
 
 `effects` in `FE`, `FEIV` and `RE` is always a list, even for one-way effects (`effects=["id"]`, not `effects="id"`); see [Why `FE`, `FEIV` and `RE` have `effects`](#why-fe-feiv-and-re-have-effects).
 
@@ -79,7 +82,7 @@ The Driscoll-Kraay time column `dk_time` is a different thing: it is an option, 
 | Case | Methods |
 |---|---|
 | You can specify something | `predict()`, `augment()`, `marginal_effects()`, `marginal_effects_cov()`, `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `reset_test()`, `durbin_watson_test()`, `c_stat()`, `effective_f()` |
-| A diagnostic that `fit()` does not compute, even without arguments | `jarque_bera_test()`, `cragg_donald()`, `kleibergen_paap()`, `pred_table()`, `censoring_fit_check()`, `cutpoint_identification_check()` |
+| A diagnostic that `fit()` does not compute, even without arguments | `jarque_bera_test()`, `cragg_donald()`, `kleibergen_paap()`, `pred_table()`, `censoring_fit_check()`, `cutpoint_identification_check()`, `pre_trend_test()` |
 | A conversion into another shape | `params_table()` |
 
 Everything else is a property, read without parentheses: `params`, `std_errors`, `residuals`, and also `first_stage` (`IV` and `FEIV`), `fixed_effects` (`FE` and `FEIV`) and `theta_entity` and `theta_time` (`RE`). Note that `cov_params` and `conf_int` are properties here, whereas statsmodels users know them as the methods `cov_params()` and `conf_int()`.

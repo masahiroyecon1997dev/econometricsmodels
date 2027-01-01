@@ -12,11 +12,13 @@ import pytest
 from _dtype_helpers import make_frame
 from _errors import raises_error
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
     OLS,
     RE,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -324,3 +326,23 @@ def test_category_model_cov_type_solver_and_at_keep_the_case_given(
         ErrorCode.OPTION_UNKNOWN_VALUE, option="at", value="Average"
     ):
         result.marginal_effects(at="Average")
+
+
+@pytest.mark.parametrize(
+    "option", ["cov_type", "control_group", "relative_time"]
+)
+def test_did_options_keep_the_case_given(
+    frame: pl.DataFrame, option: str
+) -> None:
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option=option, value="BoGuS"
+    ):
+        DID(
+            frame,
+            "y",
+            "d",
+            "start",
+            "entity",
+            "t",
+            options=DIDOptions(**{option: "BoGuS"}),
+        ).fit()

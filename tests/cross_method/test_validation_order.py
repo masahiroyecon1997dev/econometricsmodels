@@ -48,6 +48,7 @@ import pytest
 from _dtype_helpers import make_frame
 from _errors import raises_error
 from econometricsmodels import (
+    DID,
     FE,
     FEIV,
     IV,
@@ -55,6 +56,7 @@ from econometricsmodels import (
     RE,
     WLS,
     ComputationError,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -256,6 +258,35 @@ _PANEL_FAULTS = (
     "missing_time_column",
     "bad_confidence_level",
 )
+# DIDの列の引数は`y`・`treated`・`time`・`treatment_time`・`entity`の順に読む。
+_DID_FAULTS = (
+    "unknown_cov_type",
+    "unknown_control_group",
+    "unknown_relative_time",
+    "negative_anticipation",
+    "unused_repeated_cross_section",
+    "unused_cluster",
+    "missing_repeated_cross_section",
+    "missing_cluster_option",
+    "treated_is_y",
+    "uint128_y",
+    "uint128_cluster",
+    "missing_y",
+    "missing_treated",
+    "missing_time",
+    "missing_treatment_time",
+    "missing_entity",
+    "missing_cluster_column",
+    "bad_confidence_level",
+    "non_binary_treated",
+)
+_DID_ARGS = {
+    "y": "y",
+    "treated": "d",
+    "treatment_time": "start",
+    "entity": "entity",
+    "time": "t",
+}
 _IV_ARGS = {
     "y": "y",
     "x_exog": ["x2"],
@@ -442,6 +473,7 @@ METHODS = [
         time_cov_type="dk",
         time_option="dk_time",
     ),
+    Method("did", _simple(DID, DIDOptions), _DID_ARGS, _DID_FAULTS),
 ]
 
 # ── 故障 ─────────────────────────────────────────────────────────────
@@ -870,6 +902,72 @@ FAULTS = {
             },
         ),
         Fault("missing_y", (5, 0), column="no_such_y", argument="y"),
+        # DIDだけの故障。オプションの値は`cov_type`の後に`control_group` → `relative_time` →
+        # `anticipation`、列は`y`の後に`treated` → `time` → `treatment_time` → `entity`。
+        Fault(
+            "unknown_control_group",
+            (2, 2),
+            code=ErrorCode.OPTION_UNKNOWN_VALUE,
+            params=_unknown("control_group"),
+        ),
+        Fault(
+            "unknown_relative_time",
+            (2, 3),
+            code=ErrorCode.OPTION_UNKNOWN_VALUE,
+            params=_unknown("relative_time"),
+        ),
+        Fault(
+            "negative_anticipation",
+            (2, 4),
+            code=ErrorCode.ANTICIPATION_NEGATIVE,
+            params={"value": -1},
+        ),
+        Fault(
+            "unused_repeated_cross_section",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "repeated_cross_section"},
+        ),
+        Fault(
+            "missing_repeated_cross_section",
+            (3, 1),
+            code=ErrorCode.REPEATED_CROSS_SECTION_REQUIRED,
+        ),
+        Fault(
+            "treated_is_y",
+            (4, 2),
+            code=ErrorCode.ROLE_COLUMN_OVERLAP,
+            params={
+                "column": "y",
+                "argument": "treated",
+                "other_argument": "y",
+            },
+        ),
+        Fault(
+            "missing_treated",
+            (5, 1),
+            column="no_such_treated",
+            argument="treated",
+        ),
+        Fault("missing_time", (5, 2), column="no_such_time", argument="time"),
+        Fault(
+            "missing_treatment_time",
+            (5, 3),
+            column="no_such_start",
+            argument="treatment_time",
+        ),
+        Fault(
+            "missing_entity",
+            (5, 4),
+            column="no_such_entity",
+            argument="entity",
+        ),
+        Fault(
+            "non_binary_treated",
+            (7, 5),
+            code=ErrorCode.TREATMENT_INDICATOR_NOT_BINARY,
+            params={"column": "x1", "argument": "treated"},
+        ),
         Fault("missing_x", (5, 1), column="no_such_x"),
         Fault(
             "missing_weight",
@@ -1094,6 +1192,7 @@ _Y_FAULTS = frozenset(
         "dk_time_is_y",
         "cutpoint_in_x",
         "base_category_not_in_outcome",
+        "treated_is_y",
     }
 )
 _Y_CHANGERS = frozenset(
@@ -1141,8 +1240,31 @@ _MISSING_CLUSTER = frozenset(
 def changes(method: Method, fault_id: str) -> Changes:
     """故障を入力に混ぜるための、`(引数の差分, オプションの差分)`。"""
     x_role = method.x_role
-    base_x = method.base_args[x_role]
+    # DIDには`x`が無い（`x`を使う故障も当てはめない）。
+    base_x = method.base_args.get(x_role, [])
     match fault_id:
+        case "unknown_control_group":
+            return {}, {"control_group": "bogus"}
+        case "unknown_relative_time":
+            return {}, {"relative_time": "bogus"}
+        case "negative_anticipation":
+            return {}, {"anticipation": -1}
+        case "unused_repeated_cross_section":
+            return {}, {"repeated_cross_section": True}
+        case "missing_repeated_cross_section":
+            return {"entity": None}, {}
+        case "treated_is_y":
+            return {"treated": method.base_args["y"]}, {}
+        case "missing_treated":
+            return {"treated": "no_such_treated"}, {}
+        case "missing_time":
+            return {"time": "no_such_time"}, {}
+        case "missing_treatment_time":
+            return {"treatment_time": "no_such_start"}, {}
+        case "missing_entity":
+            return {"entity": "no_such_entity"}, {}
+        case "non_binary_treated":
+            return {"treated": "x1"}, {}
         case "unused_kappa":
             return {}, {"kappa": 1.0}
         case "unused_fuller_alpha":
@@ -1356,9 +1478,16 @@ def compose(
       （選ぶと`gmm_max_iter`/`gmm_tol`は使われる）
     - 「`cluster`が無い」故障と、`cluster`を指定する故障
     - `null_model`の未使用の故障と、`x`を空にする故障（空にすると`null_model`は使われる）
+    - DIDの`repeated_cross_section`の未使用の故障と欠落の故障（両方で反復クロスセクションの
+      正しい指定になる）
     - `"const"`を別々のロールに入れる故障同士（`"const"`がロール間の重複になる）
     """
     if early in _CONST_FAULTS and late in _CONST_FAULTS:
+        return None
+    if {early, late} == {
+        "unused_repeated_cross_section",
+        "missing_repeated_cross_section",
+    }:
         return None
     e_args, e_opts = changes(method, early)
     l_args, l_opts = changes(method, late)
@@ -1501,6 +1630,10 @@ SAME_RANK_ORDER: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
     "fe": (_UNUSED_DK, *_PANEL_ROLE_ORDER),
     "re": (("unused_null_model", *_UNUSED_DK), *_PANEL_ROLE_ORDER),
+    "did": (
+        ("unused_repeated_cross_section", "unused_cluster"),
+        ("missing_repeated_cross_section", "missing_cluster_option"),
+    ),
     "feiv": (_UNUSED_DK, *_FE_IV_ROLE_ORDER),
     "feiv_gmm": (
         ("unused_gmm_weight_type", *_UNUSED_GMM_ITER, *_UNUSED_DK),
@@ -1749,6 +1882,8 @@ _TOO_FEW_ROWS_CODE = {
     "feiv": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
     "feiv_gmm": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
     "re": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
+    # DIDは観測数の下限を持たない。先頭の2行は処置されない1個体なので、処置群が無い。
+    "did": ErrorCode.TREATED_GROUP_EMPTY,
 }
 # 観測数より先に報告される設定値の故障（`confidence_level`は別に確かめる）。
 _SETTING_FAULTS = (

@@ -17,15 +17,15 @@ This page gives the rule for what is an argument and what is an option, lists th
 **A required column is an argument. An optional or conditionally required setting is a field of the options object.**
 
 - Required columns are the inputs that define the model. Without them the model does not exist, so they come right after `data` and have no default.
-- Everything else belongs to the options object (`OLSOptions`, `FEOptions`, ...). That includes *column options*: options that name a column that only some analyses need, namely `cluster`, `hac_time` and `dk_time`. They default to `None`. They are required when another option asks for them (for example, `cov_type="hac"` needs `hac_time`, and `cov_type="cluster"` needs `cluster`). The same holds in `FE`, `FEIV` and `RE`: no column of `effects` is used as the cluster column unless you name it in `cluster`.
+- Everything else belongs to the options object (`OLSOptions`, `FEOptions`, ...). That includes *column options*: options that name a column that only some analyses need, namely `cluster`, `hac_time`, `dk_time` and, in `DID`, `covariates`. They default to `None` (`covariates` to `[]`). They are required when another option asks for them (for example, `cov_type="hac"` needs `hac_time`, and `cov_type="cluster"` needs `cluster`). The same holds in `FE`, `FEIV` and `RE`: no column of `effects` is used as the cluster column unless you name it in `cluster`.
 - `options` is always the last parameter, and it can only be passed by keyword (`options=...`). The same holds for every other optional parameter of the models and their results, so a new optional parameter never changes the meaning of an existing positional call.
+
+The one required column that can be `None` is `entity` in `DID`: `entity=None` means repeated cross sections, which have no unit identifier, and needs `DIDOptions(repeated_cross_section=True)` as well, so that a variable that happens to be `None` does not change the design silently.
 
 ## Naming
 
 - A column argument that takes one column is a `str` and has a singular name: `y`, `weight`, and column options such as `cluster` and `hac_time`.
 - A column argument that takes several columns is a `list[str]`. It is called `x`, starts with `x_`, or is a plural: `x`, `x_exog`, `x_endog`, `instruments`, `effects`.
-
-The one required column that can be `None` is `entity` in `DID`: `entity=None` means repeated cross sections, which have no unit identifier, and needs `DIDOptions(repeated_cross_section=True)` as well, so that a variable that happens to be `None` does not change the design silently.
 
 The `TypeError` raised for a value of the wrong type is described in [Argument types](accepted-data.md#argument-types).
 

@@ -50,21 +50,22 @@ class DID:
     The data are a panel, which may be unbalanced, or repeated cross
     sections. In an unbalanced panel each (g,t) uses the units observed
     in both the base period and `t`; in repeated cross sections it uses
-    the means of the four cells.
+    the means of the cohort and of the
+    controls in the base period and in `t`.
 
     With `DIDOptions.covariates`, every ATT(g,t) is estimated with the
-    doubly robust estimator of Sant'Anna and Zhao (2020), which combines
-    a logit model of belonging to the cohort, fitted to all units of that
-    comparison, with linear regressions on the covariates: in a panel, of
-    the change in the outcome, fitted to the control units; in repeated
-    cross sections, of the outcome, one for each of the cohort and the
-    controls in each of the two periods. Parallel trends then need to
-    hold only conditional on the covariates. In a panel the covariate
-    values of the earlier of the two compared periods are used.
+    doubly robust estimator of Sant'Anna and Zhao (2020). It combines a
+    logit model of belonging to the cohort, fitted to all units of that
+    comparison, with linear regressions on the covariates. In a panel,
+    the change in the outcome is regressed on the covariates of the
+    earlier of the two compared periods, over the control units. In
+    repeated cross sections, the outcome is regressed separately for the
+    cohort and for the controls in each of the two periods. Parallel
+    trends then need to hold only conditional on the covariates.
 
     The treatment is described by two columns, `treated` and
     `treatment_time`, and is assumed to continue once it has started. If
-    it can be withdrawn, drop the rows after the withdrawal: this cannot
+    it can be withdrawn, drop the rows from the withdrawal onwards: this cannot
     be detected from these columns. If there are several reforms, give
     the period of the first one; the effects then include what follows.
 
@@ -83,9 +84,10 @@ class DID:
             `time`, and be null on the rows of control units. A value
             between two periods of the data means treated from the later
             one, and the units are grouped with that period's cohort. A
-            value after the last period is an error (use `treated=0` for
-            such units), and so is a cohort that is already treated in
-            the first period of the data.
+            value after the last period is an error (for units not treated
+            by the end of the data, set `treated` to 0 and this column to
+            null), and so is a cohort that starts within the first
+            `1 + anticipation` periods of the data.
         entity: Column name of the unit identifier of a panel, or `None`
             for repeated cross sections, which also need
             `DIDOptions(repeated_cross_section=True)`.
@@ -97,7 +99,7 @@ class DID:
             values of the results are truncated to microseconds.
         options: Estimation options. Defaults to `DIDOptions()`
             (`cov_type="robust"`, `control_group="never_treated"`,
-            confidence_level=0.95) when omitted. When the treatment is
+            `confidence_level=0.95`) when omitted. When the treatment is
             assigned to groups of units (such as states), use
             `cov_type="cluster"` with `cluster`.
 
@@ -185,7 +187,7 @@ class DID:
                 subclass of `ValueError`. For example:
 
                 - `entity=None` without `repeated_cross_section=True`, or
-                  the option with an `entity` column.
+                  `repeated_cross_section=True` with an `entity` column.
                 - `cov_type="cluster"` without `cluster`, or `cluster`
                   with `cov_type="robust"`.
                 - `cov_type`, `control_group` or `relative_time` is
@@ -220,9 +222,9 @@ class DID:
                 covariates, for a (g,t) that cannot be estimated: the
                 covariates separate the cohort from the controls, they
                 are collinear among the rows that one of the models uses,
-                or every control unit (in repeated cross sections, of
-                either period) is trimmed. The error names the cohort and
-                the period.
+                the logit model does not converge, or every control unit
+                (in repeated cross sections, of either period) is
+                trimmed. The error names the cohort and the period.
         """
         raw = _lib.fit_did(
             self._data,
@@ -365,11 +367,15 @@ class DIDResults:
         without covariates, and in the rows of base periods and of
         effects that cannot be estimated.
 
-        The row of the base period has `effect` 0 and no inference. A
-        (g,t) with no control units (as happens with
-        `control_group="not_yet_treated"`, when no unit is never treated,
-        after the last cohort is treated) or with an empty cell has
-        `effect` `None` and is left out of the aggregations.
+        The row of the base period has `effect` 0 and no inference.
+        Any other (g,t) has `effect` `None`, and is left out of the
+        aggregations, when it has no control units, when no unit of the
+        cohort is observed in both periods or, in repeated cross
+        sections, when the cohort or the controls have no rows in one of
+        the two periods. With `control_group="not_yet_treated"` and no
+        never-treated unit, there are no controls in any period from the
+        start of the last cohort (less `anticipation`), nor in any period
+        for the last cohort itself.
         """
         return self._raw.group_time_effects
 
@@ -399,12 +405,12 @@ class DIDResults:
         dicts keyed by `str(relative_time)`.
 
         A relative time that holds only base periods is not included (see
-        `event_study`). A row whose standard error is
+        `event_study`). An effect whose standard error is
         zero up to rounding has zeros in its row and column. The matrix
-        is singular when there are no more sampling units (clusters,
-        entities, or rows of repeated cross sections) than event study
-        effects, so check this before building your own joint test from
-        it.
+        is singular when there are no more independent units (clusters
+        with `cov_type="cluster"`, otherwise entities, or rows of
+        repeated cross sections) than event study effects, so check this
+        before building your own joint test from it.
         """
         return self._raw.event_study_cov
 
@@ -523,7 +529,8 @@ class DIDResults:
             ComputationError: Every coefficient before the treatment is
                 left out, or the covariance matrix of the tested
                 coefficients is singular. It always is when there are no
-                more sampling units (clusters, entities, or rows of
+                more independent units (clusters with
+                `cov_type="cluster"`, otherwise entities, or rows of
                 repeated cross sections) than coefficients.
         """
         return pre_trend_test_result(self._raw.pre_trend_test())

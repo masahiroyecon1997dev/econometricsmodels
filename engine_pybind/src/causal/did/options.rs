@@ -55,8 +55,9 @@ pub struct DIDOptions {
     pub covariates: Vec<String>,
 
     /// Control units: "never_treated" (default), the units that are never treated in the data,
-    /// or "not_yet_treated", the units that are not treated (and not in an anticipation period)
-    /// in either of the two compared periods, including the never treated. Case-insensitive.
+    /// or "not_yet_treated", which also includes the units of other cohorts that are untreated,
+    /// and not in an anticipation period, in both compared periods (the base period and `t`).
+    /// Case-insensitive.
     #[pyo3(get)]
     pub control_group: String,
 
@@ -66,9 +67,9 @@ pub struct DIDOptions {
     #[pyo3(get)]
     pub anticipation: i64,
 
-    /// How the time since the start of the treatment is counted: "periods" (default), the order
-    /// of the periods in the data, or "values", the difference of the time values, which needs
-    /// an integer time column. Case-insensitive.
+    /// How the time since the start of the treatment is counted: "periods" (default), the
+    /// number of periods of the data, in time order, or "values", the difference of the time
+    /// values, which needs an integer time column. Case-insensitive.
     #[pyo3(get)]
     pub relative_time: String,
 

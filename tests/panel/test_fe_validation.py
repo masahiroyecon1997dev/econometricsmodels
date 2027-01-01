@@ -12,7 +12,7 @@
 
 `fe_dataset`（baseline、entity/time付きバランスパネル、n_entities=40 x
 n_periods=6）は`tests/panel/conftest.py`、`our_fit`ヘルパー（既定
-`x=["x1","x2"], effects=["entity"]`）は`tests/support/_fe_helpers.py`。
+`x=["x1","x2"], effects=["entity"]`）は`tests/support/panel/_fe_helpers.py`。
 
 Note:
     `CLUSTER_REQUIRED`（`cov_type="cluster"`で`cluster`を省略。`effects`の
@@ -29,12 +29,11 @@ import numpy as np
 import pandas as pd
 import polars as pl
 import pytest
-from _assertions import assert_close
+from _assertions import assert_close, assert_unit_change_invariant
 from _constants import DATA_DIR
 from _error_expectations import escaped
 from _errors import approx_param, raises_error
 from _fe_helpers import our_fit
-from _helpers import assert_unit_change_invariant
 from _panel_helpers import x_columns
 from _tolerances import TOLERANCES
 from econometricsmodels import (

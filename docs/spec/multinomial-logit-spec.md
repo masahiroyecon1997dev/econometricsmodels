@@ -129,9 +129,9 @@ Tobitは`DenseSimplex`のまま。
   下限があると照合が効かない。
 - 既定の`tol`の`newton`は、相関の強い設計や係数の多い設計で最尤点の手前に止まるので、
   `moderate_multicollinearity`・`high_condition_number`・`k_max`・`many_regressors`は`tol=1e-8`で照合する
-  （`tests/support/_multinomial_checks.py`の`TIGHT_TOL_SCENARIOS`）。
+  （`tests/support/nonlinear/_multinomial_checks.py`の`TIGHT_TOL_SCENARIOS`）。
 - 許容誤差は`multinomial_logit_reference`・`multinomial_logit_solver`・`multinomial_logit_crosscheck`・
-  `multinomial_logit_api`（実測値と根拠は`tests/support/_tolerances_nonlinear.py`）。
+  `multinomial_logit_api`（実測値と根拠は`tests/support/common/_tolerances_nonlinear.py`）。
 - **実データはWooldridge `alcohol`の`status`**（就業状態の3カテゴリ、n=9,822）。順序の無いカテゴリの
   定番である`keane`は、Pythonの`wooldridge`パッケージに無い。個体や州の列が無いので、クラスターは
   年齢（35群）で作る疑似的なグループ。

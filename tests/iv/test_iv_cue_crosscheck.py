@@ -7,7 +7,7 @@
 とWooldridge card（`CUE_CARD_WEIGHT_COV_TYPES`）を照合する（`CUE_MOMENTFIT_EXCLUDED_WEIGHTS`の重みは
 含めない。理由は`docs/guide/verification-details.md`）。主リファレンス（linearmodels）との照合は
 `test_iv_cue_reference.py`。目的関数が最適点の近くで平坦で、両方とも数値最適化なので、許容誤差は
-基本方針の1e-8より緩い（`tests/support/_tolerances_iv.py`の`iv_cue_crosscheck`）。
+基本方針の1e-8より緩い（`tests/support/common/_tolerances_iv.py`の`iv_cue_crosscheck`）。
 """
 
 from __future__ import annotations
@@ -24,12 +24,8 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import (
-    ROW_TIME,
-    load_wooldridge_dataset,
-    with_cluster_groups,
-    with_row_time,
-)
+from _hac_helpers import ROW_TIME, with_row_time
+from _helpers import load_wooldridge_dataset, with_cluster_groups
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
 

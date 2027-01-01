@@ -11,9 +11,10 @@ from functools import partial
 
 import polars as pl
 import pytest
-from _assertions import assert_close, assert_dict_close
+from _assertions import assert_close, assert_dict_close, indexed
 from _errors import raises_error
-from _helpers import ROW_TIME, load_wooldridge_dataset
+from _hac_helpers import ROW_TIME
+from _helpers import load_wooldridge_dataset
 from _iv_helpers import our_fit
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, ComputationError, ErrorCode, IVOptions
@@ -152,8 +153,11 @@ def test_cue_gmm_max_iter_is_validated(
 
 def test_computation_error_is_the_class_of_non_convergence() -> None:
     """`raise_on_non_convergence`が既定（`True`）なら、未収束は`ComputationError`。"""
-    with pytest.raises(ComputationError):
+    with raises_error(
+        ErrorCode.NOT_CONVERGED, n_iter=3, iter_option="gmm_max_iter"
+    ) as info:
         _fit_card(_cue("robust", {}, gmm_max_iter=3))
+    assert isinstance(info.value, ComputationError)
 
 
 # ── 重み別のC統計量・オプションの組み合わせ ──
@@ -178,7 +182,7 @@ def test_cue_c_stat_is_undefined_when_the_minimization_does_not_converge() -> (
     res = _fit_card(
         _cue("robust", {}, gmm_max_iter=3, raise_on_non_convergence=False)
     )
-    with pytest.raises(ComputationError):
+    with raises_error(ErrorCode.C_STATISTIC_UNDEFINED):
         res.c_stat(instruments=["nearc2"])
 
 
@@ -227,6 +231,5 @@ def test_cue_residuals_match_the_fitted_coefficients(
         - p["x1"] * iv_dataset["x1"]
         - p["endog1"] * iv_dataset["endog1"]
     )
-    for got, want in zip(res.residuals.to_list(), expected.to_list()):
-        _close(got, want, "residual")
+    _dict_close(indexed(res.residuals), indexed(expected), "residual")
     assert res.augment()["residuals"].to_list() == res.residuals.to_list()

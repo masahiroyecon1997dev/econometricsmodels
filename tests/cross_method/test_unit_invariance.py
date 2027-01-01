@@ -13,8 +13,8 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_unit_change_invariant
 from _errors import raises_error
-from _helpers import assert_unit_change_invariant
 from econometricsmodels import (
     FE,
     FEIV,

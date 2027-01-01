@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 from _assertions import assert_close
 from _constants import BENCHMARKS_DIR
-from _helpers import ROW_TIME
+from _hac_helpers import ROW_TIME
 from _tolerances import TOLERANCES
 from _wls_diagnostics_cases import (
     BP_VARIABLE_CASES,
@@ -55,7 +55,7 @@ _close_ill_p = partial(
 ILL_CONDITIONED_RESET_F_CASES = frozenset({"many_regressors"})
 
 # 非既定の冪のRESETで、statsmodelsの`linear_reset`が生の冪の回帰で桁落ちするケース（実測と根拠は
-# `tests/support/_tolerances_linear.py`の`wls_diagnostics_reference`）。
+# `tests/support/common/_tolerances_linear.py`の`wls_diagnostics_reference`）。
 # - F統計量・F版のp値だけが少しずれるケース: (ケース, 冪) -> その項目の相対許容誤差のキー。
 # - 説明変数が多く冪が高い`many_regressors`はF・LMとも0.14〜10%ずれるので、統計量・p値は照合しない
 #   （自由度は照合する。Rのクロスチェック`test_wls_diagnostics_crosscheck.py`は同じケースを機械精度で照合している）。

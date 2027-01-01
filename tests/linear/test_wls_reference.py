@@ -49,12 +49,8 @@ from _exact_cluster import (
     load_exact_cluster_case,
 )
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import (
-    ROW_TIME,
-    load_wooldridge_dataset,
-    with_cluster_groups,
-    with_row_time,
-)
+from _hac_helpers import ROW_TIME, with_row_time
+from _helpers import load_wooldridge_dataset, with_cluster_groups
 from _ols_helpers import sm_wls_fit
 from _tolerances import TOLERANCES
 from econometricsmodels import WLS, WLSOptions
@@ -552,7 +548,7 @@ def test_cluster_badly_scaled_real_data_matches_exact_values(case_name):
     OLSとして求める。`card_poly`（経験年数の4次多項式）は、`X'X`を明示的に反転してサンドイッチを
     組む経路では全体Fがずれる設計で、その経路の再発を検出する。
     """
-    df, case = load_exact_cluster_case(load_wooldridge_dataset, case_name)
+    df, case = load_exact_cluster_case(case_name)
     assert df[REGION].n_unique() == case.n_clusters
     exact, f_exact = exact_cluster_inference(df, case, weighted=True)
 
@@ -566,7 +562,9 @@ def test_cluster_badly_scaled_real_data_matches_exact_values(case_name):
 
     assert res.param_names == ["const", *case.x]
     label = f"{case_name}/cluster/exact"
-    for name, beta, se in zip(res.param_names, exact.beta, exact.se):
+    for name, beta, se in zip(
+        res.param_names, exact.beta, exact.se, strict=True
+    ):
         assert_close(
             res.params[name],
             beta,

@@ -163,7 +163,7 @@ def _drop_cov_params(entry: dict) -> None:
 
     plmの行列は分散成分にトレース形を使うため、本実装の閉形式の行列と異なって当然で、
     リファレンスにならない。手計算で比べても、計算方法が本実装と同じでは独立なリファレンスに
-    ならないので、行列は比べない（`tests/support/_fixture_cov.py`の`NO_COV_LEAVES`に
+    ならないので、行列は比べない（`tests/support/common/_fixture_cov.py`の`NO_COV_LEAVES`に
     理由つきで登録している）。
     """
     for per_method in entry.values():

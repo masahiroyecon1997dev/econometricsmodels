@@ -12,6 +12,7 @@ import math
 
 import pytest
 from _assertions import assert_close, assert_dict_close
+from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     DID,
@@ -22,6 +23,7 @@ from econometricsmodels import (
     RE,
     WLS,
     DIDOptions,
+    ErrorCode,
     FEIVOptions,
     FEOptions,
     Heckman,
@@ -41,7 +43,6 @@ from econometricsmodels import (
     REOptions,
     Tobit,
     TobitOptions,
-    ValidationError,
     WLSOptions,
 )
 
@@ -235,7 +236,11 @@ def test_cov_types_cover_every_value_the_option_accepts(method, panel_df):
     未知の値を渡したときのエラーが、受け付ける値の一覧を`allowed`に持つ。
     """
     fit, options = METHOD_OPTIONS[method]
-    with pytest.raises(ValidationError) as caught:
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="cov_type",
+        value="not-a-cov-type",
+    ) as caught:
         fit(
             panel_df.with_row_index("row"),
             **{**options, "cov_type": "not-a-cov-type"},
@@ -325,7 +330,11 @@ def _multinomial_logit(df, **options):
 
 
 def test_multinomial_cov_types_cover_every_value_the_option_accepts(panel_df):
-    with pytest.raises(ValidationError) as caught:
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="cov_type",
+        value="not-a-cov-type",
+    ) as caught:
         _multinomial_logit(panel_df, cov_type="not-a-cov-type")
     assert sorted(caught.value.params["allowed"]) == sorted(
         MULTINOMIAL_COV_TYPES
@@ -387,7 +396,11 @@ def _heckman(df, **options):
 def test_heckman_cov_types_cover_every_value_the_option_accepts(
     panel_df, estimator
 ):
-    with pytest.raises(ValidationError) as caught:
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="cov_type",
+        value="not-a-cov-type",
+    ) as caught:
         _heckman(panel_df, estimator=estimator, cov_type="not-a-cov-type")
     assert sorted(caught.value.params["allowed"]) == sorted(
         HECKMAN_COV_TYPES[estimator]

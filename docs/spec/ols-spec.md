@@ -263,7 +263,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   相関スケール化しても止まっていた（classicalは通る）。**現在は直交座標（ピボットなしQR `X = QR`）で
   求める**: 統計量は`b̃_S' M̃_SS⁻¹ b̃_S`（`b̃ = Q'y`、`M̃`は`x = Q`・`xtx_inv = 単位行列`で既存のmeat
   構築部品を呼んで得る）、係数の共分散は`V = R⁻¹M̃R⁻ᵀ`（`shared::orthonormal`）。傾きの相関が`1 - 5e-13`でも、厳密な有理数演算との相対誤差は
-  `1e-11`（`tests/support/_exact_wald.py`）。標準誤差は旧経路との差が凍結データ79件で最大`2e-12`。
+  `1e-11`（`tests/support/common/_exact_wald.py`）。標準誤差は旧経路との差が凍結データ79件で最大`2e-12`。
   この経路はOLS・WLS・IV 2SLS・FE・RE・FE-IV。IV GMM・FE-GMMは白色化した操作変数の座標（`iv-spec.md`）、Tobitは標準化した設計行列の直交座標`Q`（`tobit-spec.md`3.3節）。 共通の設計・受け入れ境界・テスト方針は`orthogonal-coordinates.md`。
 - **被説明変数が定数（`OUTCOME_CONSTANT`）**: 切片のあるモデルで`y`が（丸め誤差の範囲で）全行で
   同じ値だと、中心化した総平方和が0でR²が定義できない。入力だけから分かるので、QR分解より前に
@@ -458,7 +458,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 
 ### 3.7 テスト
 
-- 許容誤差: classical/HC0-3/cluster/係数はRとの実測で相対誤差1e-14程度のため`rtol_strict=1e-8`（`tests/support/_tolerances_linear.py`の`ols_crosscheck`）。
+- 許容誤差: classical/HC0-3/cluster/係数はRとの実測で相対誤差1e-14程度のため`rtol_strict=1e-8`（`tests/support/common/_tolerances_linear.py`の`ols_crosscheck`）。
   HACも同じ`rtol_strict`（R側は`NeweyWest(adjust = FALSE)`。`adjust = TRUE`（`NeweyWest`の既定は`FALSE`。`kernHAC`・`vcovHAC`の既定）は共分散に
   `n/(n-k)`を掛けるが本実装・statsmodelsは掛けず、このスカラー倍だけが差の全てで、
   小標本（n=20）・高次元（k=21）を含む全合成シナリオで機械精度一致する）。

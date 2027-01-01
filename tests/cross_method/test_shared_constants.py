@@ -27,6 +27,7 @@ import polars as pl
 import pytest
 from _constants import DATA_DIR, MARGEFF_AT
 from _dtype_helpers import make_frame
+from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
@@ -35,6 +36,7 @@ from econometricsmodels import (
     OLS,
     RE,
     WLS,
+    ErrorCode,
     FEIVOptions,
     FEOptions,
     Heckman,
@@ -54,7 +56,6 @@ from econometricsmodels import (
     REOptions,
     Tobit,
     TobitOptions,
-    ValidationError,
     WLSOptions,
 )
 
@@ -217,9 +218,11 @@ MLE_FITS = {
 }
 
 
-def _allowed(call) -> list[str]:
-    """未知の値を渡す`call`のエラーが持つ、受け付ける値の一覧。"""
-    with pytest.raises(ValidationError) as caught:
+def _allowed(option: str, call) -> list[str]:
+    """`option`に未知の値を渡す`call`のエラーが持つ、受け付ける値の一覧。"""
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option=option, value=UNKNOWN
+    ) as caught:
         call()
     return sorted(caught.value.params["allowed"])
 
@@ -230,20 +233,24 @@ def _allowed(call) -> list[str]:
 @pytest.mark.parametrize("fit", [_ols, _wls], ids=["ols", "wls"])
 def test_linear_cov_types_are_every_accepted_value_except_cluster(fit):
     df = make_frame()
-    allowed = _allowed(lambda: fit(df, cov_type=UNKNOWN))
+    allowed = _allowed("cov_type", lambda: fit(df, cov_type=UNKNOWN))
     assert sorted([*linear_constants.COV_TYPES, "cluster"]) == allowed
 
 
 def test_iv_cov_types_are_every_accepted_value():
     df = make_frame()
-    assert sorted(IV_COV_TYPES) == _allowed(lambda: _iv(df, cov_type=UNKNOWN))
+    assert sorted(IV_COV_TYPES) == _allowed(
+        "cov_type", lambda: _iv(df, cov_type=UNKNOWN)
+    )
 
 
 @pytest.mark.parametrize("method", list(MLE_FITS))
 def test_mle_cov_types_are_every_accepted_value(method):
     df = make_frame()
     fit = MLE_FITS[method]
-    assert sorted(MLE_COV_TYPES) == _allowed(lambda: fit(df, cov_type=UNKNOWN))
+    assert sorted(MLE_COV_TYPES) == _allowed(
+        "cov_type", lambda: fit(df, cov_type=UNKNOWN)
+    )
 
 
 def test_iv_linearmodels_and_ivreg_only_cov_types_split_the_non_cluster_ones():
@@ -281,7 +288,7 @@ def test_mle_statsmodels_cov_types_are_the_non_cluster_ones_it_implements():
 def test_heckman_cov_types_are_every_accepted_value(estimator, cov_types):
     df = make_frame()
     allowed = _allowed(
-        lambda: _heckman(df, estimator=estimator, cov_type=UNKNOWN)
+        "cov_type", lambda: _heckman(df, estimator=estimator, cov_type=UNKNOWN)
     )
     assert sorted(cov_types) == allowed
 
@@ -294,21 +301,23 @@ SOLVER_FITS = {**MLE_FITS, "heckman": _heckman}
 def test_mle_solvers_are_every_accepted_value(method):
     df = make_frame()
     fit = SOLVER_FITS[method]
-    assert sorted(MLE_SOLVERS) == _allowed(lambda: fit(df, solver=UNKNOWN))
+    assert sorted(MLE_SOLVERS) == _allowed(
+        "solver", lambda: fit(df, solver=UNKNOWN)
+    )
 
 
 @pytest.mark.parametrize("method", list(SOLVER_FITS))
 def test_marginal_effects_at_values_are_every_accepted_value(method):
     res = SOLVER_FITS[method](make_frame())
     assert sorted(MARGEFF_AT) == _allowed(
-        lambda: res.marginal_effects(at=UNKNOWN)
+        "at", lambda: res.marginal_effects(at=UNKNOWN)
     )
 
 
 def test_dk_kernel_cases_cover_every_accepted_kernel_except_bartlett():
     # Bartlettは各手法のfixest・plmの照合が持つ。
     df = make_frame()
-    allowed = _allowed(lambda: _fe_dk(df, dk_kernel=UNKNOWN))
+    allowed = _allowed("dk_kernel", lambda: _fe_dk(df, dk_kernel=UNKNOWN))
     assert sorted(["bartlett", *dk_kernel_cases.KERNELS]) == allowed
 
 
@@ -316,7 +325,8 @@ def test_hac_kernel_cases_cover_every_accepted_kernel_except_bartlett():
     # Bartlettは各手法のstatsmodels・linearmodels・Rの照合が持つ。
     df = make_frame()
     allowed = _allowed(
-        lambda: _ols(df, cov_type="hac", hac_time="t", hac_kernel=UNKNOWN)
+        "hac_kernel",
+        lambda: _ols(df, cov_type="hac", hac_time="t", hac_kernel=UNKNOWN),
     )
     assert sorted(["bartlett", *hac_kernel_keys.KERNELS]) == allowed
 
@@ -326,19 +336,21 @@ def test_panel_cov_types_are_every_accepted_value(method):
     df = make_frame()
     fit = PANEL_FITS[method]
     assert sorted(PANEL_COV_TYPES) == _allowed(
-        lambda: fit(df, cov_type=UNKNOWN)
+        "cov_type", lambda: fit(df, cov_type=UNKNOWN)
     )
 
 
 def test_re_variance_methods_are_every_accepted_value():
     df = make_frame()
-    allowed = _allowed(lambda: _re(df, variance_method=UNKNOWN))
+    allowed = _allowed(
+        "variance_method", lambda: _re(df, variance_method=UNKNOWN)
+    )
     assert sorted(re_variance_method_cases.ALL_METHODS) == allowed
 
 
 def test_iv_k_class_estimators_cover_every_k_class_estimator():
     df = make_frame()
-    allowed = _allowed(lambda: _iv(df, estimator=UNKNOWN))
+    allowed = _allowed("estimator", lambda: _iv(df, estimator=UNKNOWN))
     k_class = {s["estimator"] for s in K_CLASS_ESTIMATORS.values()}
     # `2sls`・`gmm`は別のフィクスチャが持つ。
     assert sorted({*k_class, "2sls", "gmm"}) == allowed
@@ -347,7 +359,8 @@ def test_iv_k_class_estimators_cover_every_k_class_estimator():
 def test_iv_gmm_weight_types_are_every_accepted_value():
     df = make_frame()
     allowed = _allowed(
-        lambda: _iv(df, estimator="gmm", gmm_weight_type=UNKNOWN)
+        "gmm_weight_type",
+        lambda: _iv(df, estimator="gmm", gmm_weight_type=UNKNOWN),
     )
     assert sorted(["classical", *iv_constants.OTHER_WEIGHT_TYPES]) == allowed
 
@@ -358,7 +371,9 @@ def test_iv_gmm_weight_types_are_every_accepted_value():
 )
 def test_fe_gmm_specs_use_every_accepted_value(option, field):
     df = make_frame()
-    allowed = _allowed(lambda: _feiv(df, estimator="gmm", **{option: UNKNOWN}))
+    allowed = _allowed(
+        option, lambda: _feiv(df, estimator="gmm", **{option: UNKNOWN})
+    )
     used = {
         getattr(spec, field)
         for spec in [*fe_iv_gmm_cases.ALL_SPECS, *fe_iv_gmm_cases.CUE_SPECS]

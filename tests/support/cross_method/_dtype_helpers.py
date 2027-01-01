@@ -1,6 +1,4 @@
-"""dtype・入力型のテスト（`test_input_dtypes.py`・`test_key_columns.py`・
-`test_data_input_types.py`）が共有するヘルパー。
-"""
+"""`tests/cross_method/`のテストが共有する、dtypeの一覧と小さな入力データ（`make_frame`）。"""
 
 from __future__ import annotations
 

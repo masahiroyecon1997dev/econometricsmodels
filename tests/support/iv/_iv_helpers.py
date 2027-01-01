@@ -1,6 +1,6 @@
 """`test_iv_*.py` 共通の小さなヘルパー（engine ラッパー）。
 
-`tests/support/` は `pyproject.toml` の `pythonpath` に載っているため、
+`tests/support/iv/` は `pyproject.toml` の `pythonpath` に載っているため、
 `from _iv_helpers import ...` の裸importで解決できる（`_ols_helpers.py` に対応）。
 `our_fit` は api と validation の両方が使うため、ここに置く。
 """
@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import polars as pl
-from _helpers import with_row_time
+from _hac_helpers import with_row_time
 from econometricsmodels import IV, IVOptions, IVResults
 
 

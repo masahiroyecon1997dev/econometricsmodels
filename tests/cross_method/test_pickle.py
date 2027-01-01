@@ -28,8 +28,8 @@ from _constants import MARGEFF_AT
 from _cross_method_helpers import fit_fe, fit_re
 from _dtype_helpers import make_frame
 from _errors import raises_error
+from _heckman_data import heckman_dataset
 from _helpers import effects_by_label
-from _nonlinear_helpers import heckman_dataset
 from econometricsmodels import (
     FE,
     FEIV,

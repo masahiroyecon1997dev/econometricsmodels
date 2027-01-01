@@ -197,13 +197,6 @@ def exact_inference(
     return ExactInference(beta=[float(b[0]) for b in beta], se=se, wald=wald)
 
 
-def exact_slope_wald(
-    x: Sequence[Sequence[float]], y: Sequence[float], **kwargs: object
-) -> float:
-    """`exact_inference`のWald統計量だけ（引数は同じ）。"""
-    return exact_inference(x, y, **kwargs).wald  # type: ignore[arg-type]
-
-
 def _mm(a: list[list[F]], b: list[list[F]]) -> list[list[F]]:
     return [
         [

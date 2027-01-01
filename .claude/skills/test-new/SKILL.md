@@ -26,11 +26,12 @@ $ARGUMENTS
 
 3. **テストコードの作成**
    - ファイルは`_api`・`_validation`・`_reference`・`_crosscheck`の4種類に分ける（構成・見出し・命名は`.claude/rules/testing-layout.md`）。
-   - `tests/cross_method/`の横断テストに新手法を登録する（登録先の一覧の例は`docs/spec/fe-iv-spec.md`6.1節。`test_gil_release`はメソッドを自動検出しないので明示する）。足した`code`は`tests/support/_errors.py`の`MIGRATED_CODES`に足す。
+   - `tests/cross_method/`の横断テストに新手法を登録する（登録先の一覧の例は`docs/spec/fe-iv-spec.md`6.1節。`test_gil_release`はメソッドを自動検出しないので明示する）。足した`code`は`tests/support/common/_errors.py`の`MIGRATED_CODES`に足す。
    - `tests/<系統>/`（`linear`/`nonlinear`/`iv`/`panel`。`benchmark/` と同じ grain）に
      `test_<手法>*.py` を作成する。ヘルパー（`_assertions.py`・`_helpers.py`・
-     `_tolerances.py`、系統別の `_<手法>_helpers.py` 等）は `tests/support/` に置く
-     （裸importは `pyproject.toml` の `pythonpath = [".", "tests/support"]` で解決）。
+     `_tolerances.py`、系統別の `_<手法>_helpers.py` 等）は `tests/support/` に置く。
+     使う系統が1つだけならその系統のディレクトリ、2系統以上なら `common/`
+     （裸importは `pyproject.toml` の `pythonpath` で解決）。
      共有フィクスチャの `conftest.py` は `tests/` 直下。既存系統に当て
      はまらない新系統は、`benchmark/` 側のディレクトリ名に合わせて新設する。
    - 許容誤差は **相対誤差1e-8を基本方針** とする。ただし、計算方法自体がリファレンス実装と異なる手法（例: FEにおけるHausman検定など）は、その旨をコメントで明記した上で個別の許容誤差を設定する。
@@ -39,7 +40,7 @@ $ARGUMENTS
    - 対応する純粋ロジックの単体テスト（対象ソースファイル内の`#[cfg(test)] mod tests`、`cargo test -p engine`）が必要か確認し、なければ作成を提案する（`.claude/rules/rust-style.md`「テスト」参照）。
 
 5. **公開ページへの反映**
-   - `docs/guide/verification.md`（英語・mkdocsのnav掲載）に、対象手法の行を追加・更新する: 手法×リファレンス表、「What is compared」表、許容誤差の表（`tests/support/_tolerances_<系統>.py`の実測値と一致させる）、実データ表。単一リファレンスなど独立クロスチェックの無い統計量は`docs/guide/verification-details.md`の「Not compared against a second reference」に書く。
+   - `docs/guide/verification.md`（英語・mkdocsのnav掲載）に、対象手法の行を追加・更新する: 手法×リファレンス表、「What is compared」表、許容誤差の表（`tests/support/common/_tolerances_<系統>.py`の実測値と一致させる）、実データ表。単一リファレンスなど独立クロスチェックの無い統計量は`docs/guide/verification-details.md`の「Not compared against a second reference」に書く。
    - 手法固有のバリデーション（新しい列引数・オプションの検証）や`ComputationError`の原因を追加した場合は、`docs/guide/validation.md`の分類表（Method-specific／`ComputationError`）に反映する。
    - `docs/guide/inference-conventions.md`の手法別の表に1行追加する（`docs/spec/inference-conventions.md`には重複させない）。
    - 許容誤差・リファレンスの食い違い（spec・コード・公開ページ）に気づいたら独自判断で埋めず、先にユーザーへ確認する（CLAUDE.md 14章）。

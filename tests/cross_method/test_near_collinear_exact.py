@@ -2,7 +2,7 @@
 
 OLS・WLS・IV 2SLS・FE・FE-IVは、共分散と全体のWald/F統計量を直交座標（QR）で求めるため、
 傾きの相関が極端に高くても、`cov_type`ごとのサンドイッチ共分散が桁落ちで不正確にならない。
-基準値は、データから有理数（`fractions`）で組んだ値（`tests/support/_exact_wald.py`）で、
+基準値は、データから有理数（`fractions`）で組んだ値（`tests/support/common/_exact_wald.py`）で、
 返された`cov_params`は使わない。REは準偏差化の`θ`が無理数だが、返された`θ`（倍精度の値は有理数）
 で準偏差化した設計に対する最小二乗の厳密値を基準にする（`θ`の推定そのものは確かめない）。
 

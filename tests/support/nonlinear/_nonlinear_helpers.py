@@ -1,10 +1,13 @@
-"""`tests/nonlinear/`（Logit/Probit/Tobit）が共有するテストデータとアサーション。
+"""非線形モデルのテスト（`tests/nonlinear/`）が共有するテストデータとアサーション。
 
 - 分離・準分離・打ち切りの境界を作る合成データ（`separated_dataset`等）と、
   Wooldridge `apple`のロード（`load_apple_adoption_dataset`）。
 - `check_margeff`: 限界効果6統計量を`at`×係数名の全組み合わせで比較する。
 - `check_predictions`: `pred_table()`・`predict()`・`augment()`（標本内と新規データ）を
   Rの参照値と比較する（Logit/Probit。Tobitは`_tobit_checks.py`に別途ある）。
+
+- `heckman_*_dataset`: Heckmanの境界の入力を作る合成データ（基本の`heckman_dataset`は
+  `tests/cross_method/`も使うため`_heckman_data.py`）。
 
 全系統で共通のデータ生成は`_helpers.py`、アサーションは`_assertions.py`を参照。
 """
@@ -15,6 +18,7 @@ import numpy as np
 import polars as pl
 from _assertions import assert_close
 from _constants import MARGEFF_AT
+from _heckman_data import heckman_dataset
 from scipy.stats import norm
 
 
@@ -182,7 +186,7 @@ def mixed_scale_binary_dataset(
 def load_apple_adoption_dataset() -> pl.DataFrame:
     """Wooldridge `apple`に`ecolbs > 0`の2値`y`を足したDataFrameをロードする。
 
-    `wooldridge_loader`と同じ理由でCSVとして固定せず都度ロードする。
+    `_helpers.load_wooldridge_dataset`と同じ理由でCSVとして固定せず都度ロードする。
     """
     from benchmark.common.load_wooldridge import load_apple_adoption
 
@@ -436,20 +440,6 @@ def check_predictions(
             rtol=rtol,
             atol=atol,
         )
-
-
-def heckman_dataset(n: int = 200) -> pl.DataFrame:
-    """Heckmanの標本選択データ。選択されない行の`y`はnullで、`s`は`Boolean`。
-
-    `x1`は両方の式、`x2`はアウトカム式だけ、`z1`は選択式だけ（除外制約）の列。
-    """
-    rng = np.random.default_rng(3)
-    x1, x2, z1, u, v = (rng.standard_normal(n) for _ in range(5))
-    s = 0.3 + 0.5 * x1 + 0.8 * z1 + u > 0
-    y = 1 + 0.7 * x1 - 0.4 * x2 + 0.6 * u + 0.8 * v
-    return pl.DataFrame(
-        {"y": y, "x1": x1, "x2": x2, "z1": z1, "s": s}
-    ).with_columns(y=pl.when(pl.col("s")).then(pl.col("y")))
 
 
 def heckman_bound_dataset() -> pl.DataFrame:

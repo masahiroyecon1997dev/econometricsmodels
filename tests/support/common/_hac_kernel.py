@@ -12,7 +12,7 @@ from _assertions import (
     assert_dict_close,
     assert_inference_close,
 )
-from _helpers import ROW_TIME, with_row_time
+from _hac_helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     IV,

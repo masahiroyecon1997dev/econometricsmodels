@@ -27,7 +27,7 @@ from typing import Any
 import pytest
 from _assertions import assert_close
 from _dtype_helpers import make_frame
-from _nonlinear_helpers import heckman_dataset
+from _heckman_data import heckman_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     Heckman,

@@ -24,7 +24,7 @@ import pytest
 from _assertions import assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
-from _helpers import wooldridge_loader
+from _helpers import load_wooldridge_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     OLS,
@@ -81,10 +81,10 @@ def _parse_formula(formula: str) -> tuple[str, list[str]]:
     return lhs.strip(), [t.strip() for t in rhs.split("+")]
 
 
-def _fit_wooldridge_case(case: str, load_wooldridge):
+def _fit_wooldridge_case(case: str):
     dataset, formula = JB_WOOLDRIDGE_CASES[case]
     y, x_cols = _parse_formula(formula)
-    return OLS(load_wooldridge(dataset), y=y, x=x_cols).fit()
+    return OLS(load_wooldridge_dataset(dataset), y=y, x=x_cols).fit()
 
 
 def _synthetic_case_names() -> list[str]:
@@ -104,11 +104,6 @@ def crosscheck() -> dict:
     return json.loads(
         (BENCHMARKS_DIR / "ols_jarque_bera_crosscheck.json").read_text()
     )
-
-
-@pytest.fixture(scope="module")
-def load_wooldridge():
-    return wooldridge_loader()
 
 
 @pytest.fixture
@@ -303,8 +298,8 @@ def test_matches_statsmodels(reference, case):
 
 
 @pytest.mark.parametrize("case", list(JB_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_statsmodels(reference, load_wooldridge, case):
-    fitted = _fit_wooldridge_case(case, load_wooldridge)
+def test_wooldridge_matches_statsmodels(reference, case):
+    fitted = _fit_wooldridge_case(case)
 
     assert fitted.n_obs == reference["wooldridge"][case]["n_obs"]
     _check_against(
@@ -338,8 +333,8 @@ def test_matches_r(crosscheck, case):
 
 
 @pytest.mark.parametrize("case", list(JB_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_r(crosscheck, load_wooldridge, case):
-    fitted = _fit_wooldridge_case(case, load_wooldridge)
+def test_wooldridge_matches_r(crosscheck, case):
+    fitted = _fit_wooldridge_case(case)
 
     assert fitted.n_obs == crosscheck["wooldridge"][case]["n_obs"]
     _check_against_r(

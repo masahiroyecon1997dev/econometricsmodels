@@ -31,12 +31,11 @@ from _assertions import assert_argument_case_insensitive, assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _error_expectations import escaped, fully_qualified_type_name
 from _errors import approx_param, raises_error
+from _hac_helpers import ROW_TIME, with_row_time
 from _helpers import (
     CASE_SPELLINGS,
-    ROW_TIME,
+    load_wooldridge_dataset,
     with_cluster_groups,
-    with_row_time,
-    wooldridge_loader,
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (
@@ -100,10 +99,10 @@ def _fit_synthetic_case(name: str):
     return OLS(df, y="y", x=x_cols, options=options).fit(), variables
 
 
-def _fit_wooldridge_case(name: str, load_wooldridge):
+def _fit_wooldridge_case(name: str):
     case = BP_WOOLDRIDGE_CASES[name]
     y, x_cols = _parse_formula(case["formula"])
-    fitted = OLS(load_wooldridge(case["dataset"]), y=y, x=x_cols).fit()
+    fitted = OLS(load_wooldridge_dataset(case["dataset"]), y=y, x=x_cols).fit()
     return fitted, case.get("variables")
 
 
@@ -117,11 +116,6 @@ def crosscheck() -> dict:
     return json.loads(
         (BENCHMARKS_DIR / "ols_breusch_pagan_crosscheck.json").read_text()
     )
-
-
-@pytest.fixture(scope="module")
-def load_wooldridge():
-    return wooldridge_loader()
 
 
 @pytest.fixture
@@ -838,18 +832,18 @@ def test_heteroskedastic_variance_is_rejected_when_z_is_the_driving_variable():
 
 
 @pytest.mark.parametrize("case", list(BP_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_statsmodels(reference, load_wooldridge, case):
-    fitted, variables = _fit_wooldridge_case(case, load_wooldridge)
+def test_wooldridge_matches_statsmodels(reference, case):
+    fitted, variables = _fit_wooldridge_case(case)
     _check_against(fitted, variables, reference["wooldridge"][case], case)
     # どの実データのケースも`Z`に定数列・重複列を含まないので、除かれる項は無い。
     assert fitted.breusch_pagan_test(variables=variables).dropped_terms == []
 
 
 @pytest.mark.parametrize("case", list(TEXTBOOK_HPRICE1))
-def test_hprice1_matches_the_textbook_values(load_wooldridge, case):
+def test_hprice1_matches_the_textbook_values(case):
     """教科書（Wooldridge 例8.4）に載っている住宅価格モデルのLM・F統計量。価格の水準では
     不均一分散が強く、対数にすると弱まる。"""
-    fitted, variables = _fit_wooldridge_case(case, load_wooldridge)
+    fitted, variables = _fit_wooldridge_case(case)
     expected = TEXTBOOK_HPRICE1[case]
 
     for statistic in ("lm", "f"):
@@ -929,6 +923,6 @@ def test_matches_r(crosscheck, case):
 
 
 @pytest.mark.parametrize("case", list(BP_WOOLDRIDGE_CASES))
-def test_wooldridge_matches_r(crosscheck, load_wooldridge, case):
-    fitted, variables = _fit_wooldridge_case(case, load_wooldridge)
+def test_wooldridge_matches_r(crosscheck, case):
+    fitted, variables = _fit_wooldridge_case(case)
     _check_against_r(fitted, variables, crosscheck["wooldridge"][case], case)

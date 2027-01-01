@@ -271,7 +271,7 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     },
     # OrderedLogit の主リファレンス statsmodels `OrderedModel`（newton、tol=1e-14）。
     # statsmodels は Hessian もスコアも数値微分なので、区分ごとに実測から決める
-    # （区分は`tests/support/_ordered_choice_checks.py`のモジュール docstring）。
+    # （区分は`tests/support/nonlinear/_ordered_choice_checks.py`のモジュール docstring）。
     # rtol_params: 点推定・適合度・確率。合成データの実測最大 1.6e-8（many_regressors の
     #   点推定。適合度は 2e-13、確率は 1.5e-9）に約3倍のマージン。
     # rtol_params_real_data: 実データ（happiness・beauty）の点推定（同じ区分の適合度もこの値で

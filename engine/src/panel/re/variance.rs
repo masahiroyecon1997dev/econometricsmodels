@@ -10,7 +10,7 @@ use crate::panel::common::{
     BetweenMeans, PanelDimension, PanelError, ensure_no_singleton_groups,
     time_varying_regressor_indices, two_way_time_varying_regressor_indices,
 };
-use crate::panel::fe::{FeCovType, FeEffects, FeEstimator, FeInput};
+use crate::panel::fe::{FeCovType, FeEffects, FeEstimator};
 use crate::shared::error::ErrorInfo;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
@@ -357,7 +357,7 @@ pub(super) fn internal_fe(
         ReEffects::OneWay => {
             let time_varying = time_varying_regressor_indices(input.x(), input.entity_codes());
             let fe = FeEstimator::fit(
-                FeInput::from_re_input(input, &time_varying, ReEffects::OneWay),
+                input.subset(&time_varying, ReEffects::OneWay),
                 FeEffects::OneWay,
                 FeCovType::Classical,
                 confidence_level,
@@ -372,7 +372,7 @@ pub(super) fn internal_fe(
             ensure_no_singleton_groups(names, &[entity, time])?;
             let time_varying = two_way_time_varying_regressor_indices(input.x(), entity, time);
             let fe = FeEstimator::fit(
-                FeInput::from_re_input(input, &time_varying, ReEffects::TwoWay),
+                input.subset(&time_varying, ReEffects::TwoWay),
                 FeEffects::TwoWay,
                 FeCovType::Classical,
                 confidence_level,

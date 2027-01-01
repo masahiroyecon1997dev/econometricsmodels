@@ -4,9 +4,9 @@
 
 ## ファイル構成
 
-- `common.rs`はFE/RE/FEIVが共有する部品の再エクスポートだけで、中身は`common/`（`error`・`index`・`time_keys`・`validation`・`transform`・`cov_type`・`cov_params`・`fe_adjustment`・`dummy_leverage`・`overall_wald`・`panel_cov`・`moment_cov`（FE-GMMの`Ω̂`）・`test_support`）。`panel_cov_params`（`PanelCovType`/`PanelEffects`。`FeCovType`/`ReCovType`/`ReEffects`は型別名。`FeEffects`はFE専用の別enumで3次元以上の`MultiWay`を持つ）のFE固有の補正は`PanelStructure::FixedEffects`、REは`RandomEffects`で選ぶ。
+- `common.rs`はFE/RE/FEIVが共有する部品の再エクスポートだけで、中身は`common/`（`error`・`index`・`input`・`time_keys`・`validation`・`transform`・`cov_type`・`cov_params`・`fe_adjustment`・`dummy_leverage`・`overall_wald`・`panel_cov`・`moment_cov`（FE-GMMの`Ω̂`）・`test_support`）。`panel_cov_params`（`PanelCovType`/`PanelEffects`。`FeCovType`/`ReCovType`/`ReEffects`は型別名。`FeEffects`はFE専用の別enumで3次元以上の`MultiWay`を持つ）のFE固有の補正は`PanelStructure::FixedEffects`、REは`RandomEffects`で選ぶ。
 - `fe.rs`・`re.rs`・`fe_iv/two_sls.rs`・`fe_iv/gmm.rs`はファサードで、ロジックは`fe/`（`input`・`within`・`fit`・`r_squared`・`fixed_effects`）・`re/`（`input`・`variance`・`variance_method`・`transform`・`fit`・`r_squared`・`hausman`）・`fe_iv/two_sls/`（`fit`・`overid`・`sargan`）・`fe_iv/gmm/`（`fit`・`gmm_type`・`hansen_j`・`c_statistic`）にある。FE-2SLSとFE-GMMが共有する入力型（`FeIvInput`・`RoleColumns`・`PanelIndex`）・前段（`prepare_within`）・第一段階・弱操作変数診断・Wu-Hausmanは`fe_iv/common/`。`fit`を通すテストと`mod proptests`は各`fit/tests/`にテーマ別（部品のproptestは`fe/within/tests/`・`re/variance_method/tests/`）。3次元以上・不均衡2-wayの交互射影の実体は`engine/src/shared/alternating_projections.rs`。
-- 入力型の索引の持ち方は3通り: `FeIvInput`は`PanelIndex`（K次元の`Vec<GroupCodes>`＋列名）、`FeInput`は同じ形の自前の`groups`（`from_effect_groups`がK次元、`from_group_codes`は2次元の簡便版）、`ReInput`は2次元のまま`entity_codes`/`time`。空の役割は入力型では受理し、`x_endog`・`instruments`の空の拒否は`engine_pybind`、操作変数の不足は推定器が担う（`IvInput`と同じ層分け）。
+- 入力型は2つ: `PanelInput`（`common/input.rs`。`FeInput`・`ReInput`はその別名で、コンパイラは区別しない。REは3次元以上を`fit()`で弾く）と`FeIvInput`（列を役割で分ける）。どちらも索引は`PanelIndex`（K次元の`Vec<GroupCodes>`＋列名）で持つ。空の役割は入力型では受理し、`x_endog`・`instruments`の空の拒否は`engine_pybind`、操作変数の不足は推定器が担う（`IvInput`と同じ層分け）。
 
 ## サブディレクトリのノート
 
@@ -20,7 +20,7 @@
 
 - **`fit()`冒頭で`crate::shared::parallelism::ensure_serial()`を呼ぶ**: faerの暗黙の全コア並列は遅く不安定になる。回帰ガード: `fe_estimator_fit_pins_faer_global_parallelism_to_seq`等。詳細: `.claude/rules/rust-style.md`「パフォーマンス」。
 - **設定値（`confidence_level` → `max_iter` → `tol`、GMMは続けて`gmm_max_iter` → `gmm_tol`）は`panel::common::validate_confidence_level`等で、singleton・定数列・within変換・自由度より前に検査する**: 入れ子の回帰（REの内部FE・FEIVの第一段階）にある同じ検査は備えとして残す。詳細: `docs/spec/error-handling.md`5.2節、`docs/spec/fe-spec.md`3.1節。
-- **`engine`はpolars非依存で、グループはコード化済みの`GroupCodes`で受け取る。`String`キーの`HashMap`/`BTreeMap`で列ごと・統計量ごとに引き直さない。コードはキーの辞書順に振り（時点は`TimeKeys`の順）、グループ間の加算があるパネル系の実装はこのコード順で回す**: 引き直しは大標本で重い。辞書順はクラスターの和とbetween回帰の行の順を固定する。REの内部FEは`FeInput::from_re_input`で`ReInput`のコードごと作り、作り直さない。詳細: `docs/spec/panel-common.md`4.6節。
+- **`engine`はpolars非依存で、グループはコード化済みの`GroupCodes`で受け取る。`String`キーの`HashMap`/`BTreeMap`で列ごと・統計量ごとに引き直さない。コードはキーの辞書順に振り（時点は`TimeKeys`の順）、グループ間の加算があるパネル系の実装はこのコード順で回す**: 引き直しは大標本で重い。辞書順はクラスターの和とbetween回帰の行の順を固定する。REの内部FEは`PanelInput::subset`で`ReInput`のコードごと作り、作り直さない。詳細: `docs/spec/panel-common.md`4.6節。
 - **`quasi_demean_column`は列単位の関数で、FEは`θ_i = 1`の特殊ケース。グループ平均は返さない（`fixed_effects()`は保持した入力と`params()`から再計算する）**: 長さの不一致は内部の契約違反なので`assert!`でpanicしてよい。詳細: `docs/spec/panel-common.md`4.6節。
 - **`cov_type`の計算は`panel_cov_params`に集約し、数式をFE/RE/FEIVで複製しない。FE固有の部分（HC1の`n/df_resid`、HC2/HC3のダミーのレバレッジ、クラスターの`K`、DKの`T/(T-1)`）だけここで決め、外積の和・カーネル和・クラスターの蓄積と補正式は`shared`を使う**: `shared::covariance`の係数共分散の関数はそのままでは使えない。詳細: `docs/spec/panel-common.md`4.6節。
 - **`Dk`の`time`は必須の`TimeKeys`で、`FeInput`の2つ目の次元にフォールバックしない。`TimeKeys`の順序は呼び出し側が指定し（数値は数値順、日付は時系列順、`Enum`は定義順）、文字列の辞書順を時間順に使わない**: どの列がDKの時点か明示しないと意図と違う列が選ばれても気づけない。辞書順は`1, 10, 11, 2`となり標準誤差が黙って変わる（`TimeKeys::lexicographic`はISO 8601等向けの簡便版）。詳細: `docs/spec/fe-spec.md`3.3節。

@@ -571,3 +571,23 @@ fn a_cluster_covariance_without_groups_is_rejected() {
         }
     );
 }
+
+/// `ReInput`は`FeInput`と同じ型なので、3次元以上の入力も渡せる。3つ目以降の次元を黙って捨てない。
+#[test]
+fn re_estimator_fit_rejects_an_input_with_three_effect_dimensions() {
+    let TimeInvariantColumns { y, x1, entity, .. } = time_invariant_columns();
+    let groups = GroupCodes::from_labels(&entity);
+    let input = ReInput::from_effect_groups(
+        &y,
+        &[x1],
+        strings(&["x1"]),
+        vec![groups.clone(), groups.clone(), groups],
+        "y".into(),
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ReEstimator::fit(input, ReEffects::OneWay, ReCovType::Classical, 0.95),
+        Err(PanelError::Common(CommonError::Internal { .. }))
+    ));
+}

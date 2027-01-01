@@ -78,6 +78,10 @@ pub(super) fn fit_re(
     // 設定値の検査は、分散成分の推定（内部のFEが行うsingleton・自由度などのデータを見る検査）より先に行う。
     validate_confidence_level(confidence_level)?;
     absorption.validate()?;
+    // `ReInput`は`FeInput`と同じ型なので、3次元以上の入力は型では防げない。黙って捨てずに弾く。
+    if input.n_effects() > 2 {
+        return Err(CommonError::internal("random effects use at most two dimensions").into());
+    }
     // 分散成分の推定より前に調べる。内部のFEのsingleton検出が先だと、2-wayで水準が1つのパネルは
     // 相手の次元の全ての群がsingletonになり、案内どおりに行を除くとデータが無くなる。
     ensure_effect_variances_identified(&input, effects)?;

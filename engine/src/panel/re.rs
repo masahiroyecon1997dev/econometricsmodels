@@ -1,8 +1,8 @@
 //! REの推定量（`ReEstimator`）。入力データ型（`ReInput`）・分散成分・準偏差変換・`fit`の本体は子モジュール`re/`に置く。
 //!
 //! `engine`はpolars/PyO3を知らないので、列の抽出は`engine_pybind`が行って`ReInput`に渡す。`ReInput`は
-//! `FeInput`と同じく、準偏差変換前の生データを持つだけで`faer::Mat`を組み立てない。`time`は2-way RE
-//! （`ReEffects::TwoWay`）の時間次元で、Driscoll-Kraayの時点列は`ReCovType::Dk.time`で別に渡す。
+//! `FeInput`と同じ型（`PanelInput`）で、準偏差変換前の生データを持つだけで`faer::Mat`を組み立てない。
+//! 2つ目の次元は2-way RE（`ReEffects::TwoWay`）の時間次元で、Driscoll-Kraayの時点列は`ReCovType::Dk.time`で別に渡す。
 //!
 //! 定義式は`docs/methods/re.md`、導出と実装上の判断は`docs/spec/re-spec.md`が正本。ここには各部品の契約と、
 //! コードを読むだけでは分からない理由だけを置く。
@@ -207,6 +207,8 @@ impl ReEstimator {
     /// 分散成分の推定法はSwamy-Arora。計算の順序・`cov_type`・自由度はモジュールdoc参照。
     ///
     /// # Errors
+    /// - 効果の次元が3つ以上の入力は`CommonError::Internal`（呼び出し側の実装誤り。`engine_pybind`は
+    ///   `effects`を2列までに制限する）。
     /// - 水準が1つだけの効果（個体、2-wayは時点も）があれば`PanelError::EffectGroupsTooFew`。
     /// - 分散成分の推定が失敗した場合（内部FE推定のsingleton検出・自由度不足、between回帰の単位数不足
     ///   （`PanelError::EffectGroupsNotAboveCoefficients`）・失敗）は、その`PanelError`をそのまま伝播する。
@@ -419,13 +421,13 @@ impl ReEstimator {
         &self.theta_by_entity
     }
 
-    /// 時点方向の重み（`input().time_keys()`の時点と同じ順＝時間順）。2-wayでは全時点で`θ₂`。
+    /// 時点方向の重み（`input().time_periods()`と同じ順＝時間順）。2-wayでは全時点で`θ₂`。
     /// 1-wayは`None`。
     pub fn theta_by_time(&self) -> Option<&[f64]> {
         self.theta_by_time.as_deref()
     }
 
-    /// 2-wayのときのユニークな時点数（`ReInput`の`time`）。1-wayは`None`。
+    /// 2-wayのときのユニークな時点数（入力の2つ目の次元）。1-wayは`None`。
     pub fn n_periods(&self) -> Option<usize> {
         self.n_periods
     }

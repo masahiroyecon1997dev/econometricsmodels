@@ -4,7 +4,7 @@
 
 `DID` estimates the effect of a treatment by difference-in-differences, following Callaway and Sant'Anna (2021). Use it when some units start to receive a treatment at some point (a policy, a program, a product launch) and others do not, and you observe the outcome before and after. It handles both a single treatment date and dates that differ between units (staggered adoption) with the same arguments.
 
-Units that start treatment in the same period form a *cohort*. For every cohort `g` and period `t`, `DID` compares the change in the mean outcome of the cohort, from a base period before its treatment to `t`, with the same change among control units. The result, ATT(g,t), is the average effect of the treatment on cohort `g` in period `t`. These are then averaged into an overall effect, an event study, and effects by cohort and by calendar period. The main assumption is *parallel trends*: without the treatment, the outcome of the cohort would have changed by the same amount as that of the controls.
+Units that start treatment in the same period form a *cohort*. For every cohort `g` and period `t`, `DID` compares the change in the mean outcome of the cohort from a base period (by default the last period before its treatment starts) to `t` with the same change among control units. The result is written ATT(g,t), for *average treatment effect on the treated*. From the start of the treatment, it is the average effect on cohort `g` in period `t`; before it, it is a check that should be close to zero. The ATT(g,t) are then averaged into an overall effect, an event study, and effects by cohort and by calendar period. The main assumption is *parallel trends*: without the treatment, the outcome of the cohort would have changed by the same amount as that of the controls.
 
 The constructor takes five column arguments:
 
@@ -16,7 +16,7 @@ The constructor takes five column arguments:
 | `entity` | The unit identifier, or `None` for [repeated cross sections](#repeated-cross-sections) |
 | `time` | The period of the observation |
 
-The example simulates a panel of 200 counties in 40 states observed from 2010 to 2017. Some states adopt a policy in 2013, others in 2015, and half never do. The effect is 0.5 in the first year and grows by 0.5 in every later year, so the true overall effect (as defined below) is 1.25.
+The example simulates a panel of 200 counties in 40 states observed from 2010 to 2017. Some states adopt a policy in 2013, others in 2015, and half never do. The effect is 0.5 in the first year and grows by 0.5 in every later year, so the true overall effect ([as defined below](#reading-the-results)) is 1.25.
 
 ```python
 import random
@@ -75,20 +75,23 @@ Give one row per unit and period. `treated` and `treatment_time` describe the un
 
 Keeping them as two columns means that a treated unit whose treatment date is missing raises an error instead of being used as a control. `treatment_time` must have the same dtype as `time`.
 
-If your data instead has a column that is 1 while a unit is under treatment (here called `post`), take the first such period of each unit:
+If your data instead has a column that is 1 while a unit is under treatment (here called `under_treatment`), take the first such period of each unit:
 
 ```python
+# A 0/1 column like the one you may have
 flagged = df.with_columns(
-    post=(pl.col("year") >= pl.col("adopt_year")).fill_null(False)
+    under_treatment=(pl.col("year") >= pl.col("adopt_year"))
+    .fill_null(False)
+    .cast(pl.Int8)
 )
 
-first = pl.col("year").filter(pl.col("post")).min().over("county")
+first = pl.col("year").filter(pl.col("under_treatment") == 1).min().over("county")
 prepared = flagged.with_columns(
     adopt_year=first, treated=first.is_not_null().cast(pl.Int8)
 )
 ```
 
-This gives the wrong period if the row in which a unit's treatment started is missing from the data, so use a recorded date when you have one. If your data has a first-treatment column that is 0 for units never treated, turn the zeros into nulls: `pl.when(pl.col("g") != 0).then(pl.col("g"))`.
+This gives the wrong period if the row in which a unit's treatment started is missing from the data, so use a recorded date when you have one. If your data has a first-treatment column `g` that is 0 for units never treated, build both columns from it: `treated=(pl.col("g") != 0).cast(pl.Int8)` and `adopt_year=pl.when(pl.col("g") != 0).then(pl.col("g"))`.
 
 The treatment is assumed to be **permanent**: once a unit is treated, it stays treated.
 
@@ -96,11 +99,11 @@ The treatment is assumed to be **permanent**: once a unit is treated, it stays t
 - If the treatment is changed again later (a second reform), give the date of the first one. The estimated effects then include what follows. Drop the rows from the second reform onwards if you want the effect of the first alone.
 - Treatments that switch on and off repeatedly, several kinds of treatment, and treatment intensities are not supported.
 
-A unit that is already treated in the first period of the data has no period to compare with, and `fit()` raises an error; decide yourself whether to drop such units. A treatment date after the last period of the data is an error too (use `treated=0` for units not yet treated). A date between two observed periods counts from the later one: with data every two years, units treated in 2015 and in 2016 form one cohort, 2016.
+A unit that is already treated in the first period of the data (with `anticipation`, within the first `1 + anticipation` periods) has no period to compare with, and `fit()` raises an error; decide yourself whether to drop such units. A treatment date after the last period of the data is an error too: for units that are not treated by the end of the data, set `treated` to 0 and `treatment_time` to null. A date between two observed periods counts from the later one: with data every two years, units treated in 2015 and in 2016 form one cohort, 2016.
 
 ## Reading the results
 
-`params["att"]` is the overall effect: the post-treatment ATT(g,t) are averaged within each cohort, and the cohorts are weighted by their number of units. The other tables break it down. Each is a list of dicts, which `pl.DataFrame` turns into a table.
+`params["att"]` is the overall effect: the post-treatment ATT(g,t) are averaged within each cohort, and the cohorts are weighted by their number of units. Four tables break it down. Each is a list of dicts, which `pl.DataFrame` turns into a table.
 
 ```python
 print(pl.DataFrame(result.cohort_effects))
@@ -123,9 +126,9 @@ print(
 )
 ```
 
-For the same reason, rows of `event_study` that average different sets of cohorts (`n_cohorts`) are not directly comparable: here the effects at `relative_time` 3 and 4 come from the 2013 cohort only.
+For the same reason, rows of `event_study` that average different sets of cohorts (`n_cohorts`) are not directly comparable: here the effects at `relative_time` 3 and 4 come from the 2013 cohort only, and those at -5 and -4 from the 2015 cohort only.
 
-The inference columns are `None` where the standard error is zero up to rounding, and a (g,t) with no control units has `effect` `None` (see [control group](#choosing-the-control-group)). The meaning of every column is listed in [Options and results](../api/did.md).
+`std_error`, `test_stat`, `p_value`, `conf_lower` and `conf_upper` are `None` where the standard error is zero up to rounding. A (g,t) with an empty group (no control units, no unit of the cohort observed in both periods, or, in repeated cross sections, an empty cell) has `effect` `None` (see [control group](#choosing-the-control-group)). The meaning of every column is listed in [Options and results](../api/did.md).
 
 ## Standard errors
 
@@ -141,11 +144,11 @@ print(robust.std_errors["att"])  # treats the 200 counties as independent
 print(result.std_errors["att"])  # treats the 40 states as independent
 ```
 
-Clustered standard errors are reliable when there are many clusters. Serial correlation within a unit over time is accounted for by both types.
+Clustered standard errors are reliable when there are many clusters in each cohort and in the control group; a large total number of clusters is not enough if only a few of them are treated. Serial correlation within a unit over time is accounted for by both types.
 
-**With one unit or one cluster in a cohort or in the control group, the standard errors are too small**, because that side contributes no variation. Estimates are still returned, so check `n_treated` and `n_control`, and the number of clusters in each cohort (they count units, not clusters).
+**With one unit or one cluster in a cohort or in the control group, the standard errors are too small**, because that group contributes no variation. Estimates are still returned, so check `n_treated` and `n_control`. These count units, not clusters, so also check how many clusters each cohort and the control group contain.
 
-The standard errors are analytical, with no small-sample correction and no simultaneous confidence bands: each interval is pointwise.
+The standard errors are analytical (no bootstrap), with no small-sample correction. Each confidence interval is pointwise; simultaneous confidence bands are not provided.
 
 ## Testing for pre-trends
 
@@ -156,12 +159,12 @@ test = result.pre_trend_test()
 print(test.statistic, test.p_value, test.df, test.relative_times)
 ```
 
-A small p-value is evidence against parallel trends. A large one does not show that they hold: the test may have little power. It also uses the averages over cohorts, so **differences between cohorts that offset each other go unnoticed**. Look at the pre-treatment rows of `group_time_effects` as well. The test needs more sampling units (clusters here) than coefficients.
+A small p-value is evidence against parallel trends. A large one does not show that they hold: the test may have little power. It also uses the averages over cohorts, so **differences between cohorts that offset each other go unnoticed**. Look at the pre-treatment rows of `group_time_effects` as well. The test needs more independent units than tested coefficients: clusters with `cov_type="cluster"`, otherwise entities (rows in repeated cross sections).
 
 ## Choosing the control group
 
 - `control_group="never_treated"` (default) compares each cohort with the units that are never treated.
-- `control_group="not_yet_treated"` also uses the cohorts that are not yet treated in the two compared periods. This gives more controls, and works when every unit is treated at some point. It then needs parallel trends among these cohorts too.
+- `control_group="not_yet_treated"` also uses the cohorts that are not yet treated in the two compared periods. This gives more controls, and also works when every unit is treated at some point, provided the start dates differ. It then needs parallel trends among these cohorts too.
 
 ```python
 not_yet = DID(
@@ -175,11 +178,11 @@ not_yet = DID(
 print(not_yet.params["att"])
 ```
 
-With `"not_yet_treated"` and no never-treated unit, no control remains once the last cohort is treated. Those (g,t) have `effect` `None` and `n_control` 0, and are left out of the averages.
+With `"not_yet_treated"` and no never-treated unit, no control remains from the period in which the last cohort is treated (`anticipation` periods earlier if it is set). The last cohort therefore has no estimate in any period and does not enter `params["att"]` or the other averages. Except in base periods, those (g,t) have `effect` `None` and `n_control` 0.
 
 ## Anticipation
 
-If units may react before the treatment starts (a law announced a year ahead, for example), set `anticipation` to that number of periods. The base period moves earlier by as many periods, and the anticipation periods are left out of the overall effect and of the pre-trend test. Their effects are still shown in the tables.
+If units may react before the treatment starts (a law announced a year ahead, for example), set `anticipation` to that number of periods of the data. The base period moves earlier by as many periods, so each cohort needs at least `1 + anticipation` periods before its treatment. The anticipation periods are left out of `params["att"]`, `cohort_effects`, `calendar_effects` and the pre-trend test; `group_time_effects` and `event_study` still show their effects.
 
 ```python
 anticipated = DID(
@@ -194,11 +197,11 @@ print(pl.DataFrame(anticipated.event_study))
 
 ## Relative time with gaps in the periods
 
-By default, `relative_time` counts periods in the order they appear in the data: with years 2010, 2012, 2014, the year two periods after the start is `relative_time` 2. With `relative_time="values"` it is the difference of the time values (4 in that case), which needs an integer `time` column. This changes the labels and how the event study groups the cohorts, not the ATT(g,t).
+By default, `relative_time` counts the periods of the data in time order, whatever the row order: with data for 2008, 2010, 2012 and 2014 and a treatment that starts in 2010, the year 2014 is `relative_time` 2. With `relative_time="values"` it is the difference of the time values (4 here), which needs an integer `time` column. This changes the labels and how the event study groups the cohorts, not the ATT(g,t).
 
 ## Covariates
 
-If parallel trends are plausible only among units with similar characteristics, list those characteristics in `covariates`. Every ATT(g,t) is then estimated with the doubly robust estimator of Sant'Anna and Zhao (2020), which combines a logit model for belonging to the cohort (the *propensity score*) with a regression model for the outcome, and remains consistent if either of the two is right.
+If parallel trends are plausible only among units with similar characteristics, list those characteristics in `covariates`. Every ATT(g,t) is then estimated with the doubly robust estimator of Sant'Anna and Zhao (2020), which combines a logit model for belonging to the cohort (the *propensity score*) with a regression model for the outcome, and remains consistent if either the propensity score model or the regression models for the controls are correctly specified.
 
 In the example, the adopting states have higher incomes. Suppose incomes also make the outcome grow faster: the comparison without covariates is then biased.
 
@@ -219,22 +222,24 @@ adjusted = DID(
 print(without.params["att"], adjusted.params["att"])  # about 1.8 and 1.2: only the second is near the truth
 ```
 
-- Covariates must be numeric columns. For a category, make dummy columns and leave one category out (an intercept is added).
-- In a panel, the value in the earlier of the two compared periods is used, so a covariate that the treatment changes does not enter after the treatment starts.
-- Control units whose estimated propensity score is 0.995 or more get no weight, and are counted in the `n_trimmed` column of `group_time_effects`.
-- A (g,t) that cannot be estimated (the covariates separate the cohort from the controls, they are collinear, or there are too few units) raises an error that names the cohort and the period. Use fewer covariates.
+- Covariates must be numeric columns. For a category, make dummy columns and leave one category out (an intercept is added); see [OLS: categorical regressors](ols.md#categorical-regressors-dummy-variables).
+- In a panel, the value in the earlier of the two compared periods is used. For effects after the treatment starts that is the base period, so changes in a covariate caused by the treatment are not used. In repeated cross sections, each row's own value is used.
+- Control units whose estimated propensity score is 0.995 or more get no weight in the average over the control units (they still enter the logit model and the regressions), and are counted in the `n_trimmed` column of `group_time_effects`.
+- If a model for some (g,t) cannot be fitted (the covariates separate the cohort from the controls, the logit model does not converge, the covariates are collinear, or there are too few units), `fit()` raises an error that names the cohort and the period. Use fewer covariates.
 
-R's `did` returns no estimate for a (g,t) whose largest propensity score is 0.999 or more, whereas this package returns one; see [Verification details](../guide/verification-details.md#did).
+R's `did` returns no estimate for a (g,t) whose largest propensity score is 0.999 or more, whereas this package returns one unless its models cannot be fitted; see [Verification details](../guide/verification-details.md#did).
 
 ## Unbalanced panels
 
-A unit need not be observed in every period. Each ATT(g,t) uses the units observed in both the base period and `t`, and `n_treated` and `n_control` show how many that is. A unit that is in neither comparison is ignored without an error. If units drop out because of the treatment or its outcome, the estimates can be biased.
+A unit need not be observed in every period. Each ATT(g,t) uses the units observed in both the base period and `t`, and `n_treated` and `n_control` show how many that is. A unit that is not observed in both periods of any comparison enters no ATT(g,t), and no error is raised. A treated unit like that still counts in the size of its cohort, and so affects the weights of the averages over cohorts. If units drop out for reasons related to the treatment or to the outcome, the estimates can be biased.
 
 ## Repeated cross sections
 
-When every row is a different unit, such as separate surveys each year, pass `entity=None` and `DIDOptions(repeated_cross_section=True)`. Both are required, so that a variable that happens to be `None` does not change the design. The ATT(g,t) then use the means of the cohort and of the controls in the two periods.
+When every row is a different unit, such as separate surveys each year, pass `entity=None` and `DIDOptions(repeated_cross_section=True)`. Both are required, so that a variable that happens to be `None` does not change the design. The ATT(g,t) then use the means of the cohort and of the controls in the two periods. `treated` and `treatment_time` describe the group that a row belongs to (the state of a respondent, for example), so they are also set on the rows observed before the treatment.
 
 ```python
+# For illustration only: df is a panel, treated here as if every row were a
+# different unit. Do not do this with a real panel.
 pooled = DID(
     df, y="y", treated="treated", treatment_time="adopt_year",
     entity=None, time="year",
@@ -250,7 +255,7 @@ This assumes that the composition of each cohort and of the controls does not ch
 
 ## DID and fixed effects regression
 
-With a balanced panel of two periods and one treatment date, a two-way fixed effects regression of `y` on a dummy for being under treatment ([FE](fe.md)) gives the same estimate as `DID`. With staggered adoption, that regression also compares newly treated units with units treated earlier, and its coefficient can be far from any average of the effects when they differ between cohorts or change over time. `DID` only uses never-treated or not-yet-treated units as controls.
+With a balanced panel of two periods and one treatment date, a two-way fixed effects regression of `y` on a dummy for being under treatment ([FE](fe.md)) gives the same point estimate as `DID` without covariates. With staggered adoption, that regression also compares newly treated units with units treated earlier. When the effects change with the time since treatment, some of them can get negative weights, and the coefficient can even have the opposite sign to all of them. Effects that differ between cohorts but are constant over time are still averaged with positive weights, though not with the weights that `DID` uses. `DID` only uses never-treated or not-yet-treated units as controls.
 
 ## See also
 

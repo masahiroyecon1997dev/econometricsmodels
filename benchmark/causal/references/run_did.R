@@ -22,7 +22,8 @@
 # 定義: 群をまたぐ平均θは群の大きさ（群の単位の数）で重み付けし、構成比を推定した分として、
 # 群gに属する単位の影響関数に`(a_g - θ) / P`（Pは含まれる群の構成比の和）を足す。
 # `did::aggte`が同じものを計算できる場合（不均衡でなく、相対時点が同じ定義になる場合）は、
-# `aggte`の値と一致することを確かめて、`aggte`の値を出力する。
+# `aggte`の値と一致することを確かめる。イベントスタディは`aggte`の推定値と影響関数に
+# 置き換え、全体・群ごと・暦時間は定義式から計算した値を出力する。
 
 suppressMessages({
   library(did)
@@ -307,7 +308,8 @@ aggregate_case <- function(case, grid) {
 
 # ── `did::aggte`との照合 ───────────────────────────────────────────
 
-# `mp`（`att_gt`の結果）に`aggte`を適用した値を、`agg`と照合して置き換える。
+# `mp`（`att_gt`の結果）に`aggte`を適用した値を`agg`と照合し、イベントスタディだけを
+# `aggte`の値に置き換える。
 check_with_aggte <- function(case, agg, mp, compare_event_study) {
   group <- aggte(mp, type = "group", na.rm = TRUE)
   ours <- vapply(agg$cohorts, function(x) x$value, numeric(1))

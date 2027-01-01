@@ -83,6 +83,8 @@ Every method's results share these fields (except where the table says otherwise
 | `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom (`df_resid` is `None` in the two-step Heckman estimator, and DID has no `df_resid`) |
 | `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV, FEIV and DID; `None` in the two-step Heckman estimator, which has no likelihood) |
 
+`DID` has a single coefficient key, `"att"`, the overall effect; its other effects are [tables](usage/did.md#reading-the-results).
+
 The remaining fields depend on the method (for example `r_squared` for OLS, `lr_statistic` for Logit, `hausman_statistic` for RE). They are grouped by purpose at the top of each results class on the method's *Options and results* page.
 
 ## The same interface for other models: Logit

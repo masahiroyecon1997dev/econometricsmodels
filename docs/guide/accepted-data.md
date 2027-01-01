@@ -36,7 +36,7 @@ A result that reads the data again after `fit()` keeps a shallow copy of your Da
 
 ## Column types by role
 
-A column is read in one of four roles, and each role accepts different dtypes. The outcome `y` of MultinomialLogit, OrderedLogit and OrderedProbit and `selected` of Heckman are numeric values with an extra condition on their values, each listed in its own row of the table. A dtype that is not accepted in a role raises a `ValidationError` that names the column and its dtype. Nothing is converted behind your back: in particular, a string column is never parsed as numbers, and a date column is never turned into a count of days.
+A column is read in one of four roles, and each role accepts different dtypes. The outcome `y` of MultinomialLogit, OrderedLogit and OrderedProbit, `selected` of Heckman and `treated` of DID are numeric values with an extra condition on their values, each listed in its own row of the table. A dtype that is not accepted in a role raises a `ValidationError` that names the column and its dtype. Nothing is converted behind your back: in particular, a string column is never parsed as numbers, and a date column is never turned into a count of days.
 
 | Role | Arguments | Accepted dtypes |
 |---|---|---|
@@ -90,7 +90,7 @@ Tokens such as `"NA"`, `"NaN"`, `"null"` and `"None"` are not treated as missing
 
 For `cov_type="dk"` (Driscoll-Kraay) in FE, FEIV and RE, the package puts the periods of the `dk_time` column in time order. The same order applies to the second column of `effects` in FE, FEIV and RE, which defines the time effects, and to `time` in DID (where `treatment_time` is ordered together with it). You do not need to sort the data: the order comes from the values of the column, not from the text of the labels, so integers with different numbers of digits (`1, 2, ..., 12`), negative numbers and decimals are ordered correctly:
 
-| Dtype of `dk_time` or of the second `effects` column | Order of the periods |
+| Dtype of the time column (`dk_time`, the second `effects` column, or `time` in DID) | Order of the periods |
 |---|---|
 | Integers, floats | Numeric, ascending |
 | `Date`, `Datetime` (no time zone) | Chronological |
@@ -121,6 +121,7 @@ Arguments that name columns must have the expected Python type. A mistake in the
 | `x`, `x_exog`, `x_endog`, `instruments`, `effects`, `x_select` | `list` of `str` (not a `str`, a tuple, or a `polars.Series`) |
 | `options` | The options class of the method (for example `OLSOptions`), or omitted |
 | `cluster`, `hac_time`, `dk_time` (fields of the options) | `str`, or `None` |
+| `covariates` (a field of `DIDOptions`) | `list` of `str` |
 
 ```python
 # TypeError at fit(): x must be a list of column names, got str. Pass a list, for example x=["x1"].

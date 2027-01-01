@@ -17,7 +17,8 @@ paths:
 ## 手法のページ
 
 - オプション・結果フィールドの意味の正本はコード内のdocstring（APIページが自動生成）で、`spec/`の「API引数」「結果構造体」は設計判断の理由のみ。
-- 新手法の追加時は`usage/`・`api/`・`methods/`に各1ページ足し、mkdocsのnavのModels配下で、系統（Linear models / Nonlinear models / Instrumental variables / Panel models。`engine/src/`の系統に対応）の中に手法を置き、手法の下にUsage / Options and results / Definitionsを載せる。
+- 新手法の追加時は`usage/`・`api/`・`methods/`に各1ページ足し、mkdocsのnavのModels配下の節に手法を置き、手法の下にUsage / Options and results / Definitionsを載せる。
+- navの節は教科書の区分（手法が扱う問題）で分け、`engine/src/`の系統には合わせない。現在はLinear models / Discrete choice models / Censoring and sample selection / Instrumental variables / Panel data models。今後の節の案はCount data models（PPML等）・Causal inference（DID・RDD・傾向スコア等）・Structural models（BLP・動学的離散選択・参入ゲーム等）で、手法ができるまで作らない。区分が重なる手法も1か所にだけ置く（例: パネルデータを使うDIDはCausal inference）。`docs/index.md`の手法一覧の順はnavに揃える。
 - `api/`ページは冒頭に「Options at a glance」の表を置く。Resultsクラスのdocstringは「Fields by purpose」で公開プロパティ・メソッドを、`*Options`（Rustの`///`）は「Options by purpose」でフィールドを、目的別に漏れなく列挙する（Optionsは短い導線だけで、詳細は`api/`の表。`tests/cross_method/test_results_docstrings.py`が検査する）。
 - `usage/`のコード例はページ内で自己完結させる。推定量クラスのdocstringの`Examples:`は`tests/cross_method/test_docstring_examples.py`が実行して出力まで照合する。
 

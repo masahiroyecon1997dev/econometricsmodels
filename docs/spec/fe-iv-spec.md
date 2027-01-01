@@ -317,7 +317,7 @@ GMMも第一段階を点推定の前に回すので、共線な外生変数・�
 
 ## 5. 公開ドキュメント
 
-`docs/usage`・`docs/api`・`docs/methods`に各1ページ（navはPanel models配下）。`methods`は差分のみ（FE・IVのDefinitionsへリンクし、固有の式だけ書く）。`api/fe_iv.md`は`CraggDonaldResult`等を
+`docs/usage`・`docs/api`・`docs/methods`に各1ページ（navはPanel data models配下）。`methods`は差分のみ（FE・IVのDefinitionsへリンクし、固有の式だけ書く）。`api/fe_iv.md`は`CraggDonaldResult`等を
 再描画せずIVのページへリンクする（再描画するとautorefsの重複警告が出る）。公開時に書くこと: `Robust`重みの`J`・`C`は小`T`の不均一分散に頑健でないこと、過剰識別のGMMのHC2・HC3は他の実装と比較していないこと（丁度識別はFE-2SLSへの還元でR `ivreg` + `sandwich`と比べる）、
 クラスターの`K`が`fixest`流であること、`fit`と`c_stat`のクラスター数不足のクラス差、`n_absorbed`の診断別の違い、DKの`T ≤ d`。
 

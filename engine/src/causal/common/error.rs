@@ -2,11 +2,23 @@
 
 use thiserror::Error;
 
-use crate::shared::error::{CommonError, ErrorInfo};
-use crate::shared::error_catalog::{ErrorCode, ErrorReport};
+use crate::nonlinear::common::MleError;
+use crate::shared::error::{CommonError, ErrorInfo, staged_report};
+use crate::shared::error_catalog::{ErrorCode, ErrorReport, Stage};
 
 /// エラーの`data_argument`パラメータ。推定に使う表は`data`だけ。
 const DATA: &str = "data";
+
+/// 共変量のある(g,t)の、失敗した推定。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellModel {
+    /// 傾向スコアのロジット。
+    PropensityScore,
+    /// 対照の、結果変数の回帰。
+    ControlRegression,
+    /// 処置群の、結果変数の回帰（反復クロスセクションだけ）。
+    TreatedRegression,
+}
 
 /// 因果推論の推定で発生しうるエラー。
 ///
@@ -84,6 +96,32 @@ pub enum CausalError {
     /// 処置後の(g,t)が1つも推定できない。
     #[error("{}", self.catalog_message())]
     PostTreatmentEffectsNotEstimable { column: String },
+
+    /// 共変量のある(g,t)の推定の失敗。`cohort`と`time`は[`DidInput`]に渡した時点の値。
+    ///
+    /// [`DidInput`]: crate::causal::did::DidInput
+    #[error("{}", self.catalog_message())]
+    CellEstimation {
+        cohort: i64,
+        time: i64,
+        model: CellModel,
+        source: MleError,
+    },
+
+    /// どちらかの期の対照が、傾向スコアの打ち切りですべて除かれた。`cohort`と`time`の
+    /// 意味は[`CausalError::CellEstimation`]と同じ。
+    #[error("{}", self.catalog_message())]
+    PropensityScoreControlsAllTrimmed { cohort: i64, time: i64 },
+
+    /// 傾向スコアのロジットが収束しない。`cohort`と`time`の意味は
+    /// [`CausalError::CellEstimation`]と同じ。DIDは反復の指定を持たないので、
+    /// `max_iter`を案内する`NOT_CONVERGED`は使わない。
+    #[error("{}", self.catalog_message())]
+    PropensityScoreNotConverged {
+        cohort: i64,
+        time: i64,
+        n_iter: usize,
+    },
 
     /// 事前トレンド検定の対象（処置前の(g,t)を含むイベントスタディの係数）が無い。
     #[error("{}", self.catalog_message())]
@@ -193,6 +231,43 @@ impl ErrorInfo for CausalError {
                 column,
                 "treatment_time",
             ),
+            Self::CellEstimation {
+                cohort,
+                time,
+                model,
+                source,
+            } => {
+                let (cohort, time) = (cohort.to_string(), time.to_string());
+                let stage = match model {
+                    CellModel::PropensityScore => Stage::PropensityScoreModel { cohort, time },
+                    CellModel::ControlRegression | CellModel::TreatedRegression => {
+                        let group = if *model == CellModel::ControlRegression {
+                            "control"
+                        } else {
+                            "treated"
+                        };
+                        Stage::OutcomeRegression {
+                            group: group.to_string(),
+                            cohort,
+                            time,
+                        }
+                    }
+                };
+                staged_report(source.report(), stage)
+            }
+            Self::PropensityScoreControlsAllTrimmed { cohort, time } => {
+                ErrorReport::new(ErrorCode::PropensityScoreControlsAllTrimmed)
+                    .param("cohort", cohort.to_string())
+                    .param("time", time.to_string())
+            }
+            Self::PropensityScoreNotConverged {
+                cohort,
+                time,
+                n_iter,
+            } => ErrorReport::new(ErrorCode::PropensityScoreNotConverged)
+                .param("cohort", cohort.to_string())
+                .param("time", time.to_string())
+                .param("n_iter", *n_iter),
             Self::PreTrendPeriodsEmpty => ErrorReport::new(ErrorCode::PreTrendPeriodsEmpty),
             Self::PreTrendCoefficientsAllExcluded {
                 mixed,
@@ -399,5 +474,82 @@ mod tests {
             units.contains("3 coefficient(s) with 2 sampling unit(s)"),
             "{units}"
         );
+    }
+
+    #[test]
+    fn cell_errors_report_the_cell_and_the_stage() {
+        let cell = |model, source| CausalError::CellEstimation {
+            cohort: 2015,
+            time: 2016,
+            model,
+            source,
+        };
+        let separation = cell(CellModel::PropensityScore, MleError::SeparationDetected);
+        let singular = cell(
+            CellModel::ControlRegression,
+            MleError::SingularDesignMatrix {
+                columns: vec!["const".to_string(), "x".to_string()],
+            },
+        );
+        // 段階を付けられない`code`は、そのまま返す。
+        let unstaged = cell(
+            CellModel::TreatedRegression,
+            CommonError::internal("x").into(),
+        );
+        for (error, code, stage) in [
+            (
+                &separation,
+                ErrorCode::SeparationDetected,
+                Some("PROPENSITY_SCORE_MODEL"),
+            ),
+            (
+                &singular,
+                ErrorCode::DesignMatrixSingular,
+                Some("OUTCOME_REGRESSION"),
+            ),
+            (&unstaged, ErrorCode::InternalError, None),
+        ] {
+            let report = error.report();
+
+            assert_eq!(report.validate(), Ok(()), "{error:?}");
+            assert_eq!(report.code(), code, "{error:?}");
+            assert_eq!(report.stage().map(Stage::as_str), stage, "{error:?}");
+            assert_eq!(error.to_string(), report.message());
+        }
+        assert!(
+            singular.to_string().starts_with(
+                "In the outcome regression of the control units for cohort '2015' at time '2016': "
+            ),
+            "{singular}"
+        );
+
+        for (error, code) in [
+            (
+                CausalError::PropensityScoreControlsAllTrimmed {
+                    cohort: 2015,
+                    time: 2016,
+                },
+                ErrorCode::PropensityScoreControlsAllTrimmed,
+            ),
+            (
+                CausalError::PropensityScoreNotConverged {
+                    cohort: 2015,
+                    time: 2016,
+                    n_iter: 100,
+                },
+                ErrorCode::PropensityScoreNotConverged,
+            ),
+        ] {
+            let report = error.report();
+
+            assert_eq!(report.validate(), Ok(()), "{error:?}");
+            assert_eq!(report.code(), code, "{error:?}");
+            assert_eq!(error.to_string(), report.message());
+            let message = error.to_string();
+            assert!(
+                message.contains("cohort '2015' at time '2016'"),
+                "{message}"
+            );
+        }
     }
 }

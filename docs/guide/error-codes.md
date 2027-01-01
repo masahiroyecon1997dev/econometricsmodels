@@ -211,6 +211,8 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `VARIANCE_COMPONENTS_MOMENTS_SINGULAR` | `variance_method` (str) | The moment equations that estimate the variance components are singular with variance_method="{variance_method}". | Check the effects columns, for example whether two of them define the same groups. |
 | `PRE_TREND_COEFFICIENTS_ALL_EXCLUDED` | `relative_times` (list of str)<br>`mixed_relative_times` (list of str, not shown in the text)<br>`zero_std_error_relative_times` (list of str, not shown in the text) | Every pre-treatment coefficient of the event study was left out of the pre-trend test: each of relative time(s) {relative_times} either averages anticipation periods or has a standard error of zero. | Check these relative times in event_study. |
 | `PRE_TREND_COVARIANCE_SINGULAR` | `n_coefficients` (int)<br>`n_units` (int) | The covariance matrix of the pre-trend test is singular for {n_coefficients} coefficient(s) with {n_units} sampling unit(s), which are clusters with cov_type="cluster" and otherwise entities or observations. | Use data with more clusters, entities, or observations, or check for time periods with repeated outcomes. |
+| `PROPENSITY_SCORE_CONTROLS_ALL_TRIMMED` | `cohort` (str)<br>`time` (str) | The effect of cohort '{cohort}' at time '{time}' cannot be estimated: in at least one of the two periods compared, every control unit has a propensity score of at least 0.995 and is trimmed. | Add control units that resemble the treated units, or remove covariates that almost separate the two groups. |
+| `PROPENSITY_SCORE_NOT_CONVERGED` | `cohort` (str)<br>`time` (str)<br>`n_iter` (int) | The propensity score model for cohort '{cohort}' at time '{time}' did not converge after {n_iter} iteration(s). | Remove covariates that almost separate the treated units from the control units. |
 
 ### Stages
 
@@ -233,6 +235,8 @@ When an error happens inside a nested regression, `params` also holds `stage` (o
 | `DIAGNOSTIC_AUXILIARY_REGRESSION` | `test` | In the auxiliary regression of the {test_label} |
 | `SELECTION_EQUATION` | - | In the selection equation |
 | `OUTCOME_EQUATION` | - | In the outcome equation |
+| `PROPENSITY_SCORE_MODEL` | `cohort`<br>`time` | In the propensity score model for cohort '{cohort}' at time '{time}' |
+| `OUTCOME_REGRESSION` | `group`<br>`cohort`<br>`time` | In the outcome regression of the {group} units for cohort '{cohort}' at time '{time}' |
 
 ### Test names
 

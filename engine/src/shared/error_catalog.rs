@@ -139,6 +139,8 @@ pub enum ErrorCode {
     PreTrendPeriodsEmpty,
     PreTrendCoefficientsAllExcluded,
     PreTrendCovarianceSingular,
+    PropensityScoreControlsAllTrimmed,
+    PropensityScoreNotConverged,
     RepeatedCrossSectionRequired,
     TreatmentTimeDtypeMismatch,
     RelativeTimeValuesUnsupported,
@@ -273,6 +275,8 @@ impl ErrorCode {
         Self::PreTrendPeriodsEmpty,
         Self::PreTrendCoefficientsAllExcluded,
         Self::PreTrendCovarianceSingular,
+        Self::PropensityScoreControlsAllTrimmed,
+        Self::PropensityScoreNotConverged,
         Self::RepeatedCrossSectionRequired,
         Self::TreatmentTimeDtypeMismatch,
         Self::RelativeTimeValuesUnsupported,
@@ -418,6 +422,8 @@ impl ErrorCode {
             Self::PreTrendPeriodsEmpty => "PRE_TREND_PERIODS_EMPTY",
             Self::PreTrendCoefficientsAllExcluded => "PRE_TREND_COEFFICIENTS_ALL_EXCLUDED",
             Self::PreTrendCovarianceSingular => "PRE_TREND_COVARIANCE_SINGULAR",
+            Self::PropensityScoreControlsAllTrimmed => "PROPENSITY_SCORE_CONTROLS_ALL_TRIMMED",
+            Self::PropensityScoreNotConverged => "PROPENSITY_SCORE_NOT_CONVERGED",
             Self::RepeatedCrossSectionRequired => "REPEATED_CROSS_SECTION_REQUIRED",
             Self::TreatmentTimeDtypeMismatch => "TREATMENT_TIME_DTYPE_MISMATCH",
             Self::RelativeTimeValuesUnsupported => "RELATIVE_TIME_VALUES_UNSUPPORTED",
@@ -475,7 +481,9 @@ pub struct ErrorSpec {
 /// 文脈句が使う補助値（`endog_name`等）はバリアントのフィールドとして持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stage {
-    FirstStage { endog_name: String },
+    FirstStage {
+        endog_name: String,
+    },
     SecondStage,
     WuHausmanRegression,
     WithinRegression,
@@ -487,9 +495,20 @@ pub enum Stage {
     PooledRegression,
     QuasiDemeanedRegression,
     HausmanRegression,
-    DiagnosticAuxiliaryRegression { test: String },
+    DiagnosticAuxiliaryRegression {
+        test: String,
+    },
     SelectionEquation,
     OutcomeEquation,
+    PropensityScoreModel {
+        cohort: String,
+        time: String,
+    },
+    OutcomeRegression {
+        group: String,
+        cohort: String,
+        time: String,
+    },
 }
 
 impl Stage {
@@ -512,6 +531,8 @@ impl Stage {
             Self::DiagnosticAuxiliaryRegression { .. } => "DIAGNOSTIC_AUXILIARY_REGRESSION",
             Self::SelectionEquation => "SELECTION_EQUATION",
             Self::OutcomeEquation => "OUTCOME_EQUATION",
+            Self::PropensityScoreModel { .. } => "PROPENSITY_SCORE_MODEL",
+            Self::OutcomeRegression { .. } => "OUTCOME_REGRESSION",
         }
     }
 
@@ -544,6 +565,12 @@ impl Stage {
             }
             Self::SelectionEquation => r#"In the selection equation: "#,
             Self::OutcomeEquation => r#"In the outcome equation: "#,
+            Self::PropensityScoreModel { .. } => {
+                r#"In the propensity score model for cohort '{cohort}' at time '{time}': "#
+            }
+            Self::OutcomeRegression { .. } => {
+                r#"In the outcome regression of the {group} units for cohort '{cohort}' at time '{time}': "#
+            }
         }
     }
 
@@ -570,6 +597,15 @@ impl Stage {
             },
             Self::SelectionEquation,
             Self::OutcomeEquation,
+            Self::PropensityScoreModel {
+                cohort: String::new(),
+                time: String::new(),
+            },
+            Self::OutcomeRegression {
+                group: String::new(),
+                cohort: String::new(),
+                time: String::new(),
+            },
         ]
     }
 
@@ -593,6 +629,19 @@ impl Stage {
             Self::HausmanRegression => Vec::new(),
             Self::SelectionEquation => Vec::new(),
             Self::OutcomeEquation => Vec::new(),
+            Self::PropensityScoreModel { cohort, time } => vec![
+                ("cohort", ParamValue::Str(cohort.clone())),
+                ("time", ParamValue::Str(time.clone())),
+            ],
+            Self::OutcomeRegression {
+                group,
+                cohort,
+                time,
+            } => vec![
+                ("group", ParamValue::Str(group.clone())),
+                ("cohort", ParamValue::Str(cohort.clone())),
+                ("time", ParamValue::Str(time.clone())),
+            ],
             Self::DiagnosticAuxiliaryRegression { test } => {
                 vec![("test", ParamValue::Str(test.clone()))]
             }
@@ -3700,6 +3749,53 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
+        code: ErrorCode::PropensityScoreControlsAllTrimmed,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "cohort",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "time",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"The effect of cohort '{cohort}' at time '{time}' cannot be estimated: in at least one of the two periods compared, every control unit has a propensity score of at least 0.995 and is trimmed."#,
+        hint: Some(
+            r#"Add control units that resemble the treated units, or remove covariates that almost separate the two groups."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PropensityScoreNotConverged,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "cohort",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "time",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_iter",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The propensity score model for cohort '{cohort}' at time '{time}' did not converge after {n_iter} iteration(s)."#,
+        hint: Some(
+            r#"Remove covariates that almost separate the treated units from the control units."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
         code: ErrorCode::RepeatedCrossSectionRequired,
         class: ErrorClass::Validation,
         params: &[],
@@ -3926,6 +4022,15 @@ mod tests {
             },
             Stage::SelectionEquation,
             Stage::OutcomeEquation,
+            Stage::PropensityScoreModel {
+                cohort: "2015".into(),
+                time: "2016".into(),
+            },
+            Stage::OutcomeRegression {
+                group: "control".into(),
+                cohort: "2015".into(),
+                time: "2016".into(),
+            },
         ]
     }
 
@@ -3993,7 +4098,7 @@ mod tests {
                 "as_str does not match the variant name"
             );
         }
-        assert_eq!(all_stages().len(), 15, "all_stages() must list every Stage");
+        assert_eq!(all_stages().len(), 17, "all_stages() must list every Stage");
         for stage in all_stages() {
             let debug = format!("{stage:?}");
             let name = debug.split([' ', '{']).next().unwrap_or("");

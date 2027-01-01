@@ -7,8 +7,10 @@
 //! 影響関数は`単位数×(g,t)の数`の行列としては持たず、比較の要約（平均と件数）から
 //! 必要なときに組み立てる（群と時点が多いと、密な行列は数GBになる）。
 
+use super::doubly_robust::{self, DoublyRobust};
 use super::input::{DidInput, Sample};
 use super::options::ControlGroup;
+use crate::causal::common::CausalError;
 use crate::shared::inference::InferenceStat;
 
 /// 効果の推論の値（検定分布は標準正規分布）。
@@ -30,6 +32,9 @@ pub struct GroupTimeEffect {
     pub n_treated: usize,
     /// 対照の件数（数え方は`n_treated`と同じ）。
     pub n_control: usize,
+    /// 傾向スコアが0.995以上で、重みを0にした対照の件数。反復クロスセクションは基準期と
+    /// 時点`time`の合計。共変量が無い場合と基準期の行は0。
+    pub n_trimmed: usize,
     /// 基準期の行は0。比較に要る群のどれかが空なら`None`（反復クロスセクションでは、
     /// 基準期の観測が無い場合を含む）。
     pub effect: Option<f64>,
@@ -38,15 +43,15 @@ pub struct GroupTimeEffect {
 }
 
 /// 比較の群。反復クロスセクションの基準期の観測だけが`*_BASE`に入る。
-const TREATED: usize = 0;
-const TREATED_BASE: usize = 1;
-const CONTROL: usize = 2;
-const CONTROL_BASE: usize = 3;
+pub(super) const TREATED: usize = 0;
+pub(super) const TREATED_BASE: usize = 1;
+pub(super) const CONTROL: usize = 2;
+pub(super) const CONTROL_BASE: usize = 3;
 /// ATT(g,t)を作るときの、群の平均の符号。
 const SIGNS: [f64; 4] = [1.0, -1.0, -1.0, 1.0];
 
 /// ある(g,t)の比較の要約。
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Comparison {
     pub(super) cohort: usize,
     pub(super) time: usize,
@@ -59,6 +64,8 @@ pub(super) struct Comparison {
     means: [f64; 4],
     /// 群ごとの、比較に使った値の大きさの二乗平均平方根（丸め誤差の尺度）。
     magnitudes: [f64; 4],
+    /// 共変量がある場合の推定（[`Comparison::adjust`]）。
+    adjusted: Option<DoublyRobust>,
 }
 
 /// 個体が、ある比較で属する側。
@@ -70,10 +77,12 @@ enum Arm {
 }
 
 /// 単位が比較に加える観測。
-struct Observation {
-    part: usize,
+pub(super) struct Observation {
+    pub(super) part: usize,
     /// パネルは変化、反復クロスセクションは値。
-    value: f64,
+    pub(super) value: f64,
+    /// 共変量を取る入力の行。パネルは比較する2期のうち早い方の行。
+    pub(super) row: usize,
     /// `value`を作るのに使った値の大きさ（丸め誤差の尺度）。
     magnitude: f64,
 }
@@ -102,6 +111,7 @@ impl Comparison {
             counts: [0; 4],
             means: [0.0; 4],
             magnitudes: [0.0; 4],
+            adjusted: None,
         };
         let mut counts = [0_usize; 4];
         let mut sums = [0.0; 4];
@@ -154,8 +164,31 @@ impl Comparison {
         self.counts[CONTROL]
     }
 
+    /// 共変量を使う二重頑健推定に置き換える。`effect`が`Some`の、基準期でない比較で
+    /// だけ呼ぶこと。
+    ///
+    /// # Errors
+    /// [`doubly_robust::fit`]参照。
+    pub(super) fn adjust(&mut self, input: &DidInput) -> Result<(), CausalError> {
+        self.adjusted = Some(doubly_robust::fit(input, self)?);
+        Ok(())
+    }
+
+    /// 重みを0にした対照の件数。
+    pub(super) fn n_trimmed(&self) -> usize {
+        self.adjusted.as_ref().map_or(0, DoublyRobust::n_trimmed)
+    }
+
+    /// 群`part`の値の平均。
+    pub(super) fn mean(&self, part: usize) -> f64 {
+        self.means[part]
+    }
+
     /// ATT(g,t)。比較に要る群のどれかが空なら`None`。
     pub(super) fn effect(&self) -> Option<f64> {
+        if let Some(adjusted) = &self.adjusted {
+            return Some(adjusted.effect());
+        }
         self.required
             .iter()
             .all(|&part| self.counts[part] > 0)
@@ -172,6 +205,10 @@ impl Comparison {
     /// 比較でだけ呼ぶこと。
     pub(super) fn add_influence(&self, input: &DidInput, weight: f64, out: &mut [f64]) {
         debug_assert!(self.effect().is_some() && !self.is_reference());
+        if let Some(adjusted) = &self.adjusted {
+            adjusted.add_influence(input, self, weight, out);
+            return;
+        }
         let n = input.n_units() as f64;
         self.for_each_observation(input, |unit, o| {
             out[unit] += weight
@@ -188,7 +225,11 @@ impl Comparison {
 
     /// この比較に観測を加える単位ごとに`f`を呼ぶ。反復クロスセクションは、時点と基準期の行
     /// だけを走査する。
-    fn for_each_observation(&self, input: &DidInput, mut f: impl FnMut(usize, Observation)) {
+    pub(super) fn for_each_observation(
+        &self,
+        input: &DidInput,
+        mut f: impl FnMut(usize, Observation),
+    ) {
         let mut visit = |unit: usize| {
             if let Some(observation) = self.observation(input, unit) {
                 f(unit, observation);
@@ -219,18 +260,26 @@ impl Comparison {
                 offsets,
                 times,
                 outcomes,
+                rows,
                 ..
             } => {
                 let observed = offsets[unit]..offsets[unit + 1];
-                let value_at = |time: usize| {
+                let position = |time: usize| {
                     times[observed.clone()]
                         .binary_search(&time)
                         .ok()
-                        .map(|i| outcomes[observed.start + i])
+                        .map(|i| observed.start + i)
                 };
-                let (now, base) = (value_at(self.time)?, value_at(self.base)?);
+                let (at_time, at_base) = (position(self.time)?, position(self.base)?);
+                let (now, base) = (outcomes[at_time], outcomes[at_base]);
+                let earlier = if self.time < self.base {
+                    at_time
+                } else {
+                    at_base
+                };
                 Some(Observation {
                     part: first_part,
+                    row: rows[earlier],
                     value: now - base,
                     magnitude: now.abs() + base.abs(),
                 })
@@ -248,6 +297,7 @@ impl Comparison {
                 };
                 Some(Observation {
                     part,
+                    row: unit,
                     value: outcomes[unit],
                     magnitude: outcomes[unit].abs(),
                 })

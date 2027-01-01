@@ -205,6 +205,13 @@ UNREACHABLE_CODES: dict[str, str] = {
         "分離の判定の線形計画が数値的に完了しないときだけ。病的なデータでないと"
         "起きず、再現できる入力が作れない"
     ),
+    ErrorCode.PROPENSITY_SCORE_CONTROLS_ALL_TRIMMED: (
+        "DIDの共変量はPythonからまだ指定できない（`engine`の単体テストが検査する）"
+    ),
+    ErrorCode.PROPENSITY_SCORE_NOT_CONVERGED: (
+        "DIDの共変量はPythonからまだ指定できない。指定できても、傾向スコアのロジットは"
+        "凹で、分離以外で収束しない入力は作れない"
+    ),
 }
 
 

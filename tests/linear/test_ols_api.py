@@ -35,17 +35,15 @@ from _assertions import (
     indexed,
 )
 from _constants import DATA_DIR, WIDE_X
-from _helpers import (
-    CASE_SPELLINGS,
+from _hac_helpers import (
     HAC_AUTO_LAG_SAMPLE_SIZES,
     ROW_TIME,
     hac_lag_frame,
     hac_time_for,
-    load_wooldridge_dataset,
     reorder_rows,
-    respell,
     with_row_time,
 )
+from _helpers import CASE_SPELLINGS, load_wooldridge_dataset, respell
 from _ols_helpers import (
     HAC_REORDER_ORDER,
     hac_reorder_frame,

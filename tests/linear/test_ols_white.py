@@ -27,12 +27,11 @@ import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
+from _hac_helpers import ROW_TIME, with_row_time
 from _helpers import (
     CASE_SPELLINGS,
-    ROW_TIME,
     load_wooldridge_dataset,
     with_cluster_groups,
-    with_row_time,
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (

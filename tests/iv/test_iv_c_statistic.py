@@ -35,12 +35,8 @@ from _error_expectations import (
     fully_qualified_type_name,
 )
 from _errors import raises_error
-from _helpers import (
-    ROW_TIME,
-    load_wooldridge_dataset,
-    reorder_rows,
-    with_row_time,
-)
+from _hac_helpers import ROW_TIME, reorder_rows, with_row_time
+from _helpers import load_wooldridge_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     IV,

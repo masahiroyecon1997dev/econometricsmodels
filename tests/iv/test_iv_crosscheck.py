@@ -62,12 +62,8 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import (
-    hac_time_for,
-    load_wooldridge_dataset,
-    with_cluster_groups,
-    with_row_time,
-)
+from _hac_helpers import hac_time_for, with_row_time
+from _helpers import load_wooldridge_dataset, with_cluster_groups
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
 from scipy import stats as sps

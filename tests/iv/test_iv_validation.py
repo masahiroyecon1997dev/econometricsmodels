@@ -20,17 +20,17 @@ import _error_expectations as msgs
 import pandas as pd
 import polars as pl
 import pytest
+from _assertions import assert_unit_change_invariant
 from _constants import DATA_DIR
 from _error_expectations import escaped
 from _errors import approx_param, raises_error
-from _helpers import (
+from _hac_helpers import (
     ROW_TIME,
     TIED_TIME_COLUMNS,
-    assert_unit_change_invariant,
     hac_time_for,
-    with_cluster_groups,
     with_row_time,
 )
+from _helpers import with_cluster_groups
 from _iv_helpers import iv_name_collision_frame, our_fit
 from econometricsmodels import (
     IV,

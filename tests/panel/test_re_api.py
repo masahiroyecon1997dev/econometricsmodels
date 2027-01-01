@@ -23,7 +23,8 @@ from _assertions import (
     assert_same_estimates,
 )
 from _constants import DATA_DIR
-from _helpers import CASE_SPELLINGS, HAC_AUTO_LAG_SAMPLE_SIZES, respell
+from _hac_helpers import HAC_AUTO_LAG_SAMPLE_SIZES
+from _helpers import CASE_SPELLINGS, respell
 from _panel_helpers import hac_lag_panel_frame
 from _re_helpers import our_fit_re
 from _tolerances import TOLERANCES

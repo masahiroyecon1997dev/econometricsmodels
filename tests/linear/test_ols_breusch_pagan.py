@@ -31,12 +31,11 @@ from _assertions import assert_argument_case_insensitive, assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _error_expectations import escaped, fully_qualified_type_name
 from _errors import approx_param, raises_error
+from _hac_helpers import ROW_TIME, with_row_time
 from _helpers import (
     CASE_SPELLINGS,
-    ROW_TIME,
     load_wooldridge_dataset,
     with_cluster_groups,
-    with_row_time,
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (

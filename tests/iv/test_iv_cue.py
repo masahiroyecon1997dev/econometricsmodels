@@ -13,7 +13,8 @@ import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close, indexed
 from _errors import raises_error
-from _helpers import ROW_TIME, load_wooldridge_dataset
+from _hac_helpers import ROW_TIME
+from _helpers import load_wooldridge_dataset
 from _iv_helpers import our_fit
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, ComputationError, ErrorCode, IVOptions

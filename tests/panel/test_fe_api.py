@@ -23,12 +23,8 @@ from _assertions import (
 )
 from _constants import DATA_DIR
 from _fe_helpers import our_fit
-from _helpers import (
-    CASE_SPELLINGS,
-    HAC_AUTO_LAG_SAMPLE_SIZES,
-    effects_by_label,
-    respell,
-)
+from _hac_helpers import HAC_AUTO_LAG_SAMPLE_SIZES
+from _helpers import CASE_SPELLINGS, effects_by_label, respell
 from _panel_helpers import hac_lag_panel_frame
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions, FEResults

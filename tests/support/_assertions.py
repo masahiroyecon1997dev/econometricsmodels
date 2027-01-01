@@ -17,6 +17,7 @@
   `assert_cov_params_close`で分散共分散行列も比べる。
 - `assert_fields_close`: 結果の属性（適合度統計量等）をフィクスチャの同名キーと
   まとめて比較する。属性名とキーが異なるときは`(属性名, キー)`で渡す。
+- `assert_unit_change_invariant`: 列の単位を変えても推定結果が変わらないことの確認。
 
 `_check_result`は手法ごとに検証するフィールド自体が異なるため、このモジュールには
 含めない（Logit/Probit間では検証フィールドが同一のため、両者のreference側は
@@ -28,7 +29,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
 import polars as pl
 from _fixture_cov import mark_cov_consumed
@@ -373,3 +375,58 @@ def assert_argument_case_insensitive(
         assert got.equals(expected)
     else:
         assert got == expected
+
+
+def _by_column(values: dict) -> dict[tuple[str, ...], float]:
+    """係数の辞書を、キーの末尾が列名のタプルにそろえる（多項ロジットはカテゴリと列名の入れ子）。"""
+    flat = {}
+    for key, value in values.items():
+        if isinstance(value, dict):
+            flat |= {(key, name): v for name, v in value.items()}
+        else:
+            flat[(key,)] = value
+    return flat
+
+
+def assert_unit_change_invariant(
+    fit: Callable[[pl.DataFrame], Any],
+    df: pl.DataFrame,
+    scales: dict[str, float],
+    *,
+    stats: Sequence[str],
+    rtol: float = 1e-8,
+) -> None:
+    """`df`の列を`scales`の倍率で割って単位を変えた版と、推定結果が一致することを確かめる。
+
+    `fit(df)`は結果を返す関数。`scales`は列名から倍率への辞書で、`df`の列が極端なスケール
+    （例: `x1`が`1e6`倍、`x2`が`1e-3`倍）になっているとき、その倍率で割ると単位を揃えた
+    データになる。単位を変えても、全体のWald/F統計量とそのp値（`stats`の属性名）は変わらず、
+    係数と標準誤差は列の倍率に従って変わる（単位を揃えた版の係数は`df`の版の`倍率`倍）。
+    傾き係数の分散の比が`1/(k·ε)`（約2e15）を超えても、全体のWald検定が失敗しないことの確認に使う。
+    """
+    assert scales, "scales must name at least one column"
+    rescaled = df.with_columns(
+        (pl.col(name) / scale).alias(name) for name, scale in scales.items()
+    )
+    original, unit = fit(df), fit(rescaled)
+    for stat in stats:
+        assert_close(
+            getattr(original, stat),
+            getattr(unit, stat),
+            stat,
+            rtol=rtol,
+            atol=0.0,
+        )
+    for attribute in ("params", "std_errors"):
+        got = _by_column(getattr(original, attribute))
+        expected = _by_column(getattr(unit, attribute))
+        assert got.keys() == expected.keys(), attribute
+        for key, value in got.items():
+            factor = scales.get(key[-1], 1.0)
+            assert_close(
+                value * factor,
+                expected[key],
+                f"{attribute}/{'/'.join(key)}",
+                rtol=rtol,
+                atol=0.0,
+            )

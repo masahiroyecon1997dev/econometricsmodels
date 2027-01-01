@@ -25,17 +25,15 @@ from _assertions import (
     assert_same_estimates,
 )
 from _constants import DATA_DIR
-from _helpers import (
-    CASE_SPELLINGS,
+from _hac_helpers import (
     HAC_AUTO_LAG_SAMPLE_SIZES,
     ROW_TIME,
     hac_lag_frame,
     hac_time_for,
     reorder_rows,
-    respell,
-    with_cluster_groups,
     with_row_time,
 )
+from _helpers import CASE_SPELLINGS, respell, with_cluster_groups
 from _iv_helpers import our_fit
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions, IVResults

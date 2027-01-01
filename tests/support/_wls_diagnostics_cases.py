@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import polars as pl
 from _constants import DATA_DIR
-from _helpers import with_row_time
+from _hac_helpers import with_row_time
 
 from benchmark.linear.constants import (
     WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES,

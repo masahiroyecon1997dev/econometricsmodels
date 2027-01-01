@@ -4,7 +4,7 @@
 ここの`check_*`を呼ぶだけの薄いラッパーにする（Logit/Probit の`_binary_choice_checks.py`と
 同じ形）。両手法の違いはリンク（潜在誤差の分布）と許容誤差だけで、検査の中身は同じ。
 Logit/Probit と同じ形の検査（列の指定・欠損・dtype・オプションの値・クラスター）は、
-各テストファイルが`_binary_choice_checks.py`の関数を`ordered_dataset`に当てて再利用する。
+各テストファイルが`_choice_validation_checks.py`の関数を`ordered_dataset`に当てて再利用する。
 
 参照値は`benchmark/nonlinear/fixtures/_ordered_fixtures.py`が作る凍結フィクスチャ
 （`ordered_<link>{,_cov,_crosscheck,_cov_crosscheck}.json`）。比べる量の分け方（許容誤差の3区分）:

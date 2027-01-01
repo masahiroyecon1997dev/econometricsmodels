@@ -39,10 +39,10 @@ import _error_expectations as msgs
 import pandas as pd
 import polars as pl
 import pytest
+from _assertions import assert_unit_change_invariant
 from _constants import DATA_DIR
 from _error_expectations import escaped
 from _errors import approx_param, raises_error
-from _helpers import assert_unit_change_invariant
 from _panel_helpers import x_columns
 from _re_helpers import our_fit_re
 from econometricsmodels import (

@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 from _assertions import assert_close
 from _constants import BENCHMARKS_DIR
-from _helpers import ROW_TIME
+from _hac_helpers import ROW_TIME
 from _tolerances import TOLERANCES
 from _wls_diagnostics_cases import (
     BP_VARIABLE_CASES,

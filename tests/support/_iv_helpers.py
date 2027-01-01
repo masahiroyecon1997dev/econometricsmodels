@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import polars as pl
-from _helpers import with_row_time
+from _hac_helpers import with_row_time
 from econometricsmodels import IV, IVOptions, IVResults
 
 

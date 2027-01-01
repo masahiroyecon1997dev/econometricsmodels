@@ -17,9 +17,9 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_unit_change_invariant
 from _constants import DATA_DIR
 from _errors import approx_param, raises_error
-from _helpers import assert_unit_change_invariant
 from econometricsmodels import (
     FEIV,
     ComputationError,

@@ -22,7 +22,7 @@ from _dtype_helpers import (
     unused_column,
 )
 from _errors import approx_param, raises_error
-from _helpers import ROW_TIME, with_row_time
+from _hac_helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,

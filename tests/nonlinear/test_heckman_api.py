@@ -16,12 +16,9 @@ from _assertions import (
     assert_dict_differs,
     assert_option_case_insensitive,
 )
+from _heckman_data import heckman_dataset
 from _helpers import CASE_SPELLINGS
-from _nonlinear_helpers import (
-    heckman_bound_dataset,
-    heckman_dataset,
-    heckman_retry_dataset,
-)
+from _nonlinear_helpers import heckman_bound_dataset, heckman_retry_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import Heckman, HeckmanOptions, HeckmanResults
 from scipy.stats import norm

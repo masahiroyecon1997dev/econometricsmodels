@@ -63,12 +63,8 @@ from _exact_cluster import (
     load_exact_cluster_case,
 )
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import (
-    ROW_TIME,
-    load_wooldridge_dataset,
-    with_cluster_groups,
-    with_row_time,
-)
+from _hac_helpers import ROW_TIME, with_row_time
+from _helpers import load_wooldridge_dataset, with_cluster_groups
 from _ols_helpers import (
     our_fit,
     sm_fit,

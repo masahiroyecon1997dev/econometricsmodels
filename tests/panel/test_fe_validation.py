@@ -29,12 +29,11 @@ import numpy as np
 import pandas as pd
 import polars as pl
 import pytest
-from _assertions import assert_close
+from _assertions import assert_close, assert_unit_change_invariant
 from _constants import DATA_DIR
 from _error_expectations import escaped
 from _errors import approx_param, raises_error
 from _fe_helpers import our_fit
-from _helpers import assert_unit_change_invariant
 from _panel_helpers import x_columns
 from _tolerances import TOLERANCES
 from econometricsmodels import (

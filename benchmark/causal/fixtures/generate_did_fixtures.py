@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from benchmark.causal.datasets import REAL_DATASETS, load_dataset
-from benchmark.causal.did_cases import SCENARIOS, cases, data_type
+from benchmark.causal.did_cases import SCENARIOS, cases, reference_data_type
 from benchmark.causal.references.did_ref import run_did
 from benchmark.common import BENCHMARKS_DIR
 from benchmark.common.driver import group_by_dataset_source, run_fixture_cli
@@ -28,7 +28,12 @@ _NOTE = (
     "生成のたびに確かめる）。時点が不等間隔で値で数えるケースのうち、anticipationが"
     "0でないものと、基準期と別の群の推定値が同じ相対時点になるものも、定義式から"
     "計算する（didはanticipationを時点の値で数え、基準期の0も平均するため）。"
-    "イベントスタディの共分散と事前トレンド検定は影響関数から計算する。事前トレンド"
+    "イベントスタディの共分散と事前トレンド検定は影響関数から計算する。共変量のある"
+    'データ（dr_*）はxformlaを渡した二重頑健推定（est_method="dr"）の値で、打ち切った'
+    "対照の数n_trimmedはdidが返さないのでrun_did.Rがglmで傾向スコアを推定して数える。"
+    "共変量があると、didは対照群が小さいデータを受け付けないので、dr_small_nは不均衡"
+    "パネルと同じく(g,t)ごとにDRDID::drdid_panelに渡す。"
+    "事前トレンド"
     "検定の共分散が特異なケースは値の代わりにsingularを持つ。"
 )
 
@@ -38,7 +43,9 @@ def build_fixtures() -> dict:
     flat: dict = {}
     versions: dict = {}
     for name in (*SCENARIOS, *REAL_DATASETS):
-        output = run_did(load_dataset(name), cases(name), data_type(name))
+        output = run_did(
+            load_dataset(name), cases(name), reference_data_type(name)
+        )
         for item in output["results"]:
             entry = flat.setdefault(name, {}).setdefault(item["key"], {})
             entry[item["cov_type"]] = item["result"]

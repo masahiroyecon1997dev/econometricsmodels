@@ -52,6 +52,16 @@ class DID:
     in both the base period and `t`; in repeated cross sections it uses
     the means of the four cells.
 
+    With `DIDOptions.covariates`, every ATT(g,t) is estimated with the
+    doubly robust estimator of Sant'Anna and Zhao (2020), which combines
+    a logit model of belonging to the cohort, fitted to all units of that
+    comparison, with linear regressions on the covariates: in a panel, of
+    the change in the outcome, fitted to the control units; in repeated
+    cross sections, of the outcome, one for each of the cohort and the
+    controls in each of the two periods. Parallel trends then need to
+    hold only conditional on the covariates. In a panel the covariate
+    values of the earlier of the two compared periods are used.
+
     The treatment is described by two columns, `treated` and
     `treatment_time`, and is assumed to continue once it has started. If
     it can be withdrawn, drop the rows after the withdrawal: this cannot
@@ -61,8 +71,8 @@ class DID:
     Args:
         data: A polars DataFrame with one row per unit and period (or one
             row per observation for repeated cross sections), containing
-            the columns named below and, if specified, the `cluster`
-            column of the options.
+            the columns named below and, if specified, the `covariates`
+            and `cluster` columns of the options.
         y: Column name of the outcome.
         treated: Column name of the treatment group indicator: 1 for a
             unit that is treated at some point and 0 for a control unit.
@@ -184,6 +194,8 @@ class DID:
                 - A column is missing, or a column other than
                   `treatment_time` contains missing values, NaN or
                   infinity.
+                - A column is named twice in `covariates`, or a covariate
+                  is not numeric.
                 - The same column is given to two arguments.
                 - `treated` has a value other than 0 and 1, or no unit is
                   treated.
@@ -199,9 +211,18 @@ class DID:
                 - `control_group="never_treated"` and no unit is never
                   treated.
                 - No effect after the treatment can be estimated.
+                - With covariates, a regression of some (g,t) does not
+                  have more rows than coefficients (the covariates plus
+                  the intercept).
                 - There are fewer than two clusters.
             ComputationError: A problem was detected during
-                computation. A subclass of `RuntimeError`.
+                computation. A subclass of `RuntimeError`. With
+                covariates, for a (g,t) that cannot be estimated: the
+                covariates separate the cohort from the controls, they
+                are collinear among the rows that one of the models uses,
+                or every control unit (in repeated cross sections, of
+                either period) is trimmed. The error names the cohort and
+                the period.
         """
         raw = _lib.fit_did(
             self._data,
@@ -250,7 +271,7 @@ class DIDResults:
     - Sample size: `n_obs`, `n_entities`, `n_clusters`, `dep_var_name`.
     - Settings echoed back: `cov_type`, `cluster_used`,
       `confidence_level`, `control_group`, `anticipation`,
-      `relative_time`.
+      `relative_time`, `covariates`.
     - Methods: `pre_trend_test()`, `params_table()`.
 
     There are no residuals, predicted values or R².
@@ -327,12 +348,22 @@ class DIDResults:
 
         One dict per row, ordered by cohort and then period, with the keys
         `cohort` (the first treated period, a value of the `time` column),
-        `time`, `relative_time`, `n_treated`, `n_control`, `effect`,
-        `std_error`, `test_stat`, `p_value`, `conf_lower` and
+        `time`, `relative_time`, `n_treated`, `n_control`, `n_trimmed`,
+        `effect`, `std_error`, `test_stat`, `p_value`, `conf_lower` and
         `conf_upper`. `n_treated` and `n_control` are the numbers of units
         that enter the comparison: those observed in both the base period
         and `time` in a panel, and the observations of `time` in repeated
         cross sections.
+
+        `n_trimmed` counts the control units whose estimated propensity
+        score is 0.995 or more. They get no weight in the average over
+        the control units, but still enter the logit model and the
+        regressions. In a panel they are included in `n_control`. In
+        repeated cross sections `n_trimmed` counts the trimmed rows of
+        both the base period and `time`, so it is not a subset of
+        `n_control`, which counts the rows of `time` only. It is 0
+        without covariates, and in the rows of base periods and of
+        effects that cannot be estimated.
 
         The row of the base period has `effect` 0 and no inference. A
         (g,t) with no control units (as happens with
@@ -442,6 +473,11 @@ class DIDResults:
     def confidence_level(self) -> float:
         """Confidence level of the confidence intervals."""
         return self._raw.confidence_level
+
+    @property
+    def covariates(self) -> list[str]:
+        """The covariate columns, `[]` without covariate adjustment."""
+        return self._raw.covariates
 
     @property
     def control_group(self) -> str:

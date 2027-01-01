@@ -1,7 +1,8 @@
 # DIDの主リファレンス（R `did`）。1つのデータに複数のケースを適用し、JSONを標準出力に書く。
 #
 # 使い方: Rscript run_did.R <data.csv> <cases.json> <panel|unbalanced|rcs>
-#   data.csv: 列`id`（反復クロスセクションには無い）・`t`・`y`・`d`・`start`・`cl`
+#   data.csv: 列`id`（反復クロスセクションには無い）・`t`・`y`・`d`・`start`・`cl`と、
+#             共変量の列
 #   cases.json: `benchmark/causal/did_cases.py`の`cases()`の出力
 #
 # `did`は`base_period="universal"`・`bstrap=FALSE`で呼ぶ。本パッケージの定義に合わせて、
@@ -12,6 +13,10 @@
 # ATT(g,t)と影響関数は、パネル・反復クロスセクションは`att_gt`の値。不均衡パネルは
 # `did`に相当する推定が無い（`allow_unbalanced_panel=TRUE`は全観測のセル平均になる）ので、
 # (g,t)ごとに2期とも観測された個体を`DRDID::drdid_panel`に渡す。
+#
+# 共変量があるケースは、`att_gt`に`xformla`を渡す（`est_method="dr"`は既定）。不均衡パネルの
+# `drdid_panel`には、比較する2期のうち早い方の期の値を渡す。打ち切った対照の数
+# `n_trimmed`は`did`が返さないので、下の`count_trimmed`が傾向スコアを推定して数える。
 #
 # 集約（全体・群ごと・イベントスタディ・暦時間）は、下の`aggregate_case`が定義式から計算する。
 # 定義: 群をまたぐ平均θは群の大きさ（群の単位の数）で重み付けし、構成比を推定した分として、
@@ -34,6 +39,8 @@ data_type <- args[3]
 CHECK_TOL <- 1e-9
 # 標準誤差が0とみなす相対的なしきい値（このスクリプトのデータには該当が無いことを確かめる）。
 ZERO_SE <- 1e-10
+# 傾向スコアがこの値以上の対照は打ち切る（`DRDID`の`trim.level`の既定）。
+TRIM_LEVEL <- 0.995
 
 times <- sort(unique(data$t))
 data$ti <- match(data$t, times)
@@ -72,11 +79,16 @@ check_close <- function(ours, theirs, label) {
 
 # ── ATT(g,t) ───────────────────────────────────────────────────────
 
+covariates_of <- function(case) as.character(unlist(case$covariates))
+
 run_att_gt <- function(case, t_values, g_values) {
   input <- data.frame(
     y = data$y, unit = data$unit, t = t_values, g = g_values, cl = data$cl
   )
+  covariates <- covariates_of(case)
+  input[covariates] <- data[covariates]
   att_gt(
+    xformla = if (length(covariates) > 0) reformulate(covariates) else NULL,
     yname = "y", tname = "t", idname = "unit", gname = "g", data = input,
     panel = data_type != "rcs",
     control_group = if (case$control_group == "never_treated") "nevertreated" else "notyettreated",
@@ -121,13 +133,30 @@ outcome_at <- function(t) {
   y
 }
 
+# 単位ごとの、時点`t`の設計行列（切片と共変量）。
+design_at <- function(case, t) {
+  x <- matrix(NA_real_, n_units, 1 + length(covariates_of(case)))
+  rows <- which(data$ti == t)
+  x[data$unit[rows], ] <- cbind(1, as.matrix(data[rows, covariates_of(case), drop = FALSE]))
+  x
+}
+
+# 打ち切った対照の数。`x`は比較に使う観測の設計行列、`d`は処置群かどうか。
+count_trimmed <- function(x, d) {
+  score <- glm.fit(x, d, family = binomial(), control = list(epsilon = 1e-12, maxit = 100))
+  sum(d == 0 & score$fitted.values >= TRIM_LEVEL)
+}
+
 group_time <- function(case, mp) {
   grid <- list()
   for (g in cohorts) {
     base <- g - 1 - case$anticipation
     stopifnot(base >= 1)
     for (t in seq_len(n_times)) {
-      row <- list(g = g, t = t, att = NA_real_, psi = NULL, n_treated = 0L, n_control = 0L)
+      row <- list(
+        g = g, t = t, att = NA_real_, psi = NULL, n_treated = 0L, n_control = 0L,
+        n_trimmed = 0L
+      )
       control <- control_units(case, g, t, base)
       treated <- unit_g == g
       if (data_type == "rcs") {
@@ -146,9 +175,14 @@ group_time <- function(case, mp) {
       } else if (data_type == "unbalanced") {
         if (row$n_treated > 0 && row$n_control > 0) {
           keep <- both & (treated | control)
+          x <- if (length(covariates_of(case)) > 0) {
+            design_at(case, min(t, base))[keep, , drop = FALSE]
+          } else {
+            NULL
+          }
           est <- drdid_panel(
             y1 = y1[keep], y0 = y0[keep], D = as.numeric(treated[keep]),
-            covariates = NULL, inffunc = TRUE
+            covariates = x, inffunc = TRUE
           )
           psi <- numeric(n_units)
           psi[keep] <- est$att.inf.func * n_units / sum(keep)
@@ -160,6 +194,21 @@ group_time <- function(case, mp) {
         if (length(found) == 1 && !is.na(mp$att[found])) {
           row$att <- mp$att[found]
           row$psi <- as.vector(by_unit(as.matrix(mp$inffunc)[, found, drop = FALSE], mp))
+        } else if (length(covariates_of(case)) > 0) {
+          # `did`は、傾向スコアが極端なセル等を推定値なしにする。本パッケージは値を返すので、
+          # 参照値のデータにはそのセルを置かない。
+          stopifnot(row$n_treated == 0 || row$n_control == 0)
+        }
+      }
+      if (length(covariates_of(case)) > 0 && t != base && !is.null(row$psi)) {
+        if (data_type == "rcs") {
+          cell <- data$ti %in% c(t, base) & (treated | control)[data$unit]
+          x <- cbind(1, as.matrix(data[cell, covariates_of(case), drop = FALSE]))
+          row$n_trimmed <- count_trimmed(x, as.numeric(treated[data$unit[cell]]))
+        } else {
+          keep <- both & (treated | control)
+          x <- design_at(case, min(t, base))[keep, , drop = FALSE]
+          row$n_trimmed <- count_trimmed(x, as.numeric(treated[keep]))
         }
       }
       grid[[length(grid) + 1]] <- row
@@ -359,7 +408,7 @@ run_case <- function(case) {
     c(
       list(
         cohort = value_of_time(x$g), time = value_of_time(x$t), relative_time = relative,
-        n_treated = x$n_treated, n_control = x$n_control
+        n_treated = x$n_treated, n_control = x$n_control, n_trimmed = x$n_trimmed
       ),
       effect_columns(x$att, checked_se(x$psi, x$att, cov_type), level)
     )

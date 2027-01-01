@@ -97,6 +97,11 @@ test = [
     # performance/配下のリファレンス実装アダプタ（compare_*.py）が使う。pandas側は
     # 直接依存に含めない。
     "pyarrow==26.0.1",
+    # DIDの共変量ありの推定（二重頑健推定）のクロスチェック値を作る独立実装
+    # （`benchmark/causal/references/`）。フィクスチャの生成だけが使う。`differences`は
+    # パネル、`diff-diff`は反復クロスセクションの照合に使う。
+    "differences==0.3.0",
+    "diff-diff==4.2.0",
 ]
 dev = [
     "maturin==1.16.0",

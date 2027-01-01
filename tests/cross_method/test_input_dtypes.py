@@ -32,6 +32,7 @@ from econometricsmodels import (
     OLS,
     RE,
     WLS,
+    DIDOptions,
     ErrorCode,
     Heckman,
     IVOptions,
@@ -412,6 +413,15 @@ ROLE_FITS = {
     "ols.x": lambda d: OLS(d, "y", ["col"]).fit(),
     "did.y": lambda d: DID(d, "col", "d", "start", "entity", "t").fit(),
     "did.treated": lambda d: DID(d, "y", "col", "start", "entity", "t").fit(),
+    "did.covariates": lambda d: DID(
+        d,
+        "y",
+        "d",
+        "start",
+        "entity",
+        "t",
+        options=DIDOptions(covariates=["col"]),
+    ).fit(),
 }
 
 # 正の重みだけを取るロール。0（`Boolean`の`False`）は重みの検証で拒否される。
@@ -449,6 +459,10 @@ def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
     elif role == "did.treated":
         # `start`がnullの行と食い違わないように、`make_frame`の指示と同じ値にする。
         values = make_frame()["d"].to_numpy()
+    elif role == "did.covariates":
+        # 群が3〜4個体なので、偶奇（`Boolean`の値）はどの群にも0と1が混ざるようにする。
+        parity = (make_frame()["entity"].to_numpy() // 3) % 2
+        values = 2 * rng.integers(0, 50, N) + parity
     elif role in BINARY_Y_ROLES:
         values = np.arange(N) % 2
         values[:4] = [0, 1, 1, 0]

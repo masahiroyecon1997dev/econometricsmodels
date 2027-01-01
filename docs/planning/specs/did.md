@@ -126,7 +126,9 @@ ATT(g,t) = (Ȳ[g,t] − Ȳ[g,b]) − (Ȳ[C,t] − Ȳ[C,b])
 
 ### 3.3 共変量
 
-`DIDOptions.covariates`（`list[str]`）で指定する。数値の列のみで、カテゴリは利用者がダミーにする。
+`DIDOptions.covariates`（`list[str]`、既定は`[]`）で指定する。数値の列のみで、カテゴリは利用者がダミーにする。
+指定した列は`DIDResults.covariates`に控える。`"const"`という名前の列は普通の列として扱う（結果に共変量の
+係数名が出ないので名前が重なっても値は壊れず、定数の列なら行列が特異というエラーになる）。
 
 - **推定方法は二重頑健（DR。Sant'Anna–Zhao 2020）だけ**で、選択するオプションは持たない。回帰・IPWは後で検討する。
 - **時点で変わる値**: パネル（不均衡を含む）は、比較する2期のうち早い方の値を使う（R `did`と同じ）。基準期が固定
@@ -234,7 +236,12 @@ res.pre_trend_test()
 
 - R `did`（GPLなので数値の照合だけ。コードは写さない）。`base_period="universal"`・`bstrap=FALSE`で合わせる。
   開発環境の版は`did` 2.5.1・`DRDID` 1.4.1。
-- 許容誤差は相対1e-8が基本。
+- 許容誤差は相対1e-8が基本。**共変量ありの照合は相対1e-6（p値は1e-5）**。`DRDID`の傾向スコアのロジットは
+  収束判定が`tol=1e-08`に固定で、指定できない。参照側の内部関数の差し替えと、engineを参照に合わせる変更は
+  しない。代わりに、`test_did_api.py`が定義式から収束を厳しくして計算した値と1e-8で比べる。
+- **共変量の独立な2つ目の照合**は、パネルを`differences`、反復クロスセクションを`diff-diff`（どちらもPython）
+  にする。`diff-diff`のパネルは対照の重みを処置群の数で割る別の式で、`csdid`は`did`の移植。照合するのは
+  ATT(g,t)と、反復クロスセクションの`robust`の標準誤差（10.4節）。
 - **二重頑健推定**は、`did`がパネルで`DRDID::drdid_panel`、反復クロスセクションで`DRDID::drdid_rc`を呼ぶ。
   同じパッケージの`drdid_imp_panel`・`drdid_imp_rc`・`drdid_rc1`とは値が異なる。
 - **解析的な標準誤差に小標本の補正はない**（ATT(g,t)も集約も同じ）。`did`の影響関数を`ψ`、単位数を`n`と
@@ -273,8 +280,8 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 | engine_pybind | #842 | #891 | `feat/did`へマージ済み |
 | Pythonラッパー | #843 | #899 | `feat/did`へマージ済み |
 | 参照値とpytest（共変量なし） | #844 | #902 | `feat/did`へマージ済み |
-| 二重頑健推定（engine） | #845 | #906 | `feat/did`向けのdraft PR（マージ待ち） |
-| 共変量の公開 | #846 | | 未着手 |
+| 二重頑健推定（engine） | #845 | #906 | `feat/did`へマージ済み |
+| 共変量の公開 | #846 | | 作業中（未コミット） |
 | ドキュメント | #847 | | 未着手 |
 | 性能比較 | #848 | | 未着手 |
 
@@ -292,42 +299,35 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
   CARGO_PROFILE_TEST_DEBUG=0`で実行する。拡張は`export VIRTUAL_ENV="$PWD/.venv"`してから
   `uv run --no-sync maturin develop`でビルドする。
 
-### 10.3 次の作業（#846 共変量の公開）
+### 10.3 #846 共変量の公開
 
-着手前に、PR #906が`feat/did`へマージされたことを確認し、`feat/did`の先頭から作業ブランチを切る。
+ブランチ`feat/did-covariates`（`feat/did`から）。実装したもの:
 
-engineが持つもの（#845）:
+- `DIDOptions.covariates`、`DIDResults.covariates`、`group_time_effects`の`n_trimmed`列（常に出し、共変量が
+  なければ0）。推定できない(g,t)のエラーは、群と時点を`time`列の値で示す
+  （`CausalError::report_with_period_labels`）。
+- 参照値: データ名`dr_<シナリオ>`（合成データ）と実データ`dr_kielmc`・`dr_injury_ky`・`dr_jtrain_lscrap`・
+  `dr_jtrain_hrsemp`。対照群×予期の期数×`cov_type`は全シナリオ、`relative_time`は代表だけ。共変量の形を
+  変えるシナリオ4つと、打ち切りが起きるシナリオ2つ（パネル・反復クロスセクション）を足した。
+- コミット前のレビュー（`rust-reviewer`・`testing-completeness-reviewer`・`python-reviewer`）は実施し、指摘を
+  反映した。見送った指摘: 反復クロスセクションの定義式テスト（engineの単体テストが`did`と1e-8で比べる）、
+  `time`が`Date`で年が9999を超える場合にエラーの群・時点の表記が`ValueError`になる。
+- `did`の制約に合わせたデータの選び方（#918で見直す）: `dr_scales`の尺度、共変量の乱数のシード、
+  `dr_many_covariates`の群の大きさと選抜の強さ、`dr_small_n`は(g,t)ごとに`DRDID`を呼ぶ。
 
-- `DidInput::with_covariates(columns, names)`。`columns`は行の順（`DidInput::new`に渡した列と同じ）で、
-  有限値であることは呼び出し側が保証する。切片はengineが加える。空なら共変量なしと同じ。
-- `GroupTimeEffect::n_trimmed`。
-- 推定できない(g,t)は`CausalError`の`CellEstimation`・`PropensityScoreControlsAllTrimmed`・
-  `PropensityScoreNotConverged`。群と時点は**engineに渡した時点の整数値**を文字列にしているので、
-  日付や文字列の時点ではバインディングで利用者の値に直す。
-
-#846で行うこと:
-
-- バインディング（`engine_pybind/src/causal/did/`）: `DIDOptions.covariates`（`list[str]`、数値列のみ）。列の
-  取り込みと検査（欠損・非有限・大きさの窓・役割の重複・`"const"`との衝突）、`data_columns()`、`__repr__`、
-  pickle、`group_time_effects`の`n_trimmed`列（共変量が無い場合に列を出すかは決めてから実装する。engineは0を
-  返す）。
-- `UNREACHABLE_CODES`の`PROPENSITY_SCORE_CONTROLS_ALL_TRIMMED`・`PROPENSITY_SCORE_NOT_CONVERGED`を見直し、
-  Pythonから出せるものは`MIGRATED_CODES`へ移す。
-- 参照値: `benchmark/causal/`の`run_did.R`に`xformla`を足し、共変量のある合成データを用意する（今のCSVに
-  共変量の列は無い）。`did`は傾向スコアの最大値が0.999以上のセルをNAにし、本パッケージは値を返すので、参照値の
-  データにはそのセルを作らない。`n_trimmed`は`did`が返さないので別に照合する。engineの
-  `did/fit/tests/covariates.rs`に`did`・`DRDID`の呼び方がある。
-- 公開ドキュメント: `docs/guide/`の引数一覧・検査順・エラー分類・検証ページ。
-- `generate_did_fixtures`は約5分かかる。
+- 独立実装の照合は`did_dr_crosscheck.json`（`differences` 0.3.0・`diff-diff` 4.2.0）。
+- `generate_did_fixtures`は10分を超える。
 
 ### 10.4 後の段階に残した点
 
+- **独立実装の照合で比べていない項目（原因の調査は未実施）**: パネルの標準誤差（`differences`が相対で最大
+  1e-5程度異なる）、クラスター標準誤差（`differences`は`cluster_var`を指定すると例外になり、`diff-diff`は
+  6〜8%大きい）、打ち切りが起きるデータ（両方とも2割程度異なる）。許容誤差を緩めて通さず、比較から外した。
 - **横断テスト**: `_did`は`tests/cross_method/`の署名・型・順序・構造の検査に登録した。
   `test_large_offset.py`・`test_unit_invariance.py`は説明変数の列を対象にした検査なので足さず、`y`の水準と
   単位の不変性は`test_did_api.py`の`test_shifting_and_rescaling_the_outcome`で確かめる。
 - **公開ドキュメント（#847）**: `docs/guide/`の引数一覧・検査順・エラー分類・分布・列の型の表は#843で
   追記した。`usage/`・`api/`・`methods/`のページができたら、引数一覧の`DID`にリンクを付ける。
-- **`n_trimmed`列**: engineの`GroupTimeEffect`は持つ。Pythonの表には#846で足す。
 - **事前トレンド検定の数値精度の限界**: 単位の数が係数の数より多いのにランクが足りない場合（処置が
   クラスター単位など）は、固有値の判定だけで検出する。`y`の水準が変動の1e10倍以上だと、丸め誤差で判定を
   通り、エラーにならず値を返すことがある（水準1e7までの試行ではすべてエラー）。

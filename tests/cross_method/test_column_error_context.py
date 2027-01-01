@@ -17,6 +17,7 @@ from econometricsmodels import (
     FEIV,
     IV,
     OLS,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -307,8 +308,9 @@ def test_dk_time_role_is_named_dk_time(frame: pl.DataFrame) -> None:
         ("t", "time", pl.Boolean, "Boolean", TIME_ALLOWED),
         ("start", "treatment_time", pl.Boolean, "Boolean", TIME_ALLOWED),
         ("entity", "entity", pl.Duration, "Duration", IDENTITY_ALLOWED),
+        ("x1", "covariates", pl.String, "String", NUMERIC_ALLOWED),
     ],
-    ids=["y", "treated", "time", "treatment_time", "entity"],
+    ids=["y", "treated", "time", "treatment_time", "entity", "covariates"],
 )
 def test_did_column_errors_name_the_role_of_the_column(
     frame: pl.DataFrame,
@@ -326,4 +328,5 @@ def test_did_column_errors_name_the_role_of_the_column(
         dtype=label,
         allowed=allowed,
     ):
-        DID(broken, "y", "d", "start", "entity", "t").fit()
+        options = DIDOptions(covariates=["x1"])
+        DID(broken, "y", "d", "start", "entity", "t", options=options).fit()

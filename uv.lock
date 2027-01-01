@@ -188,6 +188,55 @@ wheels = [
 ]
 
 [[package]]
+name = "diff-diff"
+version = "4.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7a/75/90eb0967c9776bd8feb67521424514150aefe91da10e62e8c305e58b03ff/diff_diff-4.2.0.tar.gz", hash = "sha256:2ff8c1b99a3cf6424f3822bc7864ec1a4ea72f4a15f631b86815e2779f076b57", size = 2477300, upload-time = "2026-12-22T20:25:17.782Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/10/09/49beeffb5ca74bf4e8da59d1f92a26dc37c9480d9fd1eb0d1850cc491277/diff_diff-4.2.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:6130fc5accabd419a006a03050034027f508eebc18e3092bc4c2e0fcfa5e598c", size = 3229929, upload-time = "2026-12-22T20:24:27.803Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/87/37df5f9d67d64cd4ed05369ffaa9fb8e80b07d5b2ca1f9208a21ce2d637d/diff_diff-4.2.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:422377e9aca2c18ecc1859afdd41397fcbbc5f8c74baa800082515113a211ac7", size = 8456567, upload-time = "2026-12-22T20:24:30.061Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/bf/b89f18343e7ac36d10e934e2a178cf5d7283ce2310394f385a153111ffef/diff_diff-4.2.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:d2d21fdf568461d8e8c3dfdce3fd59526673278e22133b24c4abd09610649e39", size = 16020719, upload-time = "2026-12-22T20:24:33.667Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/24/c32baa0db3f3287f835df141a1cd06804c2d384dfd48642c720babcff5c9/diff_diff-4.2.0-cp312-cp312-win_amd64.whl", hash = "sha256:6a95067b5e538bdf714848ae0c940c46ff4d3b4669ae8c305cad1eed0d5b9777", size = 3509358, upload-time = "2026-12-22T20:24:36.518Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/8a/37bcf5797119dbb0dd174f36fe671b03648af224556e4f59f1e4f45c8f22/diff_diff-4.2.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:c20afa409aa43ca63be23b9eaa8a72077c2e8b7b2a5c42fec0134b66924de632", size = 3229941, upload-time = "2026-12-22T20:24:38.239Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/fb/407b9cb3a54f11b48e9c8805932fde93e0446dc08ee927816b995768b91e/diff_diff-4.2.0-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:940923d8291902e6251fecafd588cbf3b038b94f7c6a28531b8efec0639b1bce", size = 8456236, upload-time = "2026-12-22T20:24:40.743Z" },
+    { url = "https://files.pythonhosted.org/packages/90/f5/efa41902b9146b709ce0b1c202fbc6b92198c82ba89b9161171113573375/diff_diff-4.2.0-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:333ff14ee7de509bfb0e5a830c380a8b92194dd7a0252d33d90d6bb25af3ff0e", size = 16020635, upload-time = "2026-12-22T20:24:43.949Z" },
+    { url = "https://files.pythonhosted.org/packages/88/e0/bb272ec870b193325375c9cf211b390a508f5b8b661717b601a293ce79a3/diff_diff-4.2.0-cp313-cp313-win_amd64.whl", hash = "sha256:161c74ba8867eaa35d42cb1a7ee941a999de68c20181b6b00a2d7f963aadbae7", size = 3509145, upload-time = "2026-12-22T20:24:46.364Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/c8/8f9efc189c2f919a0223ff2262679322b2c9b2252a5940fa481160e2d2e8/diff_diff-4.2.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:18231a997337925db4c017d512d46fc58720e5a4e51042d3ef50f12dd2fc2b4e", size = 3229546, upload-time = "2026-12-22T20:24:48.218Z" },
+    { url = "https://files.pythonhosted.org/packages/56/82/05750bec7c333b60d7148c03340639b7e4f5b5d6fa0915af9f3da2c95838/diff_diff-4.2.0-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:6195e05cf2a178b42407ce63e4c4cd96e417aa157bdb4077f78c349435a8b676", size = 8456536, upload-time = "2026-12-22T20:24:50.299Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/58/3dca16b6d3e8ee4540b408c0bc318ffb01a988c6a6de12789f490871685d/diff_diff-4.2.0-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:71b5af7e40de09be3c204fa0dbfae7d3ae9496da36d26db77786c04b8d73e8c6", size = 16020700, upload-time = "2026-12-22T20:24:53.424Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/01/612a0de0a6e69af7516e2551bce214dc7100d0f21a3503b3162c729374fd/diff_diff-4.2.0-cp314-cp314-win_amd64.whl", hash = "sha256:022853d5ef82d5f53f265b402d849cbab9bd32a7447eab2cd616d0573dbd55a2", size = 3508731, upload-time = "2026-12-22T20:24:56.088Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/06/793d56672ddeea7cf08dfe8631a88fce99b292e6ae5b4fafc516dc4e9807/diff_diff-4.2.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:9124cc9538b58905e4959e931cb175d7f2af6fb5d5806b2bce2154554985be25", size = 3229439, upload-time = "2026-12-22T20:24:58.807Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/fe/783b4b961e5d885ed64ad63d21179c6bf602c7ac9b071d0a531857821812/diff_diff-4.2.0-cp315-cp315-manylinux_2_28_aarch64.whl", hash = "sha256:8a2a77e6e02160f87240491db8d0f11f6e9b49b7e3884195d46da6762c41b1f5", size = 8456140, upload-time = "2026-12-22T20:25:00.828Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/20/500f67beb896f0273468a0ae30235a4cb2d3cd4ee47fea8bd9be7a75af0b/diff_diff-4.2.0-cp315-cp315-manylinux_2_28_x86_64.whl", hash = "sha256:2bdbbbd1d3e1ab66239a9c984ed6242164aee4d464c4d603c6fb256d1e926240", size = 16020655, upload-time = "2026-12-22T20:25:03.955Z" },
+    { url = "https://files.pythonhosted.org/packages/60/1c/c7a9d8024c2180c29609450a5526b561c6aafd6361a3ad155d058244abd6/diff_diff-4.2.0-cp315-cp315-win_amd64.whl", hash = "sha256:99be2025ea28594a8be0e427c0a4933948c1e40e5ba3a98a99f690c1806eaf57", size = 3508851, upload-time = "2026-12-22T20:25:06.434Z" },
+]
+
+[[package]]
+name = "differences"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "formulaic" },
+    { name = "joblib" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "polars" },
+    { name = "scipy" },
+    { name = "statsmodels" },
+    { name = "tqdm" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/98/5f/28ef330dbf0379e1416c685f327e96805a7f0f0069f67691d88ba5187e7e/differences-0.3.0.tar.gz", hash = "sha256:0f0bf18908aac127a2ba93ca552f34a7a1d7e9433ea5dde0a0552e919579e980", size = 324189, upload-time = "2026-04-12T20:34:02.7Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c0/71/1e443377b27847eccf2dc1889893054f38d4b949d7ebe62a1d0270e4e674/differences-0.3.0-py3-none-any.whl", hash = "sha256:06164a4ed52c55ba958ad8c9ef2081841f985ba12b9850985b08fded1ff10c82", size = 89402, upload-time = "2026-04-12T20:34:01.125Z" },
+]
+
+[[package]]
 name = "econometricsmodels"
 version = "0.11.0"
 source = { editable = "." }
@@ -208,6 +257,8 @@ docs = [
     { name = "mkdocstrings", extra = ["python"] },
 ]
 test = [
+    { name = "diff-diff" },
+    { name = "differences" },
     { name = "joblib" },
     { name = "linearmodels" },
     { name = "numpy" },
@@ -232,6 +283,8 @@ docs = [
     { name = "mkdocstrings", extras = ["python"], specifier = "==1.0.8" },
 ]
 test = [
+    { name = "diff-diff", specifier = "==4.2.0" },
+    { name = "differences", specifier = "==0.3.0" },
     { name = "joblib", specifier = "==1.6.0" },
     { name = "linearmodels", specifier = "==7.1" },
     { name = "numpy", specifier = "==2.5.5" },
@@ -1492,6 +1545,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/19/75/241269d1da26b624c0d5e110e8149093c759b7a286138f4efd61a60e75fe/tomli_w-1.2.0.tar.gz", hash = "sha256:2dd14fac5a47c27be9cd4c976af5a12d87fb1f0b4512f81d69cce3b35ae25021", size = 7184, upload-time = "2025-01-15T12:07:24.262Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c7/18/c86eb8e0202e32dd3df50d43d7ff9854f8e0603945ff398974c1d91ac1ef/tomli_w-1.2.0-py3-none-any.whl", hash = "sha256:188306098d013b691fcadc011abd66727d3c414c571bb01b1a174ba8c983cf90", size = 6675, upload-time = "2025-01-15T12:07:22.074Z" },
+]
+
+[[package]]
+name = "tqdm"
+version = "4.70.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/68/5d/76f17d96e65e5f163a14e16be5e52e6b86aab549c9fd36a016e731256081/tqdm-4.70.2.tar.gz", hash = "sha256:ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c", size = 167685, upload-time = "2026-12-15T20:49:40.688Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl", hash = "sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e", size = 80326, upload-time = "2026-12-15T20:49:39.306Z" },
 ]
 
 [[package]]

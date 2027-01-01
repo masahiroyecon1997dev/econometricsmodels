@@ -29,6 +29,7 @@ from econometricsmodels import (
     OLS,
     RE,
     WLS,
+    DIDOptions,
     ErrorCode,
     FEIVOptions,
     Heckman,
@@ -187,8 +188,16 @@ FIT_CASES = {
     ),
     # 時点の2列（`time`・`treatment_time`）は大きさの窓の対象外のキー列なので、下で別に確かめる。
     "DID": (
-        lambda d: DID(d, "y", "d", "start", "entity", "t").fit(),
-        [("y", "y"), ("d", "treated")],
+        lambda d: DID(
+            d,
+            "y",
+            "d",
+            "start",
+            "entity",
+            "t",
+            options=DIDOptions(covariates=["x1"]),
+        ).fit(),
+        [("y", "y"), ("d", "treated"), ("x1", "covariates")],
     ),
 }
 

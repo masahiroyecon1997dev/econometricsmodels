@@ -9,6 +9,9 @@
 - `start`: 処置が始まる時点の値（`t`と同じ尺度。対照群はnull）
 - `cl`: クラスター（個体内で一定）
 
+共変量のある推定（二重頑健推定）のデータは名前が`dr_`で始まり、共変量の列`x1`・`x2`…を
+持つ。
+
 合成データは`freeze.py`がCSVに固定する。実データはWooldridgeから都度読み込み、
 ここの整形を生成側とテスト側で共有する。
 """
@@ -244,8 +247,187 @@ def generate_rcs(design: Design) -> pl.DataFrame:
     )
 
 
+# ── 共変量のあるデータ（二重頑健推定） ──────────────────────────────
+
+
+@dataclass(frozen=True)
+class CovariateDesign:
+    """合成データに足す共変量の作り方。"""
+
+    # 共変量を足す前のデータ（`PANEL_DESIGNS`等の名前）。
+    base: str
+    # 共変量の形: `mixed`（時点で変わる連続値と、個体内で一定の0/1）・`collinear`
+    # （相関の高い2列）・`scales`（尺度が大きく異なる2列）・`outliers`（外れ値の
+    # ある列）・`many`（6列）・`single`（処置群かどうかと無関係な連続値1列）・
+    # `trimming`（傾向スコアが打ち切りの水準を超える対照がある。`base`はデータの形だけに
+    # 使い、値は`_trimming_frame`が作る）。
+    kind: str = "mixed"
+
+
+# 個体が少なく、共変量が2列だと傾向スコアのロジットが完全分離になるシナリオ。
+_TINY_BASES = ("small_n", "single_unit_cohort", "unbalanced_small")
+
+
+# 共変量を足さないデータと同じ形のシナリオ（`dr_<元のシナリオ>`）。
+DR_BASE_DESIGNS: dict[str, CovariateDesign] = {
+    f"dr_{name}": CovariateDesign(
+        name, "single" if name in _TINY_BASES else "mixed"
+    )
+    for name in (*PANEL_DESIGNS, *UNBALANCED_DESIGNS, *RCS_DESIGNS)
+}
+
+# 共変量の形を変えるシナリオ。
+DR_SHAPE_DESIGNS: dict[str, CovariateDesign] = {
+    "dr_collinear": CovariateDesign("baseline", "collinear"),
+    "dr_scales": CovariateDesign("baseline", "scales"),
+    "dr_outliers": CovariateDesign("baseline", "outliers"),
+    "dr_many_covariates": CovariateDesign("baseline", "many"),
+    "dr_trimming": CovariateDesign("two_by_two", "trimming"),
+    "dr_trimming_rcs": CovariateDesign("rcs_common_timing", "trimming"),
+}
+
+DR_DESIGNS: dict[str, CovariateDesign] = {
+    **DR_BASE_DESIGNS,
+    **DR_SHAPE_DESIGNS,
+}
+
+_MANY_COVARIATES = 6
+# 共変量の乱数のシードは、元のデータのシードにこの値を足す。個体の少ないシナリオ（`_TINY_BASES`）
+# でも全ての比較が推定できる値を選んでいる。
+_COVARIATE_SEED_OFFSET = 3005
+
+
+def covariate_names(kind: str) -> tuple[str, ...]:
+    """共変量の形`kind`の列名。"""
+    count = {"many": _MANY_COVARIATES, "single": 1, "trimming": 1}.get(kind, 2)
+    return tuple(f"x{i}" for i in range(1, count + 1))
+
+
+def _draw_covariates(
+    kind: str,
+    rng: np.random.Generator,
+    treated: np.ndarray,
+    unit: np.ndarray,
+) -> list[np.ndarray]:
+    """行ごとの共変量。`unit`は行ごとの個体の番号（0始まり）。
+
+    処置群は平均が少し異なる（傾向スコアが一定にならない）。重なりは保つ。
+    """
+    n_units = int(unit.max()) + 1
+    n = len(unit)
+    shift = np.zeros(n_units)
+    shift[unit] = treated
+
+    def level(scale: float = 1.0) -> np.ndarray:
+        """個体ごとの値に、時点で変わる分を足した列。"""
+        base = rng.normal(0.4 * shift, 1.0)
+        return (base[unit] + 0.4 * rng.normal(size=n)) * scale
+
+    def binary() -> np.ndarray:
+        """個体内で一定の0/1の列。"""
+        draws = rng.random(n_units) < 0.4 + 0.2 * shift
+        return draws[unit].astype(float)
+
+    if kind == "single":
+        shift = np.zeros(n_units)
+        return [level()]
+    if kind == "many":
+        # 列が多いと、列ごとの小さな差が積み重なって重なりが無くなる。
+        shift = shift / 4
+    if kind == "mixed":
+        return [level(), binary()]
+    if kind == "collinear":
+        first = level()
+        return [first, first + 0.1 * rng.normal(size=n)]
+    if kind == "scales":
+        # 差をさらに大きくすると、`did`は設計行列を特異とみなして推定値を返さない。
+        return [level(1e3) + 1e4, level(1e-2)]
+    if kind == "outliers":
+        first = level()
+        first[rng.random(n) < 0.05] *= 5.0
+        return [first, binary()]
+    return [
+        binary() if i % 3 == 2 else level() for i in range(_MANY_COVARIATES)
+    ]
+
+
+def _with_covariates(
+    frame: pl.DataFrame, design: CovariateDesign
+) -> pl.DataFrame:
+    """`frame`に共変量を足し、結果変数の時点ごとの傾きを共変量で変える。"""
+    base = design.base
+    seed, noise = (
+        (UNBALANCED_DESIGNS[base][0].seed, UNBALANCED_DESIGNS[base][0].noise)
+        if base in UNBALANCED_DESIGNS
+        else (
+            {**PANEL_DESIGNS, **RCS_DESIGNS}[base].seed,
+            {**PANEL_DESIGNS, **RCS_DESIGNS}[base].noise,
+        )
+    )
+    rng = np.random.default_rng(seed + _COVARIATE_SEED_OFFSET)
+    unit = (
+        frame["id"].to_numpy()
+        if "id" in frame.columns
+        else np.arange(frame.height)
+    )
+    columns = _draw_covariates(design.kind, rng, frame["d"].to_numpy(), unit)
+    # 時点の順の番号（不等間隔の時点でも同じ大きさにする）。
+    step = frame["t"].rank("dense").to_numpy()
+    names = covariate_names(design.kind)
+    trend = np.zeros(frame.height)
+    for i, column in enumerate(columns):
+        # 尺度の違う列も、結果変数への寄与は同じ程度にする。
+        trend += 0.4 / (i + 1) * (column - column.mean()) / column.std()
+    return frame.with_columns(
+        y=frame["y"] + pl.Series(noise * trend * step),
+        **{
+            name: pl.Series(column)
+            for name, column in zip(names, columns, strict=True)
+        },
+    )
+
+
+def _trimming_frame(rcs: bool) -> pl.DataFrame:
+    """処置群80個体と対照40個体の2期。対照の先頭の3個体は処置群より`x1`が大きく、
+    そのうち2個体の傾向スコアが打ち切りの水準（0.995）を超える。`did`が推定値なしに
+    する水準（0.999）には届かない。反復クロスセクション（`rcs`）は同じ行を別の個体と
+    みなす（打ち切る行は2期の合計で4）。"""
+    rows = []
+    for unit in range(120):
+        treated = unit < 80
+        x = (unit % 41) / 10.0
+        if 80 <= unit < 83:
+            x = 3.5 + (unit - 80) / 10.0
+        elif not treated:
+            x -= 3.5
+        before = (unit * 7 % 11) / 3.0 + 0.3 * x
+        after = before + (unit * 13 % 7) / 3.0 + 0.5 * x + 2.0 * treated
+        for t, y in ((1, before), (2, after)):
+            start = 2 if treated else None
+            rows.append((unit, t, y, int(treated), start, unit % 9, x))
+    frame = pl.DataFrame(
+        rows,
+        schema={
+            "id": pl.Int64,
+            "t": pl.Int64,
+            "y": pl.Float64,
+            "d": pl.Int64,
+            "start": pl.Int64,
+            "cl": pl.Int64,
+            "x1": pl.Float64,
+        },
+        orient="row",
+    )
+    return frame.drop("id") if rcs else frame
+
+
 def synthetic_dataset(scenario: str) -> pl.DataFrame:
     """シナリオ名の合成データを作る（固定した値はCSVから読む）。"""
+    if scenario in DR_DESIGNS:
+        design = DR_DESIGNS[scenario]
+        if design.kind == "trimming":
+            return _trimming_frame(design.base in RCS_DESIGNS)
+        return _with_covariates(synthetic_dataset(design.base), design)
     if scenario in PANEL_DESIGNS:
         return generate_panel(PANEL_DESIGNS[scenario])
     if scenario in UNBALANCED_DESIGNS:
@@ -348,6 +530,71 @@ def load_jtrain(outcome: str) -> pl.DataFrame:
     )
 
 
+def load_kielmc_covariates() -> pl.DataFrame:
+    """`load_kielmc`に、住宅の属性（築年数`age`・部屋数`rooms`・浴室数`baths`）を
+    足す。"""
+    attributes = load("kielmc").select(
+        x1=pl.col("age").cast(pl.Float64),
+        x2=pl.col("rooms").cast(pl.Float64),
+        x3=pl.col("baths").cast(pl.Float64),
+    )
+    return pl.concat([load_kielmc(), attributes], how="horizontal")
+
+
+def load_injury_ky_covariates() -> pl.DataFrame:
+    """`load_injury_ky`に、労働者の属性（性別`male`・婚姻`married`・年齢`age`）を
+    足す。属性が欠損する行は除く。"""
+    attributes = (
+        load("injury")
+        .filter(pl.col("ky") == 1)
+        .select(
+            x1=pl.col("male").cast(pl.Float64),
+            x2=pl.col("married").cast(pl.Float64),
+            x3=pl.col("age").cast(pl.Float64),
+        )
+    )
+    return pl.concat([load_injury_ky(), attributes], how="horizontal").filter(
+        pl.all_horizontal(
+            pl.col(name).is_not_null() & pl.col(name).is_not_nan()
+            for name in ("x1", "x2", "x3")
+        )
+    )
+
+
+def load_jtrain_covariates(
+    outcome: str, columns: tuple[str, ...]
+) -> pl.DataFrame:
+    """`load_jtrain`に、企業の属性`columns`を`x1`・`x2`…の列として足す。`columns`は
+    `union`（労働組合の有無）・`lemploy`（従業員数の対数）。"""
+    attributes = load("jtrain").select(
+        id=pl.col("fcode").cast(pl.Int64),
+        t=pl.col("year").cast(pl.Int64),
+        **{
+            f"x{i}": pl.col(column).cast(pl.Float64)
+            for i, column in enumerate(columns, start=1)
+        },
+    )
+    return load_jtrain(outcome).join(
+        attributes, on=["id", "t"], how="left", maintain_order="left"
+    )
+
+
+# 共変量のある実データのケースの、共変量の列。
+REAL_COVARIATES: dict[str, tuple[str, ...]] = {
+    "dr_kielmc": ("x1", "x2", "x3"),
+    "dr_injury_ky": ("x1", "x2", "x3"),
+    "dr_jtrain_lscrap": ("x1",),
+    "dr_jtrain_hrsemp": ("x1", "x2"),
+}
+
+
+def covariates_of(name: str) -> tuple[str, ...]:
+    """データ`name`の推定に使う共変量の列（共変量を使わないデータは空）。"""
+    if name in DR_DESIGNS:
+        return covariate_names(DR_DESIGNS[name].kind)
+    return REAL_COVARIATES.get(name, ())
+
+
 # 実データのケース名 → `(読み込み, データの形)`。形は`panel`・`unbalanced`・`rcs`。
 REAL_DATASETS = {
     "kielmc": (load_kielmc, "rcs"),
@@ -355,6 +602,16 @@ REAL_DATASETS = {
     "ezunem": (load_ezunem, "panel"),
     "jtrain_hrsemp": (lambda: load_jtrain("hrsemp"), "unbalanced"),
     "jtrain_lscrap": (lambda: load_jtrain("lscrap"), "panel"),
+    "dr_kielmc": (load_kielmc_covariates, "rcs"),
+    "dr_injury_ky": (load_injury_ky_covariates, "rcs"),
+    "dr_jtrain_lscrap": (
+        lambda: load_jtrain_covariates("lscrap", ("union",)),
+        "panel",
+    ),
+    "dr_jtrain_hrsemp": (
+        lambda: load_jtrain_covariates("hrsemp", ("union", "lemploy")),
+        "unbalanced",
+    ),
 }
 
 

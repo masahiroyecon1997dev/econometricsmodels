@@ -42,7 +42,7 @@ use shared::option_values::extract_options;
 /// ----------
 /// data : polars.DataFrame
 ///     The input data. Must contain the `y`, `treated`, `treatment_time`, `time`, and (if
-///     specified) `entity` and cluster columns.
+///     specified) `entity`, covariate and cluster columns.
 /// y : str
 ///     Column name of the outcome.
 /// treated : str

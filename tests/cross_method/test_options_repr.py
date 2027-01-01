@@ -128,6 +128,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "cov_type": "cluster",
         "confidence_level": 0.9,
         "cluster": "g",
+        "covariates": ["x1", "x2"],
         "control_group": "not_yet_treated",
         "anticipation": 1,
         "relative_time": "values",

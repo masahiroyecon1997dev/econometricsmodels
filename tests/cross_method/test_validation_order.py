@@ -258,7 +258,8 @@ _PANEL_FAULTS = (
     "missing_time_column",
     "bad_confidence_level",
 )
-# DIDの列の引数は`y`・`treated`・`time`・`treatment_time`・`entity`の順に読む。
+# DIDの列の引数は`y`・`treated`・`time`・`treatment_time`・`entity`の順に読み、その後に
+# オプションの`covariates`・`cluster`の列を読む。
 _DID_FAULTS = (
     "unknown_cov_type",
     "unknown_control_group",
@@ -269,6 +270,7 @@ _DID_FAULTS = (
     "missing_repeated_cross_section",
     "missing_cluster_option",
     "treated_is_y",
+    "duplicate_covariates",
     "uint128_y",
     "uint128_cluster",
     "missing_y",
@@ -276,6 +278,7 @@ _DID_FAULTS = (
     "missing_time",
     "missing_treatment_time",
     "missing_entity",
+    "missing_covariate",
     "missing_cluster_column",
     "bad_confidence_level",
     "non_binary_treated",
@@ -963,6 +966,18 @@ FAULTS = {
             argument="entity",
         ),
         Fault(
+            "duplicate_covariates",
+            (4, 3),
+            code=ErrorCode.ROLE_DUPLICATE_COLUMN,
+            params={"column": "x2", "argument": "covariates"},
+        ),
+        Fault(
+            "missing_covariate",
+            (5, 5),
+            column="no_such_covariate",
+            argument="covariates",
+        ),
+        Fault(
             "non_binary_treated",
             (7, 5),
             code=ErrorCode.TREATMENT_INDICATOR_NOT_BINARY,
@@ -1265,6 +1280,10 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {"entity": "no_such_entity"}, {}
         case "non_binary_treated":
             return {"treated": "x1"}, {}
+        case "duplicate_covariates":
+            return {}, {"covariates": ["x2", "x2"]}
+        case "missing_covariate":
+            return {}, {"covariates": ["no_such_covariate"]}
         case "unused_kappa":
             return {}, {"kappa": 1.0}
         case "unused_fuller_alpha":

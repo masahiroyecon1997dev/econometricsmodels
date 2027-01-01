@@ -349,6 +349,146 @@ def test_panel_structure() -> None:
         )
 
 
+# ── ValidationError（入力データ: 共変量） ───────────────────────────────
+
+
+def _with_x(data: pl.DataFrame) -> pl.DataFrame:
+    return data.with_columns(
+        x=((pl.col("id") * 5 + pl.col("year") * 3) % 11) / 3.0
+    )
+
+
+def test_missing_covariate_column() -> None:
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND, column="x", argument="covariates"
+    ):
+        fit_panel(staggered_panel(), covariates=["x"])
+
+
+@pytest.mark.parametrize(
+    "value,code",
+    [
+        (None, ErrorCode.COLUMN_CONTAINS_NULL),
+        (float("nan"), ErrorCode.COLUMN_NON_FINITE),
+        (float("inf"), ErrorCode.COLUMN_NON_FINITE),
+    ],
+)
+def test_covariate_values_must_be_finite(
+    value: float | None, code: ErrorCode
+) -> None:
+    data = _with_first(_with_x(staggered_panel()), "x", value)
+
+    with raises_error(code, column="x", argument="covariates"):
+        fit_panel(data, covariates=["x"])
+
+
+def test_covariates_must_be_numeric() -> None:
+    data = staggered_panel().with_columns(x=pl.col("id").cast(pl.String))
+
+    with raises_error(
+        ErrorCode.COLUMN_UNSUPPORTED_DTYPE, column="x", argument="covariates"
+    ):
+        fit_panel(data, covariates=["x"])
+
+
+def test_covariate_out_of_the_supported_magnitude() -> None:
+    data = _with_x(staggered_panel()).with_columns(pl.col("x") * 1e80)
+
+    with raises_error(ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE, column="x"):
+        fit_panel(data, covariates=["x"])
+
+
+def test_a_covariate_listed_twice() -> None:
+    with raises_error(
+        ErrorCode.ROLE_DUPLICATE_COLUMN, column="x", argument="covariates"
+    ):
+        fit_panel(_with_x(staggered_panel()), covariates=["x", "x"])
+
+
+@pytest.mark.parametrize(
+    "column,argument",
+    [
+        ("y", "y"),
+        ("d", "treated"),
+        ("adopt", "treatment_time"),
+        ("year", "time"),
+        ("id", "entity"),
+    ],
+)
+def test_a_covariate_cannot_have_another_role(
+    column: str, argument: str
+) -> None:
+    with raises_error(
+        ErrorCode.ROLE_COLUMN_OVERLAP,
+        column=column,
+        argument=argument,
+        other_argument="covariates",
+    ):
+        fit_panel(staggered_panel(), covariates=[column])
+
+
+def test_the_cluster_column_can_also_be_a_covariate() -> None:
+    res = fit_panel(
+        staggered_panel(), cov_type="cluster", cluster="cl", covariates=["cl"]
+    )
+
+    assert (res.cluster_used, res.covariates) == ("cl", ["cl"])
+
+
+def test_too_few_controls_for_the_outcome_regression() -> None:
+    # 処置されない個体が2、処置される個体が8。回帰の係数は3個。
+    rows = [
+        (
+            unit,
+            t,
+            float(unit * t % 7),
+            int(unit >= 2),
+            2 if unit >= 2 else None,
+        )
+        for unit in range(10)
+        for t in (1, 2)
+    ]
+    data = pl.DataFrame(
+        rows, schema=["id", "year", "y", "d", "adopt"], orient="row"
+    ).with_columns(x1=pl.col("id") % 5, x2=pl.col("id") % 3)
+
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        stage="OUTCOME_REGRESSION",
+        group="control",
+        cohort="2",
+        time="2",
+    ):
+        fit_panel(data, covariates=["x1", "x2"])
+
+
+def test_too_few_treated_rows_in_repeated_cross_sections() -> None:
+    # 反復クロスセクションは、処置群の回帰も期ごとに当てはめる。各期の処置群が2行で、
+    # 係数は3個。
+    rows = [
+        (t, float(i * t % 7), int(i < 2), 2 if i < 2 else None, i % 5, i % 3)
+        for t in (1, 2)
+        for i in range(12)
+    ]
+    data = pl.DataFrame(
+        rows, schema=["year", "y", "d", "adopt", "x1", "x2"], orient="row"
+    )
+
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        stage="OUTCOME_REGRESSION",
+        group="treated",
+        cohort="2",
+        time="2",
+    ):
+        fit_panel(
+            data,
+            entity=None,
+            repeated_cross_section=True,
+            covariates=["x1", "x2"],
+        )
+
+
 # ── ValidationError（オプション） ─────────────────────────────────────
 
 
@@ -496,6 +636,85 @@ def test_pre_trend_test_with_a_singular_covariance() -> None:
         ErrorCode.PRE_TREND_COVARIANCE_SINGULAR, n_coefficients=3, n_units=3
     ):
         res.pre_trend_test()
+
+
+# 傾向スコアと回帰の失敗は、群と時点を`time`列の値で示す。
+def test_a_covariate_that_separates_the_groups_names_the_cell() -> None:
+    data = _as_dates(
+        staggered_panel().with_columns(x=pl.col("d").cast(pl.Float64)),
+        pl.Date,
+    )
+
+    with raises_error(
+        ErrorCode.SEPARATION_DETECTED,
+        stage="PROPENSITY_SCORE_MODEL",
+        cohort="2003-01-01",
+        time="2001-01-01",
+    ):
+        fit_panel(data, covariates=["x"])
+
+
+def test_a_covariate_that_predicts_the_cohort_is_separation() -> None:
+    data = _with_x(staggered_panel()).with_columns(
+        x=pl.col("x") / 10 + pl.col("d") * 5
+    )
+
+    with raises_error(
+        ErrorCode.SEPARATION_DETECTED,
+        stage="PROPENSITY_SCORE_MODEL",
+        cohort="p3",
+        time="p1",
+    ):
+        fit_panel(_as_strings(data), covariates=["x"])
+
+
+def test_a_constant_covariate_is_collinear_with_the_intercept() -> None:
+    data = staggered_panel().with_columns(x=pl.lit(2.0))
+
+    with raises_error(
+        ErrorCode.DESIGN_MATRIX_SINGULAR,
+        stage="PROPENSITY_SCORE_MODEL",
+        cohort="3",
+        time="1",
+    ):
+        fit_panel(data, covariates=["x"])
+
+
+def test_trimming_every_control_is_an_error() -> None:
+    # 共変量がほぼ何も説明しないと、傾向スコアは処置群の割合（1200/1204 > 0.995）になる。
+    rows = [
+        (unit, t, float(unit % (9 - 2 * t)), int(unit >= 4), 2, unit % 2)
+        for unit in range(1204)
+        for t in (1, 2)
+    ]
+    data = pl.DataFrame(
+        rows, schema=["id", "year", "y", "d", "adopt", "x"], orient="row"
+    ).with_columns(adopt=pl.when(pl.col("d") == 1).then("adopt"))
+
+    with raises_error(
+        ErrorCode.PROPENSITY_SCORE_CONTROLS_ALL_TRIMMED,
+        cohort="2",
+        time="2",
+    ):
+        fit_panel(data, covariates=["x"])
+
+
+def test_covariates_collinear_among_the_controls_name_the_regression() -> None:
+    # `x2`は対照では`x1`の2倍で、処置群では違うので、傾向スコアは推定できる。
+    data = _with_x(staggered_panel()).with_columns(
+        x2=pl.when(pl.col("d") == 0)
+        .then(pl.col("x") * 2)
+        .otherwise(pl.col("x") * 2 + (pl.col("id") % 3) - 1)
+    )
+
+    with raises_error(
+        ErrorCode.DESIGN_MATRIX_SINGULAR,
+        stage="OUTCOME_REGRESSION",
+        group="control",
+        cohort="3",
+        time="1",
+    ):
+        fit_panel(data, covariates=["x", "x2"])
 
 
 # ── 例外クラスの継承 ──────────────────────────────────────────────────

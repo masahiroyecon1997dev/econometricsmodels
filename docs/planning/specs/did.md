@@ -270,7 +270,7 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
 | 事前トレンド検定（engine） | #841 | #888 | `feat/did`へマージ済み |
 | engine_pybind | #842 | #891 | `feat/did`へマージ済み |
 | Pythonラッパー | #843 | #899 | `feat/did`へマージ済み |
-| 参照値とpytest（共変量なし） | #844 | | 参照値はコミット済み、pytestと検証ページは作業ツリーに実装済み（`feat/did-reference`、pytestは未コミット・未push・PR未作成） |
+| 参照値とpytest（共変量なし） | #844 | #902 | `feat/did`向けのdraft PR（マージ待ち） |
 | 二重頑健推定（engine） | #845 | | 未着手 |
 | 共変量の公開 | #846 | | 未着手 |
 | ドキュメント | #847 | | 未着手 |
@@ -290,12 +290,10 @@ ATT(g,t) → 集約とイベントスタディ → 事前トレンド検定 → 
   CARGO_PROFILE_TEST_DEBUG=0`で実行する。拡張は`export VIRTUAL_ENV="$PWD/.venv"`してから
   `uv run --no-sync maturin develop`でビルドする。
 
-### 10.3 次の作業（#844の仕上げ）
+### 10.3 次の作業
 
-- `testing-completeness-reviewer`のレビューと指摘への対応、コミット、push、`feat/did`向けのdraft PR
-  （参照値とpytestを1つのPRにするかは、コミット前に利用者へ確認する）。
-- pytestは`tests/causal/test_did_{api,validation,reference,crosscheck}.py`の4ファイル（共通の部品は
-  `tests/support/causal/_did_helpers.py`）。`test_did_binding.py`の内容は移して削除した。
+- PR #902のCIを確認し、`feat/did`へマージする（`dev`の#890・#897・#898・#901の取り込みを含む）。
+- マージ後は二重頑健推定（#845）に進む。
 - `generate_did_fixtures`は約5分かかる。
 
 ### 10.4 後の段階に残した点

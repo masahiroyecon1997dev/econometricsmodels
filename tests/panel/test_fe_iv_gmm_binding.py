@@ -8,6 +8,7 @@ Pythonのラッパーを通さず、`_lib`を直接呼ぶ。数値は、ダミ�
 役割分担:
     - 配線・引数の型・オプション・pickle・コピー・C統計量: このファイル
     - 入力・オプションの検証（`ValidationError`）と`ComputationError`: `test_fe_iv_gmm_validation.py`
+      （推定量に依らない固定効果・ロールの検証は`test_fe_iv_validation.py`）
 
 `fe_iv`のバインディング検証と同じく、`FEIV`（`_lib.fit_fe_iv`）との還元（`Classical`重みの係数・Sargan）も
 確かめる。

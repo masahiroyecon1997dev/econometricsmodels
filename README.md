@@ -361,7 +361,8 @@ classical standard errors:
 | RE | 0.77 s |
 
 Execution time and memory are compared against statsmodels and linearmodels
-wherever a comparable Python implementation exists. Some examples (reference
+(for DID, differences and diff-diff) wherever a comparable Python implementation
+exists. Some examples (reference
 time divided by ours; 1,000,000 observations and 5 regressors unless stated
 otherwise):
 

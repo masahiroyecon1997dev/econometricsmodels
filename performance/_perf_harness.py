@@ -314,7 +314,9 @@ class PerfAdapter:
             `python -m <module> --worker ...` の呼び出し先。
         libraries: 計測対象ライブラリ。先頭は必ず "engine"。以降は
             `docs/guide/verification.md` のリファレンス表の primary reference
-            （OLS/WLS/Logit/Probit: "statsmodels"、IV: "linearmodels"）。
+            （OLS/WLS/Logit/Probit: "statsmodels"、IV: "linearmodels"）。主リファレンスが
+            インプロセスで呼べず、同じ推定量を持つ Python の実装が複数ある手法は、
+            それらを並べる（DID: "differences"・"diff-diff"）。
             インプロセス計測できるリファレンス実装が無い手法は `("engine",)` の
             単独指定でよい（Tobit: 主リファレンスの R `AER::tobit` は共通ハーネス
             のインプロセス計測に乗らず、代替の py4etrics も撤去したため engine 単独。
@@ -356,6 +358,11 @@ class PerfAdapter:
         cov_sweep_n: cov 軸スイープで固定する n（k は `n_sweep_fixed_k`、method は
             `default_method`）。
         n_sweep / n_sweep_fixed_k: n 軸スイープの n の刻みと、その際固定する k。
+        n_sweep_extra_k: n 軸を `n_sweep_fixed_k` に加えてこの k でも回す
+            （既定の標準誤差・`default_method`・`n_sweep` の全点）。k で計算の経路が
+            変わる手法（DIDは共変量の有無で推定方法が変わる）で、両方の経路の
+            スケーリングを測るために使う。cov 軸・method 軸は `n_sweep_fixed_k`
+            のまま。
         k_sweep / k_sweep_fixed_n: k 軸スイープの k の刻みと、その際固定する n。
         cluster: `FitContext.cluster` に渡す列名。cluster を計測しない
             手法では `None` のまま。
@@ -433,6 +440,7 @@ class PerfAdapter:
 
     n_sweep: Sequence[int] = (10_000, 100_000, 1_000_000)
     n_sweep_fixed_k: int = 5
+    n_sweep_extra_k: Sequence[int] = ()
     n_sweep_engine_only: Sequence[int] = ()
     max_n_iter: Mapping[tuple[str, int], int] = field(default_factory=dict)
     k_sweep: Sequence[int] = (5, 20)
@@ -449,6 +457,12 @@ class PerfAdapter:
     default_seed: int = 42
 
     def __post_init__(self) -> None:
+        n_axis_ks = [self.n_sweep_fixed_k, *self.n_sweep_extra_k]
+        if len(set(n_axis_ks)) != len(n_axis_ks):
+            raise ValueError(
+                f"{self.method}: n_sweep_extra_k has duplicates or repeats "
+                "n_sweep_fixed_k"
+            )
         labels = [case.label for case in self.cov_cases]
         if len(set(labels)) != len(labels):
             raise ValueError(f"{self.method}: duplicate cov case labels")
@@ -738,7 +752,8 @@ def _measure_all(
 
 
 def _n_points(adapter: PerfAdapter) -> list[MeasurePoint]:
-    """n 軸の計測点（k は `adapter.n_sweep_fixed_k` 固定、既定の標準誤差のみ）。
+    """n 軸の計測点（k は `adapter.n_sweep_fixed_k` と `n_sweep_extra_k`、
+    既定の標準誤差のみ）。
 
     `adapter.n_sweep_engine_only` が設定されていれば、その n では engine 単独・
     既定の標準誤差のみ追加で計測する（リファレンス実装が大 n で計測不能な手法の
@@ -748,7 +763,8 @@ def _n_points(adapter: PerfAdapter) -> list[MeasurePoint]:
     k = adapter.n_sweep_fixed_k
     method = adapter.default_method
     points = [
-        MeasurePoint("n", n, k, case, library, method)
+        MeasurePoint("n", n, each_k, case, library, method)
+        for each_k in (k, *adapter.n_sweep_extra_k)
         for n in adapter.n_sweep
         for library in _case_libraries(adapter, case)
     ]
@@ -859,6 +875,7 @@ def check_n_iter_limits(adapter: PerfAdapter, report: dict) -> list[str]:
             if r["axis"] == "n"
             and r["library"] == "engine"
             and r["cov_case"] == default_case
+            and r["k"] == adapter.n_sweep_fixed_k
             and r["n"] == n
             and r["method"] == method
         ]
@@ -941,6 +958,7 @@ def build_report(
             "axes": list(axes),
             "n_sweep": list(adapter.n_sweep),
             "n_sweep_fixed_k": adapter.n_sweep_fixed_k,
+            "n_sweep_extra_k": list(adapter.n_sweep_extra_k),
             "n_sweep_engine_only": list(adapter.n_sweep_engine_only),
             "k_sweep": list(adapter.k_sweep),
             "k_sweep_fixed_n": adapter.k_sweep_fixed_n,

@@ -98,8 +98,8 @@ test = [
     # 直接依存に含めない。
     "pyarrow==26.0.1",
     # DIDの共変量ありの推定（二重頑健推定）のクロスチェック値を作る独立実装
-    # （`benchmark/causal/references/`）。フィクスチャの生成だけが使う。`differences`は
-    # パネル、`diff-diff`は反復クロスセクションの照合に使う。
+    # （`benchmark/causal/references/`。`differences`はパネル、`diff-diff`は反復クロス
+    # セクション）と、DIDの性能比較（`performance/compare_did.py`）の比較先。
     "differences==0.3.0",
     "diff-diff==4.2.0",
 ]

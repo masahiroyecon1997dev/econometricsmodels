@@ -72,9 +72,10 @@ impl Estimated {
     /// 固定効果自体。どちらの推定量でも、構造式の`y`・実際の`X`・その推定量の係数から復元する。
     pub(super) fn fixed_effects(&self) -> PyResult<FixedEffects> {
         match self {
-            Self::TwoSls { estimator, .. } => Ok(estimator.fixed_effects()),
-            Self::Gmm { estimator, .. } => estimator.fixed_effects().map_err(panel_error_to_pyerr),
+            Self::TwoSls { estimator, .. } => estimator.fixed_effects(),
+            Self::Gmm { estimator, .. } => estimator.fixed_effects(),
         }
+        .map_err(panel_error_to_pyerr)
     }
 
     pub(super) fn effective_f(&self, alpha: f64) -> PyResult<EffectiveFOutput> {

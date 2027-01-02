@@ -60,14 +60,16 @@
 
 use faer::Mat;
 
-use super::common::{FeIvInput, FeWuHausmanTest, FirstStageWithin, WeakInstrumentView};
+use super::common::{
+    FeIvInput, FeWuHausmanTest, FirstStageWithin, WeakInstrumentView, structural_fe_input,
+};
 use crate::panel::common::{DummyLeverageCache, PanelError};
-use crate::panel::fe::{FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, FixedEffects};
+use crate::panel::fe::{FeAbsorption, FeCovType, FeEffects, FeEstimator, FixedEffects};
 use crate::shared::cov_rank::CovRankBound;
 use crate::shared::effective_f::EffectiveF;
 use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::KleibergenPaap;
-use crate::shared::overid_kind::OverIdKind;
+use crate::shared::overid_kind::{OverIdKind, OverIdTest};
 use crate::shared::weak_instruments::CraggDonald;
 
 mod fit;
@@ -112,12 +114,10 @@ pub struct FeTwoSlsEstimator {
     /// 内生変数ごとの弱操作変数の部分F統計量（`x_endog`の順。名前つき）。内生変数が無ければ空。
     weak_instrument_f: Vec<(String, f64)>,
     /// 過剰識別検定（`cov_type`に追従する）。`None`になる条件は`overid_statistic`のdoc。
-    overid: Option<overid::FeOverIdTest>,
+    overid: Option<OverIdTest>,
     /// Wu-Hausman内生性検定。内生変数が無い、または補助回帰が診断だけの理由で失敗したときは`None`。
     wu_hausman: Option<FeWuHausmanTest>,
-    /// 構造式の`y`・実際の`X = [x_exog, x_endog]`（変換前）。`fixed_effects()`が使う。
-    structural: FeInput,
-    /// 交互射影が`y`・`x_exog`・`x_endog`の列から引いた各次元の効果（`structural`の列と同じ順）。
+    /// 交互射影が`y`・`x_exog`・`x_endog`の列から引いた各次元の効果（構造式の列と同じ順）。
     absorbed: Option<crate::panel::fe::AbsorbedEffects>,
     /// `fit`で求めたHC2/HC3のダミーのレバレッジ（事後診断が使い回す。閉形式の場合とHC2/HC3以外は空）。
     dummy_leverage: DummyLeverageCache,
@@ -461,12 +461,17 @@ impl FeTwoSlsEstimator {
 
     /// 固定効果自体（α_i、2-wayはγ_tも）を事後的に復元する。構造式の`y`・実際の`X`・`β̂`から
     /// `FeEstimator::fixed_effects`と同じ規約で計算する（モジュールdoc「固定効果自体」参照）。
-    pub fn fixed_effects(&self) -> FixedEffects {
-        crate::panel::fe::fixed_effects_of(
-            &self.structural,
+    /// 構造式の`y`・`X`は、推定量が複製を持たないので、呼び出し時に`input`から組み立てる。
+    ///
+    /// # Errors
+    /// `input`が構築時に検証済みなので、通常は到達しない（`FeInput`の構築の失敗）。
+    pub fn fixed_effects(&self) -> Result<FixedEffects, PanelError> {
+        let structural = structural_fe_input(&self.input, &self.param_names)?;
+        Ok(crate::panel::fe::fixed_effects_of(
+            &structural,
             self.effects,
             &self.params,
             self.absorbed.as_ref(),
-        )
+        ))
     }
 }

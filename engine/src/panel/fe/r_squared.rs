@@ -10,9 +10,14 @@ use crate::shared::group_codes::GroupCodes;
 /// （`fe.rs`のモジュールdoc「パネル固有R²」「固定効果自体（α_i）の復元」参照。`fe_r_squared_between`
 /// はエンティティ平均`ȳ_i.`/`x̄_i.`に集約してから当てはめるため、この関数とは行の単位が
 /// 異なり共有しない）。
-pub(super) fn slope_only_residual(y: &[f64], x: &[Vec<f64>], params: &Mat<f64>, i: usize) -> f64 {
+pub(super) fn slope_only_residual<C: AsRef<[f64]>>(
+    y: &[f64],
+    x: &[C],
+    params: &Mat<f64>,
+    i: usize,
+) -> f64 {
     let k = x.len();
-    let fitted: f64 = (0..k).map(|j| x[j][i] * (*params.get(j, 0))).sum();
+    let fitted: f64 = (0..k).map(|j| x[j].as_ref()[i] * (*params.get(j, 0))).sum();
     y[i] - fitted
 }
 
@@ -33,9 +38,9 @@ pub(super) fn slope_only_residual(y: &[f64], x: &[Vec<f64>], params: &Mat<f64>, 
 /// と同じ理由でグループ間加算の順序を固定する、`panel-common.md`4.6節）。
 ///
 /// `TSS <= 0`（全エンティティ平均がゼロ等）なら`linearmodels`と同じく`0.0`を返す。
-pub(in crate::panel) fn fe_r_squared_between(
+pub(in crate::panel) fn fe_r_squared_between<C: AsRef<[f64]>>(
     y: &[f64],
-    x: &[Vec<f64>],
+    x: &[C],
     params: &Mat<f64>,
     entity: &GroupCodes,
 ) -> f64 {
@@ -49,7 +54,8 @@ pub(in crate::panel) fn fe_r_squared_between(
         let y_bar: f64 = indices.iter().map(|&i| y[i]).sum::<f64>() / t_i as f64;
         let fitted: f64 = (0..k)
             .map(|j| {
-                let x_bar_j: f64 = indices.iter().map(|&i| x[j][i]).sum::<f64>() / t_i as f64;
+                let x_bar_j: f64 =
+                    indices.iter().map(|&i| x[j].as_ref()[i]).sum::<f64>() / t_i as f64;
                 x_bar_j * (*params.get(j, 0))
             })
             .sum();
@@ -69,7 +75,11 @@ pub(in crate::panel) fn fe_r_squared_between(
 /// ここでは`β̂`だけを元の`y`/`x`に当てはめた残差（固定効果の切片項を含めない）を使う。
 ///
 /// `TSS <= 0`なら`linearmodels`と同じく`0.0`を返す。
-pub(in crate::panel) fn fe_r_squared_overall(y: &[f64], x: &[Vec<f64>], params: &Mat<f64>) -> f64 {
+pub(in crate::panel) fn fe_r_squared_overall<C: AsRef<[f64]>>(
+    y: &[f64],
+    x: &[C],
+    params: &Mat<f64>,
+) -> f64 {
     let n = y.len();
 
     let mut ssr = 0.0;

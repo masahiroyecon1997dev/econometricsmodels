@@ -12,18 +12,10 @@ use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_overid::{ReweightedHansenJ, reweighted_hansen_j};
 use crate::shared::gmm_weight::WeightType;
 use crate::shared::kernel::HacKernel;
-use crate::shared::overid_kind::OverIdKind;
+use crate::shared::overid_kind::{OverIdKind, OverIdTest};
 use faer::Mat;
 
 use super::sargan::sargan_test;
-
-/// [`overid_test`]の戻り値。`df`はχ²分布の自由度。
-pub(crate) struct OverIdTest {
-    pub(crate) kind: OverIdKind,
-    pub(crate) statistic: f64,
-    pub(crate) p_value: f64,
-    pub(crate) df: usize,
-}
 
 /// `cov_type`に追従する過剰識別検定。自由度は`len(instruments) - len(x_endog)`
 /// （`fit()`冒頭で`k_instruments() >= k_endog()`を検証済み）。次の場合は`None`:

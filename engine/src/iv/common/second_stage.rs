@@ -62,6 +62,23 @@ pub(crate) fn second_stage_data(
     })
 }
 
+/// 傾き係数の全体検定の`(統計量, p値)`。傾きが無い（`df_model == 0`。説明変数が定数項だけの）モデルは
+/// 検定対象が無いので、`test`を呼ばずに`(None, None)`を返す（バインディングは`x_endog`の空を拒否するので、
+/// Pythonからは届かない）。F検定（2SLS・k-class）かWald χ²検定（GMM）かは`test`が決める。
+///
+/// # Errors
+/// `test`のエラー。
+pub(crate) fn overall_slope_test<E>(
+    df_model: usize,
+    test: impl FnOnce() -> Result<(f64, f64), E>,
+) -> Result<(Option<f64>, Option<f64>), E> {
+    if df_model == 0 {
+        return Ok((None, None));
+    }
+    let (statistic, p_value) = test()?;
+    Ok((Some(statistic), Some(p_value)))
+}
+
 /// 構造方程式の被説明変数の総平方和。重みありの`y`は`sqrt(w)`倍済みなので、元の`y`の重み付き平均で
 /// 中心化した`Σw(y−ȳ_w)²`（構造残差の二乗和`Σwe²`と同じ尺度）。
 pub(crate) fn structural_total_sum_of_squares(input: &IvInput) -> f64 {

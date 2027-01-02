@@ -33,9 +33,8 @@ Which options go with which setting (an option set where it is not used raises a
 | Setting | Required | Optional |
 |---|---|---|
 | `cov_type` `"classical"` (default), `"hc1"` to `"hc3"` | | |
-| `cov_type="cluster"` | `cluster` | |
+| `cov_type="cluster"`, or `estimator="gmm"` with `gmm_weight_type="cluster"` | `cluster` | |
 | `cov_type="dk"` | `dk_time` | `dk_bandwidth`, `dk_kernel` |
-| `estimator="gmm"`, `gmm_weight_type="cluster"` | `cluster` | |
 
 `cluster` is shared by `cov_type="cluster"` and, with `estimator="gmm"`, `gmm_weight_type="cluster"`. It is required as soon as either needs it, and it is rejected when neither the covariance nor the weight uses it, which is the case with the defaults. `gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` need `estimator="gmm"`; `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` also need `gmm_type="iterated"` or `"cue"`, and `gmm_weight_type` is not allowed with `gmm_type="one_step"`. `windmeijer=True` is allowed only with the combinations listed in its row of the first table of this section. The estimator, GMM type, weight type and whether the correction was applied (`windmeijer`) are echoed back on the results (`estimator`, `gmm_type`, `gmm_weight_type`; both GMM fields are `None` for `"2sls"`, and `gmm_weight_type` is `None` for `"one_step"`).
 

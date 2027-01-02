@@ -5,6 +5,7 @@ use super::index::EffectNames;
 use super::transform::WithinTransform;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::validation as shared_validation;
 use crate::shared::validation::{
     column_is_zero_variance, column_is_zero_variance_with_noise, has_no_variation,
 };
@@ -16,12 +17,11 @@ use crate::shared::validation::{
 /// # Errors
 /// `confidence_level`が範囲外: `CommonError::InvalidConfidenceLevel`
 pub(crate) fn validate_confidence_level(confidence_level: f64) -> Result<(), PanelError> {
-    if !(confidence_level > 0.0 && confidence_level < 1.0) {
-        return Err(PanelError::WithinRegressionFailed {
-            source: CommonError::InvalidConfidenceLevel { confidence_level }.into(),
-        });
-    }
-    Ok(())
+    shared_validation::validate_confidence_level(confidence_level).map_err(|source| {
+        PanelError::WithinRegressionFailed {
+            source: source.into(),
+        }
+    })
 }
 
 /// `columns`の各列の長さが被説明変数の長さ`y_rows`と一致することを確かめる

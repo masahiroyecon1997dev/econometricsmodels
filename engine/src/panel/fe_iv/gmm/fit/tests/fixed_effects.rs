@@ -153,7 +153,7 @@ fn one_step_effects_equal_those_of_fe_2sls() {
                     FeTwoSlsEstimator::fit(input, effects, FeCovType::Classical, 0.95).unwrap();
                 let (a, b) = (
                     effect_maps(gmm.fixed_effects().unwrap()),
-                    effect_maps(two_sls.fixed_effects()),
+                    effect_maps(two_sls.fixed_effects().unwrap()),
                 );
                 assert_eq!(a.len(), b.len(), "{structure}");
                 for (d, (a, b)) in a.iter().zip(&b).enumerate() {
@@ -198,7 +198,7 @@ fn effects_follow_the_gmm_coefficients_not_the_2sls_ones() {
             .unwrap();
             let (a, b) = (
                 effect_maps(gmm.fixed_effects().unwrap()),
-                effect_maps(two_sls.fixed_effects()),
+                effect_maps(two_sls.fixed_effects().unwrap()),
             );
             let largest_difference = a[0]
                 .iter()

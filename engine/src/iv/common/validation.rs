@@ -8,6 +8,7 @@ use crate::linear::ols::CovType;
 use crate::shared::covariance::{resolve_hac_bandwidth, validate_hac_rank};
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_iteration::GmmType;
+use crate::shared::validation::validate_confidence_level;
 use crate::shared::validation::{
     has_no_variation, validate_cluster_count_covers_slopes, validate_cluster_groups,
 };
@@ -137,9 +138,7 @@ pub fn validate_iv_fit_inputs(
     gmm_type: Option<&GmmType>,
     k_class: Option<&KClassSpec>,
 ) -> Result<(), IvError> {
-    if !(confidence_level > 0.0 && confidence_level < 1.0) {
-        return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
-    }
+    validate_confidence_level(confidence_level)?;
     if let Some(gmm_type) = gmm_type {
         // 重みありの`IvInput`（`sqrt(w)`倍済み）はGMMに未対応。`engine_pybind`が利用者向けの
         // `ValidationError`で先に弾くので、ここへ届くのはRust APIの誤用だけ。

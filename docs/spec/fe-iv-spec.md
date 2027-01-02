@@ -109,8 +109,8 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
   （`FeEstimator`を保持しない。辞書は個体数に比例する小さなもの）。残るのは内生変数ごとの残差（8nバイト）とスカラー・係数類だけで、第一段階側でも
   `fixed_effects`が使える。`FeEstimator`から`FEResult`を作る変換は`engine_pybind`内の`pub(crate)`関数で、Pythonから見える面は増えない。
 - `fixed_effects`は`α_i = ȳ_i − x̄_i'β̂`（`β̂`は構造の係数、`X`は実際の内生変数）。`fixest`の`fixef`は`mean(y − Xβ̂)`と中心化の差を除いて一致する。
-  基準化はFEと同じ（連結成分ごと）。GMMでは`β̂`がGMMの係数になるだけで同じ復元（`fixed_effects_of`）を呼ぶ。2SLSの推定量は構造式の`y`・`X`の`FeInput`を保持するが、
-  GMMは保持せず、呼び出し時に`structural_fe_input`で`input`から組み立てる（`fixed_effects`は再推定を伴うので追加のコストは小さく、`fit()`後に`n(1+k)`個の複製を持たない）。
+  基準化はFEと同じ（連結成分ごと）。GMMでは`β̂`がGMMの係数になるだけで同じ復元（`fixed_effects_of`）を呼ぶ。どちらの推定量も構造式の`y`・`X`の`FeInput`は保持せず、
+  呼び出し時に`structural_fe_input`で`input`から組み立てる（`fixed_effects`は再推定を伴うので追加のコストは小さく、`fit()`後に`n(1+k)`個の複製を持たない）。
   交互射影が引いた効果（`absorbed`）だけ保持する。
 
 ### 2.7 pickle
@@ -335,6 +335,9 @@ GMMの第一段階・弱操作変数診断・Wu-Hausman・固定効果と2SLSの
 （第一段階・CD・rk LM・有効F）に一致することを確かめる。`test_fe_iv_gmm_fixed_effects.py`はFE-2SLSと係数が同じGMMでFE-2SLSの効果と、ロバスト重み（係数が違う）では手計算・正規方程式と照合する。
 `test_fe_iv_c_statistic_2sls.py`は2SLSの`c_stat()`が対応する重みの2段階GMMと一致すること（全`cov_type`・検定の対象・1-way/2-way）、`classical`がダミー変数を明示した`IV`の`c_stat()`に`(n − n_absorbed)/n`を掛けた値と一致すること、`dk`の拒否と検査の順。
 engineの単体テスト（`gmm/fit/tests/first_stage.rs`・`fixed_effects.rs`）は構造6種×`cov_type`×GMM方式で同じ軸を確かめる（変異: `neffects`を0にする・重みの写像を取り違える、で失敗することを確認済み）。
+
+`fit`を通すproperty-basedテストは`two_sls/fit/tests/proptests.rs`・`gmm/fit/tests/proptests.rs`（固定効果の吸収・行の順序と番号の付け替え・`y`の尺度の不変性、
+2SLSはダミー変数を明示した2SLSとの一致、GMMは古典的な重みでのFE-2SLSの係数との一致。生成器は`common/test_support/proptest_case.rs`で共有）。
 
 engineの単体テストの軸（FE-GMM）: FE-2SLSへの還元、ダミー変数を明示した`iv::gmm`との照合（FWL。一致するのは`OneStep`と`Classical`重みの2段階だけで、
 ロバスト・クラスター重みの2段階は重みを作る残差がwithin残差と違い、反復は3回目の推定から一致しない。クラスターはダミー込みだと`G`が足りず`iv::gmm`が弾く）、手計算（素朴な平均除去とダミーへの回帰の残差。1-wayと2-way・不均衡・3次元）、検出力。

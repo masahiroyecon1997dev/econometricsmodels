@@ -1,9 +1,8 @@
 //! Sargan過剰識別検定。
 
-use super::overid::OverIdTest;
 use crate::iv::common::{IvError, IvInput, hcat};
 use crate::shared::instrumental_variables;
-use crate::shared::overid_kind::OverIdKind;
+use crate::shared::overid_kind::{OverIdKind, OverIdTest};
 use faer::Mat;
 
 /// Sargan過剰識別検定（docs/spec/iv-spec.md 3.5節）。構造残差`e`を全操作変数

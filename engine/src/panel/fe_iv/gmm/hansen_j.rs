@@ -8,14 +8,7 @@ use faer::Mat;
 
 use crate::shared::error::CommonError;
 use crate::shared::gmm::GmmSolution;
-
-/// [`fe_hansen_j`]の戻り値。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct FeHansenJ {
-    pub(super) statistic: f64,
-    pub(super) p_value: f64,
-    pub(super) df: usize,
-}
+use crate::shared::overid_kind::{OverIdKind, OverIdTest};
 
 /// 固定効果つきGMMのHansen J検定。`solution`は最終の係数の白色化した解（`J = ‖Z̃'ẽ‖²/c`を
 /// 白色化した空間の内積で求める）、`residuals`は構造残差、`df = len(instruments) − len(x_endog)`は
@@ -34,9 +27,10 @@ pub(super) fn fe_hansen_j(
     residuals: &Mat<f64>,
     s_scale: f64,
     df: usize,
-) -> Result<FeHansenJ, CommonError> {
+) -> Result<OverIdTest, CommonError> {
     let test = solution.hansen_j_test(residuals, s_scale, df)?;
-    Ok(FeHansenJ {
+    Ok(OverIdTest {
+        kind: OverIdKind::HansenJ,
         statistic: test.statistic,
         p_value: test.p_value,
         df,

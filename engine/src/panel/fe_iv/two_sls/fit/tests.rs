@@ -10,6 +10,7 @@
 //! - `weak_instruments.rs`: 弱操作変数診断（ダミーを回帰子に入れたIV本体の診断との照合、`cov_type`別の吸収したパラメータ数、DK）
 //! - `wu_hausman.rs`: Wu-Hausman（fixestの補助回帰との照合、ダミー込みの補助回帰での再計算、`None`になる条件）
 //! - `validation.rs`: 入力検証・エラー返却・検証順序
+//! - `proptests.rs`: 固定効果・行の順序・`y`の尺度についての不変性、ダミー変数を明示した2SLSとの一致
 
 use crate::panel::common::PanelError;
 use crate::panel::common::cluster_on_entity;
@@ -20,6 +21,7 @@ use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 mod cov_type;
 mod lsdv;
 mod overid;
+mod proptests;
 mod reference;
 mod sargan;
 mod structure;
@@ -28,8 +30,8 @@ mod weak_instruments;
 mod wu_hausman;
 
 pub(super) use crate::panel::fe_iv::common::test_support::{
-    N_ENTITIES, all_rows, entity_labels, input_spec, input_with, one_way_input, third_labels,
-    time_labels, two_way_input,
+    N_ENTITIES, all_rows, dummies, entity_labels, input_spec, input_with, one_way_input,
+    third_labels, time_labels, two_way_input,
 };
 
 // ── 複数のテーマが使うヘルパー ──────────────────────────────────────

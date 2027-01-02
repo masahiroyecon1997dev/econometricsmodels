@@ -220,20 +220,8 @@ pub(crate) fn gmm_c_statistic(
                 max_iter: cue.max_iter,
                 tol: cue.tol,
             };
-            let iteration = gmm_iterate(
-                &gmm_type,
-                Some(settings.weight),
-                prepared.cluster,
-                z,
-                &x,
-                y,
-                &step.ztz,
-                step.solution,
-                step.beta,
-                step.residuals,
-                step.classical_s,
-            )
-            .map_err(undefined_if_singular)?;
+            let iteration = gmm_iterate(&gmm_type, prepared.cluster, z, &x, y, step)
+                .map_err(undefined_if_singular)?;
             // 最小化に失敗した`J`は上に外れた値で、差が意味を持たない。
             if !iteration.converged {
                 return Err(CommonError::CStatisticUndefined);

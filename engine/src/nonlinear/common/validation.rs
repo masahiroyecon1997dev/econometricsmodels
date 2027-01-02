@@ -8,6 +8,7 @@ use faer::Mat;
 use super::error::MleError;
 use super::options::CovType;
 use crate::shared::error::{ClusterSetting, CommonError};
+use crate::shared::validation as shared_validation;
 use crate::shared::validation::{MAX_ITER_LIMIT, MAX_ITER_MIN, has_no_variation};
 use crate::shared::validation::{validate_cluster_count_covers_slopes, validate_cluster_groups};
 
@@ -191,10 +192,9 @@ fn validate_tol(tol: f64) -> Result<(), MleError> {
 /// `confidence_level`が`(0, 1)`の範囲外の場合にエラーを返す。`marginal_effects_from_w_s`
 /// でも同じ検証を行う（`fit()`とは独立した`confidence_level`を受け取るため）。
 pub fn validate_confidence_level(confidence_level: f64) -> Result<(), MleError> {
-    if !(confidence_level > 0.0 && confidence_level < 1.0) {
-        return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
-    }
-    Ok(())
+    Ok(shared_validation::validate_confidence_level(
+        confidence_level,
+    )?)
 }
 
 /// `k==0`（`include_intercept=false`かつ説明変数も無い病的な入力）の場合にエラーを返す。

@@ -12,11 +12,21 @@ pub struct RddColumnNames {
     pub running: String,
 }
 
+/// fuzzyの、実際の処置の列（0/1）。
+#[derive(Debug, Clone, Copy)]
+pub struct RddTreatment<'a> {
+    /// 利用者の列名。
+    pub column: &'a str,
+    pub values: &'a [f64],
+}
+
 /// 閾値の片側の観測。`running`の昇順（同じ値は入力の順）。
 #[derive(Debug)]
 pub(super) struct SideData {
     pub(super) running: Vec<f64>,
     pub(super) y: Vec<f64>,
+    /// fuzzyの実際の処置（0/1）。sharpは`None`。
+    pub(super) treated: Option<Vec<f64>>,
     /// 各観測の入力の行番号（0始まり）。
     pub(super) rows: Vec<usize>,
 }
@@ -40,16 +50,20 @@ pub struct RddInput {
     pub(super) cutoff: f64,
     pub(super) treated_side: TreatedSide,
     pub(super) names: RddColumnNames,
+    /// fuzzyの処置の列名。sharpは`None`。
+    pub(super) treatment_column: Option<String>,
 }
 
 impl RddInput {
-    /// `y`と`running`は有限の値であること（呼び出し側が保証する）。
+    /// `y`と`running`は有限の値であること（呼び出し側が保証する）。`treatment`を渡すとfuzzyになる。
     ///
     /// # Errors
-    /// `cutoff`が有限でない、閾値の片側に観測がない、または2列の長さが違う（呼び出し側の誤り）。
+    /// `treatment`に0と1以外の値がある、`cutoff`が有限でない、閾値の片側に観測がない、または列の
+    /// 長さが違う（呼び出し側の誤り）。
     pub fn new(
         y: &[f64],
         running: &[f64],
+        treatment: Option<RddTreatment<'_>>,
         cutoff: f64,
         treated_side: TreatedSide,
         names: RddColumnNames,
@@ -61,6 +75,23 @@ impl RddInput {
                 y.len()
             ))
             .into());
+        }
+        if let Some(RddTreatment { column, values }) = treatment {
+            if values.len() != y.len() {
+                return Err(CommonError::internal(format!(
+                    "the treatment indicator has {} rows but y has {}",
+                    values.len(),
+                    y.len()
+                ))
+                .into());
+            }
+            if let Some(row) = values.iter().position(|&v| v != 0.0 && v != 1.0) {
+                return Err(CausalError::TreatmentIndicatorNotBinary {
+                    column: column.to_string(),
+                    row,
+                    value: values[row],
+                });
+            }
         }
         if !cutoff.is_finite() {
             return Err(CausalError::CutoffNotFinite { value: cutoff });
@@ -85,6 +116,7 @@ impl RddInput {
             Ok(SideData {
                 running: rows.iter().map(|&i| running[i]).collect(),
                 y: rows.iter().map(|&i| y[i]).collect(),
+                treated: treatment.map(|t| rows.iter().map(|&i| t.values[i]).collect()),
                 rows: rows.to_vec(),
             })
         };
@@ -97,6 +129,7 @@ impl RddInput {
             cutoff,
             treated_side,
             names,
+            treatment_column: treatment.map(|t| t.column.to_string()),
         })
     }
 
@@ -116,7 +149,7 @@ mod tests {
             y: "y".to_string(),
             running: "score".to_string(),
         };
-        RddInput::new(&y, running, 0.0, treated_side, names)
+        RddInput::new(&y, running, None, 0.0, treated_side, names)
     }
 
     #[test]
@@ -149,6 +182,86 @@ mod tests {
     }
 
     #[test]
+    fn the_treatment_indicator_is_split_with_the_other_columns() {
+        let names = RddColumnNames {
+            y: "y".to_string(),
+            running: "score".to_string(),
+        };
+        let treatment = RddTreatment {
+            column: "enrolled",
+            values: &[1.0, 0.0, 0.0, 1.0],
+        };
+        let input = RddInput::new(
+            &[1.0, 2.0, 3.0, 4.0],
+            &[1.0, -1.0, 2.0, -2.0],
+            Some(treatment),
+            0.0,
+            TreatedSide::Above,
+            names,
+        )
+        .unwrap();
+        assert_eq!(input.sides.left.treated, Some(vec![1.0, 0.0]));
+        assert_eq!(input.sides.right.treated, Some(vec![1.0, 0.0]));
+        assert_eq!(input.treatment_column.as_deref(), Some("enrolled"));
+    }
+
+    #[test]
+    fn a_treatment_indicator_that_is_not_binary_is_rejected() {
+        let names = RddColumnNames {
+            y: "y".to_string(),
+            running: "score".to_string(),
+        };
+        let treatment = RddTreatment {
+            column: "enrolled",
+            values: &[1.0, 0.0, 0.5, 2.0],
+        };
+        let result = RddInput::new(
+            &[1.0, 2.0, 3.0, 4.0],
+            &[1.0, -1.0, 2.0, -2.0],
+            Some(treatment),
+            0.0,
+            TreatedSide::Above,
+            names,
+        );
+        assert!(matches!(
+            result,
+            Err(CausalError::TreatmentIndicatorNotBinary { row: 2, value, .. }) if value == 0.5
+        ));
+    }
+
+    #[test]
+    fn a_treatment_indicator_of_the_wrong_length_or_not_a_number_is_rejected() {
+        let short: &[f64] = &[1.0];
+        for values in [short, &[1.0, f64::NAN]] {
+            let names = RddColumnNames {
+                y: "y".to_string(),
+                running: "score".to_string(),
+            };
+            let treatment = RddTreatment {
+                column: "enrolled",
+                values,
+            };
+            let result = RddInput::new(
+                &[1.0, 2.0],
+                &[-1.0, 1.0],
+                Some(treatment),
+                0.0,
+                TreatedSide::Above,
+                names,
+            );
+            match result {
+                Err(CausalError::Common(CommonError::Internal { .. })) => {
+                    assert_eq!(values.len(), 1);
+                }
+                Err(CausalError::TreatmentIndicatorNotBinary { column, row: 1, .. }) => {
+                    assert_eq!(column, "enrolled");
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn a_cutoff_that_is_not_finite_is_rejected() {
         let names = RddColumnNames {
             y: "y".to_string(),
@@ -157,6 +270,7 @@ mod tests {
         let result = RddInput::new(
             &[1.0, 2.0],
             &[-1.0, 1.0],
+            None,
             f64::NAN,
             TreatedSide::Above,
             names,

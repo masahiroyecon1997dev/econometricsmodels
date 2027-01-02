@@ -8,6 +8,11 @@
 //! 幅^(2o+3) = (2ν+1) V / (2 (o+1-ν) (B² + R))
 //! ```
 //!
+//! fuzzyは、各段・各側で、幅`c`の当てはめの`ν`次の係数（`y`と処置）の周りで比を線形化した値
+//! （[`Linearization`]）を、その段の分散と偏りの両方に使う。`ν = 0`では係数が段差ではなく片側の
+//! 水準なので、幅は`y`の原点に依る（参照の`rdrobust`と同じ）。処置がある側の全観測で一定なら、
+//! sharpとして選ぶ。
+//!
 //! 計算は`running`を値域で、`y`を最大偏差で割った尺度で行う（べき乗が溢れない。結果はどちらの
 //! 尺度にも依らない）。
 
@@ -17,10 +22,10 @@ use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
 
 use super::input::{RddInput, SideData, count_distinct};
-use super::local_fit::{PolynomialFit, SideRow, build_row};
+use super::local_fit::{Linearization, Outcome, PolynomialFit, SideRow, build_row};
 use super::neighbors::nn_residuals;
 use super::options::{Bandwidths, CovType, Kernel, PolynomialOrder, Side};
-use super::variance::{is_rounding_noise, side_variance};
+use super::variance::{is_rounding_noise, is_zero_treatment_effect, side_variance};
 
 /// 正則化項の係数。
 const REGULARIZATION: f64 = 3.0;
@@ -43,13 +48,27 @@ struct Sample<'a> {
     distance: Vec<f64>,
 }
 
+/// 窓の1つの結果変数。
+struct Series {
+    values: Outcome,
+    /// `nn`の残差（それ以外の`cov_type`は`None`）。
+    nn: Option<Vec<f64>>,
+}
+
 /// ある幅の窓。
 struct Window {
     distance: Vec<f64>,
     weights: Vec<f64>,
-    y: Vec<f64>,
     rows: Vec<usize>,
-    nn: Option<Vec<f64>>,
+    y: Series,
+    /// fuzzyの処置（sharpとして選ぶ場合は`None`）。
+    treatment: Option<Series>,
+}
+
+/// 窓の当てはめの行列と、`v = 距離 / 幅`。
+struct WindowFit {
+    fit: PolynomialFit,
+    scaled: Vec<f64>,
 }
 
 /// 当てはめた1つの係数。
@@ -84,6 +103,8 @@ struct Selector<'a> {
     sides: [Sample<'a>; 2],
     /// `y`を割った尺度。
     y_scale: f64,
+    /// fuzzyで、処置を使って幅を選ぶ場合の列名。
+    treatment_column: Option<&'a str>,
     kernel: Kernel,
     cov_type: &'a CovType,
 }
@@ -96,41 +117,51 @@ impl Selector<'_> {
             .collect();
         let data = sample.data;
         // 基準は窓の中で閾値に最も近い観測。
-        let level = inside
-            .iter()
-            .min_by(|&&a, &&b| {
-                sample.distance[a]
+        let base = (0..inside.len())
+            .min_by(|&a, &b| {
+                sample.distance[inside[a]]
                     .abs()
-                    .total_cmp(&sample.distance[b].abs())
+                    .total_cmp(&sample.distance[inside[b]].abs())
             })
-            .map_or(0.0, |&i| data.y[i]);
-        let y: Vec<f64> = inside
-            .iter()
-            .map(|&i| (data.y[i] - level) / self.y_scale)
-            .collect();
+            .unwrap_or(0);
         let running: Vec<f64> = inside.iter().map(|&i| data.running[i]).collect();
+        let series = |values: &[f64], scale: f64| {
+            let mut values = Outcome::new(inside.iter().map(|&i| values[i]), base);
+            values.level /= scale;
+            for v in &mut values.deviations {
+                *v /= scale;
+            }
+            Series {
+                nn: matches!(self.cov_type, CovType::Nn)
+                    .then(|| nn_residuals(&running, &values.deviations)),
+                values,
+            }
+        };
         Window {
             distance: inside.iter().map(|&i| sample.distance[i]).collect(),
             weights: inside
                 .iter()
                 .map(|&i| self.kernel.weight(sample.distance[i], width))
                 .collect(),
-            nn: matches!(self.cov_type, CovType::Nn).then(|| nn_residuals(&running, &y)),
             rows: inside.iter().map(|&i| data.rows[i]).collect(),
-            y,
+            y: series(&data.y, self.y_scale),
+            treatment: data
+                .treated
+                .as_deref()
+                .filter(|_| self.treatment_column.is_some())
+                .map(|treated| series(treated, 1.0)),
         }
     }
 
-    /// `window`に`degree`次を当てはめ、`index`番目の係数とその分散を返す。
-    fn coefficient(
+    /// `window`に当てはめる`degree`次の行列。
+    fn window_fit(
         &self,
         side: Side,
         window: &Window,
         width: f64,
         degree: usize,
-        index: usize,
-    ) -> Result<Coefficient, CausalError> {
-        let n_obs = window.y.len();
+    ) -> Result<WindowFit, CausalError> {
+        let n_obs = window.distance.len();
         let n_unique = count_distinct(&window.distance);
         let failed = || CausalError::BandwidthSelectionFailed {
             side: side.as_str(),
@@ -142,13 +173,28 @@ impl Selector<'_> {
             return Err(failed());
         }
         let scaled: Vec<f64> = window.distance.iter().map(|d| d / width).collect();
-        let fit = PolynomialFit::preliminary(&scaled, &window.y, &window.weights, degree)
-            .ok_or_else(failed)?;
+        let fit =
+            PolynomialFit::preliminary(&scaled, &window.weights, degree).ok_or_else(failed)?;
+        Ok(WindowFit { fit, scaled })
+    }
+
+    /// `series`を当てはめ、`index`番目の係数とその分散を返す。
+    fn coefficient(
+        &self,
+        side: Side,
+        window: &Window,
+        window_fit: &WindowFit,
+        series: &Series,
+        index: usize,
+    ) -> Result<Coefficient, CausalError> {
+        let WindowFit { fit, scaled } = window_fit;
+        let n_obs = window.distance.len();
+        let values = &series.values.deviations;
         let row = build_row(
-            &fit,
-            &scaled,
-            &window.y,
-            window.nn.as_deref(),
+            fit,
+            scaled,
+            values,
+            series.nn.as_deref(),
             fit.influence(index, n_obs),
             &vec![true; n_obs],
             self.cov_type
@@ -168,12 +214,65 @@ impl Selector<'_> {
             check_leverage(&row.leverage, &window.rows)?;
         }
         let variance = side_variance(&row, self.cov_type)?;
-        let value = fit.coefficient(index);
         Ok(Coefficient {
             row,
-            value,
+            value: fit.coefficients(values)[index],
             variance,
         })
+    }
+
+    /// `nu`次の係数の周りで比を線形化する。`nu = 0`の係数は基準の値を足した水準。
+    fn linearization(
+        &self,
+        side: Side,
+        window: &Window,
+        window_fit: &WindowFit,
+        treatment: &Series,
+        nu: usize,
+    ) -> Result<Linearization, CausalError> {
+        let level = |series: &Series| if nu == 0 { series.values.level } else { 0.0 };
+        let treated = self.coefficient(side, window, window_fit, treatment, nu)?;
+        let denominator = treated.value + level(treatment);
+        // 窓の中で処置が一定なら、1次以上の係数は0になる。
+        if is_zero_treatment_effect(denominator) {
+            return Err(
+                CausalError::BandwidthSelectionTreatmentVariationInsufficient {
+                    column: self.treatment_column.unwrap_or_default().to_string(),
+                    side: side.as_str(),
+                },
+            );
+        }
+        let y = window_fit.fit.coefficients(&window.y.values.deviations)[nu] + level(&window.y);
+        Ok(Linearization {
+            ratio: y / denominator,
+            denominator,
+        })
+    }
+
+    /// 当てはめる結果変数の係数。fuzzyは線形化した値を当てはめる。
+    fn outcome_coefficient(
+        &self,
+        side: Side,
+        window: &Window,
+        window_fit: &WindowFit,
+        linearization: Option<Linearization>,
+        index: usize,
+    ) -> Result<Coefficient, CausalError> {
+        let (Some(linearization), Some(treatment)) = (linearization, &window.treatment) else {
+            return self.coefficient(side, window, window_fit, &window.y, index);
+        };
+        let y = &window.y;
+        let series = Series {
+            values: linearization.outcome(&y.values, &treatment.values),
+            nn: y
+                .nn
+                .as_deref()
+                .zip(treatment.nn.as_deref())
+                .map(|(y, t)| linearization.apply(y, t)),
+        };
+        let mut coefficient = self.coefficient(side, window, window_fit, &series, index)?;
+        coefficient.row.y_spread = linearization.spread(&y.values, &treatment.values, |_| true);
+        Ok(coefficient)
     }
 
     /// `target`の係数の平均二乗誤差を最小にする幅。
@@ -192,7 +291,15 @@ impl Selector<'_> {
         let mut perfect = true;
         for (s, sample) in self.sides.iter().enumerate() {
             let window = &main.windows[s];
-            let main_fit = self.coefficient(sample.side, window, c, order, nu)?;
+            let window_fit = self.window_fit(sample.side, window, c, order)?;
+            let linearization = match &window.treatment {
+                Some(treatment) => {
+                    Some(self.linearization(sample.side, window, &window_fit, treatment, nu)?)
+                }
+                None => None,
+            };
+            let main_fit =
+                self.outcome_coefficient(sample.side, window, &window_fit, linearization, nu)?;
             // 分散が丸め誤差しかない側は、残差が0の側と同じ（その比から選ぶ幅に意味がない）。
             perfect &= main_fit.row.perfect_fit
                 || is_rounding_noise(main_fit.variance.sqrt(), &[&main_fit.row]);
@@ -209,7 +316,14 @@ impl Selector<'_> {
 
             let width = pilot_widths[s];
             let window = self.window(sample, width);
-            let pilot = self.coefficient(sample.side, &window, width, pilot_order, order + 1)?;
+            let window_fit = self.window_fit(sample.side, &window, width, pilot_order)?;
+            let pilot = self.outcome_coefficient(
+                sample.side,
+                &window,
+                &window_fit,
+                linearization,
+                order + 1,
+            )?;
             let power = width.powi(order as i32 + 1);
             bias[s] = loading * pilot.value / power;
             regular += loading * loading * pilot.variance / (power * power);
@@ -360,8 +474,19 @@ pub(super) fn select_mserd(
             .map(|x| (x - input.cutoff) / scale)
             .collect(),
     });
+    // 処置がある側の全観測で一定なら、sharpとして選ぶ。
+    let varies = |data: &SideData| {
+        data.treated
+            .as_deref()
+            .is_some_and(|t| t.windows(2).any(|w| w[0] != w[1]))
+    };
+    let treatment_column = input
+        .treatment_column
+        .as_deref()
+        .filter(|_| data.iter().all(|d| varies(d)));
     let selector = Selector {
         sides,
+        treatment_column,
         y_scale: if y_scale > 0.0 { y_scale } else { 1.0 },
         kernel,
         cov_type,
@@ -456,5 +581,44 @@ mod tests {
     #[test]
     fn the_standard_deviation_divides_by_one_less_than_the_count() {
         assert_eq!(standard_deviation(&[1.0, 3.0]), 2.0_f64.sqrt());
+    }
+
+    /// `y`が処置で決まると、線形化した値の係数の分散は丸め誤差しかない。丸め誤差の尺度を打ち消した後の
+    /// 値から取ると、本物の分散と扱う。最後の当てはめも同じエラーを返すので、推定全体からは見えない。
+    #[test]
+    fn a_linearized_outcome_that_cancels_has_a_variance_of_rounding_noise_only() {
+        let running: Vec<f64> = (0..40).map(|i| f64::from(i) / 40.0).collect();
+        let treated: Vec<f64> = (0..40).map(|i| f64::from(u8::from(i % 3 == 0))).collect();
+        let data = SideData {
+            y: treated.iter().map(|t| 0.7 + 0.1 * t).collect(),
+            treated: Some(treated),
+            rows: (0..40).collect(),
+            running,
+        };
+        let sample = |side| Sample {
+            data: &data,
+            side,
+            distance: data.running.clone(),
+        };
+        let selector = Selector {
+            sides: [sample(Side::Left), sample(Side::Right)],
+            y_scale: 1.0,
+            kernel: Kernel::Triangular,
+            cov_type: &CovType::Hc0,
+            treatment_column: Some("enrolled"),
+        };
+        let window = selector.window(&selector.sides[1], 1.0);
+        let window_fit = selector.window_fit(Side::Right, &window, 1.0, 1).unwrap();
+        let linearization = Linearization {
+            ratio: 0.1,
+            denominator: 0.5,
+        };
+        let coefficient = selector
+            .outcome_coefficient(Side::Right, &window, &window_fit, Some(linearization), 0)
+            .unwrap();
+        assert!(is_rounding_noise(
+            coefficient.variance.sqrt(),
+            &[&coefficient.row]
+        ));
     }
 }

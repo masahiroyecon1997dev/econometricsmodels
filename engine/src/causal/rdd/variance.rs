@@ -45,6 +45,13 @@ fn cluster_variance(row: &SideRow) -> Result<f64, CausalError> {
     Ok(*meat.get(0, 0) * cluster_correction(n_clusters, row.n_used, row.n_params))
 }
 
+/// 処置（0/1）の段差や係数が0とみなせるか。処置は尺度が固定なので、絶対値で比べる。丸め誤差は
+/// 観測数とともに増えるので、標準誤差の判定（[`is_rounding_noise`]）のように重みから尺度を作ると、
+/// 大きいデータで数学的に0の段差をすり抜ける。
+pub(super) fn is_zero_treatment_effect(value: f64) -> bool {
+    value.abs() <= f64::EPSILON.sqrt()
+}
+
 /// `rows`の分散を足した標準誤差が、丸め誤差の大きさしかないか。残差が0でない観測があっても、
 /// その重み`ω_i`が丸め誤差なら標準誤差は丸め誤差になり、クラスターの中で`ω_i e_i`が打ち消し合う
 /// 場合も同じなので、残差だけを見る判定（[`SideRow::perfect_fit`]）では見つからない。尺度は、

@@ -153,6 +153,8 @@ pub enum ErrorCode {
     WindowDistinctValuesInsufficient,
     WindowValuesNearlyTied,
     BandwidthSelectionFailed,
+    FirstStageJumpZero,
+    BandwidthSelectionTreatmentVariationInsufficient,
     WindowClusterCountTooSmall,
     BandwidthSelectionClusterCountTooSmall,
 }
@@ -299,6 +301,8 @@ impl ErrorCode {
         Self::WindowDistinctValuesInsufficient,
         Self::WindowValuesNearlyTied,
         Self::BandwidthSelectionFailed,
+        Self::FirstStageJumpZero,
+        Self::BandwidthSelectionTreatmentVariationInsufficient,
         Self::WindowClusterCountTooSmall,
         Self::BandwidthSelectionClusterCountTooSmall,
     ];
@@ -456,6 +460,10 @@ impl ErrorCode {
             Self::WindowDistinctValuesInsufficient => "WINDOW_DISTINCT_VALUES_INSUFFICIENT",
             Self::WindowValuesNearlyTied => "WINDOW_VALUES_NEARLY_TIED",
             Self::BandwidthSelectionFailed => "BANDWIDTH_SELECTION_FAILED",
+            Self::FirstStageJumpZero => "FIRST_STAGE_JUMP_ZERO",
+            Self::BandwidthSelectionTreatmentVariationInsufficient => {
+                "BANDWIDTH_SELECTION_TREATMENT_VARIATION_INSUFFICIENT"
+            }
             Self::WindowClusterCountTooSmall => "WINDOW_CLUSTER_COUNT_TOO_SMALL",
             Self::BandwidthSelectionClusterCountTooSmall => {
                 "BANDWIDTH_SELECTION_CLUSTER_COUNT_TOO_SMALL"
@@ -4097,6 +4105,59 @@ pub static CATALOG: &[ErrorSpec] = &[
             },
         ],
         message: r#"The bandwidths cannot be selected: a fit on the {side} side of the cutoff cannot be estimated from {n_obs} observation(s) with {n_unique} distinct value(s) of the running variable."#,
+        hint: Some(r#"Set bandwidth and bias_bandwidth."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::FirstStageJumpZero,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"The first stage has no jump at the cutoff: the probability of treatment estimated from column '{column}' (given as {argument}) in {data_argument} is the same on both sides of the cutoff, so the fuzzy estimate is not defined."#,
+        hint: None,
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::BandwidthSelectionTreatmentVariationInsufficient,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "side",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"The bandwidths cannot be selected: column '{column}' (given as {argument}) in {data_argument} does not vary enough near the cutoff on the {side} side."#,
         hint: Some(r#"Set bandwidth and bias_bandwidth."#),
         stage_allowed: false,
     },

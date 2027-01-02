@@ -1,7 +1,7 @@
 """REの分散成分（`sigma2_*`）と準偏差変換の重み（`theta*`）の公開値のテスト。
 
 参照実装（linearmodels・plm）との数値照合は`test_re_reference.py`・
-`test_re_time_invariant.py`・`test_re_two_way.py`が担う。ここでは、行の順序に
+`test_re_time_invariant.py`・`test_re_two_way_reference.py`が担う。ここでは、行の順序に
 よらず重みが正しいエンティティに結び付くこと、IDのdtypeごとのキー、
 `cov_type`などのオプションに値が依存しないこと、0への切り上げ・退化ケース、
 使わない側が`None`になることを確認する。

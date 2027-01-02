@@ -33,6 +33,7 @@ from _helpers import (
     load_wooldridge_dataset,
     with_cluster_groups,
 )
+from _ols_helpers import parse_formula
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     OLS,
@@ -70,11 +71,6 @@ def _synthetic(scenario: str) -> tuple[pl.DataFrame, list[str]]:
     return with_row_time(df), [
         c for c in df.columns if c not in ("y", "weight")
     ]
-
-
-def _parse_formula(formula: str) -> tuple[str, list[str]]:
-    lhs, rhs = formula.split("~")
-    return lhs.strip(), [t.strip() for t in rhs.split("+")]
 
 
 def _ar1_dataset(
@@ -553,7 +549,7 @@ def test_wooldridge_matches_statsmodels(reference, case):
     """時間列で並べ替えたデータ（行を無作為に並べ替えて時間列を渡す）でも、時間順に
     並べたstatsmodelsと一致する。"""
     dataset, formula, time = BG_WOOLDRIDGE_CASES[case]
-    y, x_cols = _parse_formula(formula)
+    y, x_cols = parse_formula(formula)
     df = load_wooldridge_dataset(dataset).sample(
         fraction=1.0, shuffle=True, seed=3
     )
@@ -612,7 +608,7 @@ def test_no_intercept_matches_r(crosscheck, scenario):
 @pytest.mark.parametrize("case", list(BG_WOOLDRIDGE_CASES))
 def test_wooldridge_matches_r(crosscheck, case):
     dataset, formula, time = BG_WOOLDRIDGE_CASES[case]
-    y, x_cols = _parse_formula(formula)
+    y, x_cols = parse_formula(formula)
     df = load_wooldridge_dataset(dataset).sample(
         fraction=1.0, shuffle=True, seed=3
     )

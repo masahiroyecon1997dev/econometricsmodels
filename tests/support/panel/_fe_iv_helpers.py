@@ -2,6 +2,7 @@
 
 ケースの定義（`benchmark/panel/fe_iv_cases.py`）はフィクスチャの生成側と共通で、ここでは
 ケースから`FEIV`を組み立てて推定する部分と、フィクスチャのJSONから葉を引く部分を持つ。
+葉の参照（`leaf`）とDKバンド幅（`expected_dk_bandwidth`）は、FE-GMMのテストも使う。
 """
 
 from __future__ import annotations
@@ -43,15 +44,17 @@ def fit_case(case: Case):
     ).fit()
 
 
-def expected_dk_bandwidth(case: Case) -> int:
-    """ケースのDKバンド幅（明示値、`None`なら既定式`floor(4 (T/100)^(2/9))`）。"""
-    if case.cov.dk_bandwidth is not None:
-        return case.cov.dk_bandwidth
-    return hac_auto_lag(pl.read_csv(case.csv_path)["time"].n_unique())
+def expected_dk_bandwidth(case) -> int:
+    """ケース（2SLS・GMM）のDKバンド幅（明示値、`None`なら既定式`floor(4 (T/100)^(2/9))`）。"""
+    base = getattr(case, "base", case)
+    if base.cov.dk_bandwidth is not None:
+        return base.cov.dk_bandwidth
+    return hac_auto_lag(pl.read_csv(base.csv_path)["time"].n_unique())
 
 
-def leaf(fixtures: dict, case: Case) -> dict:
-    """フィクスチャからケースの葉を引く（合成データは`synthetic`、実データは`wooldridge`の下）。"""
+def leaf(fixtures: dict, case) -> dict:
+    """フィクスチャからケース（2SLS・GMM）の葉を引く（合成データは`synthetic`、実データは
+    `wooldridge`の下）。"""
     base = getattr(case, "base", case)
     node = fixtures["wooldridge" if base.is_real else "synthetic"]
     for key in case.path:

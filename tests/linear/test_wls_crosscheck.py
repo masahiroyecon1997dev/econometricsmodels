@@ -41,14 +41,17 @@ import polars as pl
 import pytest
 from _assertions import (
     assert_close,
-    assert_cov_params_close,
     assert_dict_close,
-    assert_fields_close,
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _hac_helpers import ROW_TIME, with_row_time
 from _helpers import load_wooldridge_dataset, with_cluster_groups
+from _linear_checks import (
+    assert_fit_stats_close,
+    assert_interval_close,
+    options_kwargs_for_cov_type,
+)
 from _tolerances import TOLERANCES
 from econometricsmodels import WLS, WLSOptions
 
@@ -86,46 +89,11 @@ def crosscheck() -> dict:
 
 _assert_dict_close = partial(assert_dict_close, rtol=RTOL_STRICT, atol=ATOL)
 _assert_close = partial(assert_close, rtol=RTOL_STRICT, atol=ATOL)
-_assert_fields_close = partial(
-    assert_fields_close, rtol=RTOL_STRICT, atol=ATOL
+
+
+_assert_fit_stats_close = partial(
+    assert_fit_stats_close, rtol=RTOL_STRICT, atol=ATOL
 )
-
-
-def _assert_fit_stats_close(res, ref: dict, label: str, rtol: float) -> None:
-    """R²・調整済みR²・AIC・BIC・対数尤度・F統計量・F検定p値・t値・p値・
-    信頼区間の検証（`test_ols_crosscheck.py`と同じ方針）。
-    """
-    # 係数の分散共分散行列（`<手法>_cov_crosscheck.json`）も同じrtolで比べる。
-    # 標準誤差（対角の平方根）の比較とは別に、非対角成分も検証する。
-    assert_cov_params_close(
-        res.cov_params, ref["cov_params"], label, rtol=rtol
-    )
-    _assert_fields_close(
-        res,
-        ref,
-        ("r_squared", "adj_r_squared", "aic", "bic", "log_likelihood"),
-        label,
-    )
-    _assert_fields_close(
-        res, ref, ("f_statistic", "f_p_value"), label, rtol=rtol
-    )
-    _assert_dict_close(
-        res.test_stats, ref["test_stats"], f"{label}/test_stats", rtol=rtol
-    )
-    _assert_dict_close(
-        res.p_values,
-        ref["p_values"],
-        f"{label}/p_values",
-        rtol=rtol,
-    )
-    for name, (ref_lower, ref_upper) in ref["conf_int"].items():
-        our_lower, our_upper = res.conf_int[name]
-        _assert_close(
-            our_lower, ref_lower, f"{label}/conf_lower/{name}", rtol=rtol
-        )
-        _assert_close(
-            our_upper, ref_upper, f"{label}/conf_upper/{name}", rtol=rtol
-        )
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ────────────────────────
@@ -147,22 +115,15 @@ def test_matches_r(crosscheck, scenario, cov_type):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 INTERVAL_KINDS = ("confidence", "prediction")
 
 
-def _assert_interval_close(augmented, ref: dict, label: str) -> None:
-    """`augment(interval=...)`の`lower`・`upper`が、Rの`predict.lm(interval=)`の
-    `lwr`・`upr`と一致すること。
-    """
-    assert augmented.height == len(ref["lower"]) == len(ref["upper"])
-    for i, (lower, upper) in enumerate(
-        zip(augmented["lower"], augmented["upper"], strict=True)
-    ):
-        _assert_close(lower, ref["lower"][i], f"{label}/lower row {i}")
-        _assert_close(upper, ref["upper"][i], f"{label}/upper row {i}")
+_assert_interval_close = partial(
+    assert_interval_close, rtol=RTOL_STRICT, atol=ATOL
+)
 
 
 @pytest.mark.parametrize("scenario", SYNTHETIC_SCENARIOS)
@@ -265,7 +226,7 @@ def test_cluster_matches_r(crosscheck):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], "cluster/R std_errors"
     )
-    _assert_fit_stats_close(res, ref, "cluster/R", rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, "cluster/R")
 
 
 def test_cluster_imbalanced_matches_r(crosscheck):
@@ -294,7 +255,7 @@ def test_cluster_imbalanced_matches_r(crosscheck):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], "cluster_imbalanced/R std_errors"
     )
-    _assert_fit_stats_close(res, ref, "cluster_imbalanced/R", rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, "cluster_imbalanced/R")
 
 
 def test_cluster_g2_matches_r(crosscheck):
@@ -318,7 +279,7 @@ def test_cluster_g2_matches_r(crosscheck):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], "cluster_g2/R std_errors"
     )
-    _assert_fit_stats_close(res, ref, "cluster_g2/R", rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, "cluster_g2/R")
 
 
 @pytest.mark.parametrize(
@@ -349,7 +310,7 @@ def test_cluster_ill_conditioned_matches_r(crosscheck, scenario):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 def test_weight_in_x_matches_r(crosscheck):
@@ -374,7 +335,7 @@ def test_weight_in_x_matches_r(crosscheck):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], "weight_in_x/R std_errors"
     )
-    _assert_fit_stats_close(res, ref, "weight_in_x/R", rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, "weight_in_x/R")
 
 
 @pytest.mark.parametrize("scenario", SYNTHETIC_SCENARIOS)
@@ -404,7 +365,7 @@ def test_hac_matches_r(crosscheck, scenario):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 @pytest.mark.parametrize("cov_type", [*NON_HAC_COV_TYPES, "hac"])
@@ -433,7 +394,7 @@ def test_regressor_weight_matches_r(crosscheck, cov_type):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 def test_regressor_weight_cluster_matches_r(crosscheck):
@@ -459,7 +420,7 @@ def test_regressor_weight_cluster_matches_r(crosscheck):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 # ── 凍結フィクスチャとの数値照合（オプション） ────────────────────────
@@ -477,15 +438,6 @@ NO_INTERCEPT_AND_CONFIDENCE_LEVEL_STRICT_COV_TYPES = [
 ]
 
 
-def _options_kwargs_for_cov_type(df: pl.DataFrame, cov_type: str):
-    """`cov_type="cluster"`のときのみ疑似グループ列を付け、
-    `cluster`を返す。それ以外は`cluster=None`。
-    """
-    if cov_type == "cluster":
-        return with_cluster_groups(df, 10), {"cluster": "cluster_group"}
-    return df, {"cluster": None}
-
-
 @pytest.mark.parametrize(
     "cov_type", NO_INTERCEPT_AND_CONFIDENCE_LEVEL_STRICT_COV_TYPES
 )
@@ -496,7 +448,7 @@ def test_no_intercept_matches_r(crosscheck, cov_type):
     別途確認する。
     """
     df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
-    df, kwargs = _options_kwargs_for_cov_type(df, cov_type)
+    df, kwargs = options_kwargs_for_cov_type(df, cov_type)
     options = WLSOptions(include_intercept=False, cov_type=cov_type, **kwargs)
     res = WLS(
         with_row_time(df),
@@ -513,7 +465,7 @@ def test_no_intercept_matches_r(crosscheck, cov_type):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 def test_no_intercept_hac_matches_r(crosscheck):
@@ -545,7 +497,7 @@ def test_no_intercept_hac_matches_r(crosscheck):
         f"{label} std_errors",
         rtol=RTOL_STRICT,
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 @pytest.mark.parametrize(
@@ -559,7 +511,7 @@ def test_confidence_level_matches_r(crosscheck, cov_type):
     別途確認する。
     """
     df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
-    df, kwargs = _options_kwargs_for_cov_type(df, cov_type)
+    df, kwargs = options_kwargs_for_cov_type(df, cov_type)
     options = WLSOptions(
         confidence_level=CONFIDENCE_LEVEL_NON_DEFAULT,
         cov_type=cov_type,
@@ -579,7 +531,7 @@ def test_confidence_level_matches_r(crosscheck, cov_type):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 def test_confidence_level_hac_matches_r(crosscheck):
@@ -610,7 +562,7 @@ def test_confidence_level_hac_matches_r(crosscheck):
         f"{label} std_errors",
         rtol=RTOL_STRICT,
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 @pytest.mark.parametrize("hac_bandwidth", HAC_LAGS_EXPLICIT)
@@ -639,7 +591,7 @@ def test_hac_bandwidth_matches_r(crosscheck, hac_bandwidth):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
     assert res.hac_bandwidth_used == hac_bandwidth, (
         f"{label}/hac_bandwidth_used"
     )
@@ -673,7 +625,7 @@ def test_401ksubs_matches_r(crosscheck, cov_type):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
-    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, label)
 
 
 def test_401ksubs_cluster_matches_r(crosscheck):
@@ -700,4 +652,4 @@ def test_401ksubs_cluster_matches_r(crosscheck):
     _assert_dict_close(
         res.std_errors, ref["std_errors"], "401ksubs/cluster/R std_errors"
     )
-    _assert_fit_stats_close(res, ref, "401ksubs/cluster/R", rtol=RTOL_STRICT)
+    _assert_fit_stats_close(res, ref, "401ksubs/cluster/R")

@@ -21,6 +21,14 @@ import polars as pl
 import pytest
 from _cross_method_helpers import IV_ESTIMATOR_OPTIONS
 from _errors import raises_error
+from _unit_row_data import (
+    DUMMY_ROW,
+    N_ENTITIES,
+    PERIODS,
+    SHORT_ENTITY_PERIODS,
+    panel_data,
+    single_equation_data,
+)
 from econometricsmodels import (
     FE,
     FEIV,
@@ -37,63 +45,9 @@ from econometricsmodels import (
     WLSOptions,
 )
 
-N = 30
-DUMMY_ROW = 5
-N_ENTITIES = 10
-SHORT_ENTITY_PERIODS = 2
-PERIODS = 5
 UNITS = [1.0, 0.1, 1e3, 1e-6]
 ROBUST = ["hc0", "hc1", "hac", "cluster"]
 PANEL_ROBUST = ["hc1", "cluster", "dk"]
-
-
-def _single_equation_data(unit: float) -> pl.DataFrame:
-    """`d`が`DUMMY_ROW`だけで非ゼロの単一方程式データ（`unit`は`d`の単位）。"""
-    rng = np.random.default_rng(0)
-    z = rng.normal(size=N)
-    e = rng.normal(size=N)
-    endog = z + 0.5 * e + rng.normal(size=N)
-    d = np.zeros(N)
-    d[DUMMY_ROW] = unit
-    return pl.DataFrame(
-        {
-            "y": endog + e,
-            "x1": rng.normal(size=N),
-            "d": d,
-            "endog": endog,
-            "z": z,
-            "w": rng.uniform(0.5, 2.0, size=N),
-            "t": np.arange(N),
-            "g": np.arange(N) % 6,
-        }
-    )
-
-
-def _panel_data(unit: float) -> pl.DataFrame:
-    """個体0だけが2期間で、`x2`はその個体の最初の期間だけ非ゼロのパネル。"""
-    rng = np.random.default_rng(0)
-    ids, time, x2 = [], [], []
-    for i in range(N_ENTITIES):
-        periods = SHORT_ENTITY_PERIODS if i == 0 else PERIODS
-        for t in range(periods):
-            ids.append(i)
-            time.append(t)
-            x2.append(unit if (i == 0 and t == 0) else 0.0)
-    n = len(ids)
-    z = rng.normal(size=n)
-    e = rng.normal(size=n)
-    endog = z + 0.5 * e + rng.normal(size=n)
-    return pl.DataFrame(
-        {
-            "id": ids,
-            "y": endog + e,
-            "x1": rng.normal(size=n),
-            "x2": x2,
-            "endog": endog,
-            "z": z,
-            "time": time,
-        }
-    )
 
 
 def _single_options(cov_type: str) -> dict[str, str]:
@@ -112,7 +66,7 @@ def _panel_options(cov_type: str, cluster: str = "id") -> dict[str, str]:
 def _fit_single(
     model: str, cov_type: str, unit: float, *, intercept: bool
 ) -> object:
-    data = _single_equation_data(unit)
+    data = single_equation_data(unit)
     extra = _single_options(cov_type)
     if model == "OLS":
         return OLS(
@@ -156,7 +110,7 @@ def _fit_panel(
     panel: pl.DataFrame | None = None,
     effects: list[str] | None = None,
 ) -> object:
-    panel = _panel_data(unit) if panel is None else panel
+    panel = panel_data(unit) if panel is None else panel
     effects = ["id"] if effects is None else effects
     extra = _panel_options(cov_type, effects[0])
     if model == "FE":
@@ -285,7 +239,7 @@ def test_gmm_with_an_estimated_weight_stops_before_the_overall_test(
     分散は0か丸め誤差の大きさになるので、重み行列の分解（`GMM_WEIGHT`）と係数の分解（`GMM_BREAD`）の
     どちらで止まるかは丸めで変わる。
     """
-    panel = _panel_data(unit)
+    panel = panel_data(unit)
     noise = np.random.default_rng(1).normal(size=panel.height)
     panel = panel.with_columns(z2=0.3 * pl.col("z") + pl.Series(noise))
     with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR) as info:
@@ -334,7 +288,7 @@ def test_a_column_that_is_only_an_instrument_does_not_stop_the_fit(
     if estimator.get("gmm_weight_type") == "cluster":
         extra["cluster"] = "id"
     result = FEIV(
-        _panel_data(1.0),
+        panel_data(1.0),
         y="y",
         x_exog=["x1"],
         x_endog=["endog"],

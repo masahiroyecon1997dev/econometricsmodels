@@ -37,6 +37,7 @@ from _helpers import (
     load_wooldridge_dataset,
     with_cluster_groups,
 )
+from _ols_helpers import parse_formula
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     OLS,
@@ -85,11 +86,6 @@ def _synthetic(scenario: str) -> tuple[pl.DataFrame, list[str]]:
     return df, [c for c in df.columns if c not in ("y", "weight")]
 
 
-def _parse_formula(formula: str) -> tuple[str, list[str]]:
-    lhs, rhs = formula.split("~")
-    return lhs.strip(), [t.strip() for t in rhs.split("+")]
-
-
 def _fit_synthetic_case(name: str):
     """ケース定義どおりに当てはめた結果と、`breusch_pagan_test`に渡す`variables`。"""
     case = BP_SYNTHETIC_CASES[name]
@@ -101,7 +97,7 @@ def _fit_synthetic_case(name: str):
 
 def _fit_wooldridge_case(name: str):
     case = BP_WOOLDRIDGE_CASES[name]
-    y, x_cols = _parse_formula(case["formula"])
+    y, x_cols = parse_formula(case["formula"])
     fitted = OLS(load_wooldridge_dataset(case["dataset"]), y=y, x=x_cols).fit()
     return fitted, case.get("variables")
 

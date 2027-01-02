@@ -37,8 +37,6 @@ import pytest
 from _assertions import (
     assert_close,
     assert_dict_close,
-    assert_fields_close,
-    assert_inference_close,
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR, WIDE_X
 from _exact_cluster import (
@@ -51,6 +49,7 @@ from _exact_cluster import (
 from _fixture_cov import load_fixtures_with_cov
 from _hac_helpers import ROW_TIME, with_row_time
 from _helpers import load_wooldridge_dataset, with_cluster_groups
+from _linear_checks import check_reference_result
 from _ols_helpers import sm_wls_fit
 from _tolerances import TOLERANCES
 from econometricsmodels import WLS, WLSOptions
@@ -90,32 +89,9 @@ def fixtures() -> dict:
 
 _assert_close = partial(assert_close, rtol=RTOL, atol=ATOL)
 _assert_dict_close = partial(assert_dict_close, rtol=RTOL, atol=ATOL)
-_assert_fields_close = partial(assert_fields_close, rtol=RTOL, atol=ATOL)
 
 
-def _check_result(res, ref: dict, label: str) -> None:
-    assert_inference_close(res, ref, label, rtol=RTOL, atol=ATOL)
-
-    _assert_fields_close(
-        res,
-        ref,
-        (
-            "r_squared",
-            "adj_r_squared",
-            "f_statistic",
-            "f_p_value",
-            "aic",
-            "bic",
-            "log_likelihood",
-        ),
-        label,
-    )
-    assert res.n_obs == ref["nobs"], f"{label}/n_obs"
-    if res.cov_type == "hac":
-        # `hac_lag`が無い（フィクスチャ再生成で落ちた）場合はKeyErrorで失敗させる。
-        assert res.hac_bandwidth_used == ref["hac_lag"], (
-            f"{label}/hac_bandwidth_used"
-        )
+_check_result = partial(check_reference_result, rtol=RTOL, atol=ATOL)
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ────────────────────────

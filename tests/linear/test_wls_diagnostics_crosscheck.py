@@ -29,12 +29,10 @@ from _tolerances import TOLERANCES
 from _wls_diagnostics_cases import (
     BP_VARIABLE_CASES,
     RESET_POWER_CASES,
-    WlsDiagnosticCase,
     expected_bp_columns,
-    load_synthetic_case,
-    load_wooldridge_case,
+    fit_case,
+    load_case,
 )
-from econometricsmodels import WLS, WLSOptions, WLSResults
 
 from benchmark.linear.constants import (
     WLS_DIAGNOSTIC_DW_EXACT_MAX_N,
@@ -65,31 +63,15 @@ def crosscheck() -> dict:
     return json.loads(path.read_text())
 
 
-def _load(group: str, name: str) -> WlsDiagnosticCase:
-    if group == "synthetic":
-        return load_synthetic_case(name)
-    return load_wooldridge_case(name)
-
-
-def _fit(case: WlsDiagnosticCase) -> WLSResults:
-    return WLS(
-        case.df,
-        y=case.y,
-        x=case.x,
-        weight="weight",
-        options=WLSOptions(include_intercept=case.include_intercept),
-    ).fit()
-
-
 @pytest.fixture(scope="module")
 def cases() -> dict:
-    return {key: _load(*key) for key in CASES}
+    return {key: load_case(*key) for key in CASES}
 
 
 @pytest.fixture(scope="module")
 def fitted(cases) -> dict:
     """ケースごとに1回だけ推定する（各テストが共有する）。"""
-    return {key: _fit(case) for key, case in cases.items()}
+    return {key: fit_case(case) for key, case in cases.items()}
 
 
 @pytest.mark.parametrize(("group", "name"), CASES)

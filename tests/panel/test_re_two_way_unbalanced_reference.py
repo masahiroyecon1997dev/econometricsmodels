@@ -16,7 +16,7 @@ F統計量・`phtest`も使えない。そのため参照を次の3つに分け�
 観測数×観測数の分解は大きいパネルで時間がかかるので、3と「`plm`の分散成分を与えた手計算」は
 合成データだけで確かめる（実データは1の`plm`と2の手計算が持つ）。
 
-構造・API・バリデーションのテストは`test_re_two_way.py`。
+構造・API・バリデーションのテストは`test_re_two_way_{api,validation}.py`。
 """
 
 from __future__ import annotations

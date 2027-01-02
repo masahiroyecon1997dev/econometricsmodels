@@ -1,13 +1,15 @@
 """FEIVの入力・オプションの検証（`ValidationError`）と計算上のエラー（`ComputationError`）。
 
 `_lib.fit_fe_iv`を直接呼ぶ（Pythonのラッパーは別）。エラーは`code`と`params`で照合する（文面は照合しない。
-`testing-policy.md`「テストの3系統」）。FEIVはFEIVと同じ固定効果・ロールの検証を持つうえに、GMM固有の
+`testing-policy.md`「テストの3系統」）。推定量に依らない固定効果・ロールの検証は
+`test_fe_iv_validation.py`が2SLSとGMMの両方で確かめる。ここに置くのは、GMM固有の
 オプション（`gmm_type`・`gmm_weight_type`・`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`）の値・組合せ、
 重み行列のクラスター数、事後診断`c_stat`の検証を持つ。境界の失敗側のテストは、反対側の成功パスと対にして
 同じ見出しに置く。
 
 役割分担:
-    - 入力の検証・エラーの`code`と`params`: このファイル
+    - 入力の検証・エラーの`code`と`params`: 推定量に依らないものは`test_fe_iv_validation.py`、
+      GMM固有のものはこのファイル
     - 横断的な検査（列の型・欠損値・列の順序）: `tests/cross_method/`
     - 配線・数値・pickle: `test_fe_iv_gmm_binding.py`
 """
@@ -78,12 +80,6 @@ def _fit(
 # ── ValidationError（入力データ: 変数ロール） ─────────────────────────
 
 
-@pytest.mark.parametrize("role", ["x_endog", "instruments"])
-def test_empty_x_endog_or_instruments_raises(df, role):
-    with raises_error(ErrorCode.ROLE_EMPTY, argument=role):
-        _fit(df, **{role: []})
-
-
 def test_too_few_instruments_raises_and_equal_count_is_accepted(df):
     with raises_error(
         ErrorCode.INSUFFICIENT_INSTRUMENTS, n_instruments=1, n_endog=2
@@ -94,16 +90,6 @@ def test_too_few_instruments_raises_and_equal_count_is_accepted(df):
         _fit(df, x_endog=["a", "x2"], instruments=["z1", "z2"]).overid_df
         is None
     )
-
-
-def test_a_column_in_two_roles_raises(df):
-    with raises_error(ErrorCode.ROLE_COLUMN_OVERLAP):
-        _fit(df, instruments=["z1", "x1"])
-
-
-def test_duplicate_column_within_a_role_raises(df):
-    with raises_error(ErrorCode.ROLE_DUPLICATE_COLUMN):
-        _fit(df, instruments=["z1", "z1"])
 
 
 def test_effects_limit_names_the_model(df):
@@ -120,239 +106,7 @@ def test_effects_limit_names_the_model(df):
         _fit(data, effects=effects)
 
 
-# ── ValidationError（入力データ: 列の存在・欠損値） ─────────────────────
-
-
-@pytest.mark.parametrize(
-    ("argument", "kwargs"),
-    [
-        ("y", {"y": "nope"}),
-        ("x_exog", {"x_exog": ["x1", "nope"]}),
-        ("x_endog", {"x_endog": ["nope"]}),
-        ("instruments", {"instruments": ["z1", "nope"]}),
-        ("effects", {"effects": ["nope"]}),
-        ("effects", {"effects": ["entity", "time", "nope"]}),
-    ],
-    ids=[
-        "y",
-        "x_exog",
-        "x_endog",
-        "instruments",
-        "effects_first",
-        "effects_third",
-    ],
-)
-def test_a_missing_column_names_its_role(df, argument, kwargs):
-    with raises_error(
-        ErrorCode.COLUMN_NOT_FOUND, column="nope", argument=argument
-    ):
-        _fit(df, **kwargs)
-
-
-def test_missing_cluster_and_dk_time_columns_raise(df):
-    with raises_error(
-        ErrorCode.COLUMN_NOT_FOUND, column="nope", argument="cluster"
-    ):
-        _fit(df, cov_type="cluster", cluster="nope")
-    with raises_error(
-        ErrorCode.COLUMN_NOT_FOUND, column="nope", argument="dk_time"
-    ):
-        _fit(df, cov_type="dk", dk_time="nope")
-
-
-def test_a_null_in_a_later_effect_column_raises(df):
-    third = pl.Series("sector", ["s"] * N).scatter(0, None)
-    with raises_error(
-        ErrorCode.COLUMN_CONTAINS_NULL, column="sector", argument="effects"
-    ):
-        _fit(df.with_columns(third), effects=["entity", "time", "sector"])
-
-
-# ── ValidationError（入力データ: 定数の列・固定効果を除くと一定の列） ────
-
-# 列`extra`を足した（`x_endog`は置き換えた）ときの、ロールごとの引数。
-_WITH_EXTRA_COLUMN = {
-    "x_exog": {"x_exog": ["x1", "extra"]},
-    "x_endog": {"x_endog": ["extra"]},
-    "instruments": {"instruments": ["z1", "extra"]},
-}
-
-
-@pytest.mark.parametrize("role", list(_WITH_EXTRA_COLUMN))
-def test_a_column_with_one_value_in_every_row_raises(df, role):
-    """生の値が全て同じ列は、固定効果を除く前に`REGRESSOR_CONSTANT`（`argument`付き）。"""
-    with raises_error(
-        ErrorCode.REGRESSOR_CONSTANT,
-        argument=role,
-        data_argument="data",
-        columns=["extra"],
-    ):
-        _fit(df.with_columns(extra=pl.lit(1.5)), **_WITH_EXTRA_COLUMN[role])
-
-
-@pytest.mark.parametrize("role", list(_WITH_EXTRA_COLUMN))
-def test_a_column_constant_within_entities_raises(df, role):
-    """個体ごとに一定の列は、固定効果を除くと分散が無いため`REGRESSOR_NO_WITHIN_VARIATION`。"""
-    level = np.random.default_rng(2).normal(size=N_ENTITIES)
-    data = df.with_columns(extra=pl.Series(np.repeat(level, N_PERIODS)))
-    with raises_error(
-        ErrorCode.REGRESSOR_NO_WITHIN_VARIATION,
-        argument=role,
-        data_argument="data",
-        columns=["extra"],
-    ):
-        _fit(data, **_WITH_EXTRA_COLUMN[role])
-
-
-# 同じロールに、名前の昇順にならない2列（`extra2`が先）を入れた引数。並び順が引数どおり
-# （名前順ではない）であることまで確かめる。
-_WITH_TWO_EXTRA_COLUMNS = {
-    "x_exog": {"x_exog": ["extra2", "x1", "extra"]},
-    "x_endog": {
-        "x_endog": ["extra2", "a", "extra"],
-        "instruments": ["z1", "z2", "z3"],
-    },
-    "instruments": {"instruments": ["extra2", "z1", "z2", "extra"]},
-}
-
-
-def _with_extra_columns(data: pl.DataFrame) -> pl.DataFrame:
-    """生の値が定数の列`extra`・`extra2`と、個体ごとに一定の列`inv`・`inv2`を足す。"""
-    level = np.random.default_rng(2).normal(size=N_ENTITIES)
-    return data.with_columns(
-        extra=pl.lit(1.5),
-        extra2=pl.lit(2.5),
-        inv=pl.Series(np.repeat(level, N_PERIODS)),
-        inv2=pl.Series(np.repeat(level**2 + 1.0, N_PERIODS)),
-    )
-
-
-@pytest.mark.parametrize("role", list(_WITH_TWO_EXTRA_COLUMNS))
-def test_every_constant_column_of_a_role_is_reported(df, role):
-    """同じロールの定数列は、最初の1列で止めず全て、引数の並び順で報告する。"""
-    with raises_error(
-        ErrorCode.REGRESSOR_CONSTANT,
-        argument=role,
-        data_argument="data",
-        columns=["extra2", "extra"],
-    ):
-        _fit(_with_extra_columns(df), **_WITH_TWO_EXTRA_COLUMNS[role])
-
-
-@pytest.mark.parametrize("role", list(_WITH_TWO_EXTRA_COLUMNS))
-def test_every_column_constant_within_entities_is_reported(df, role):
-    """個体ごとに一定の列も、同じロールの全てを引数の並び順で報告する。"""
-    data = _with_extra_columns(df).with_columns(
-        extra=pl.col("inv"), extra2=pl.col("inv2")
-    )
-    with raises_error(
-        ErrorCode.REGRESSOR_NO_WITHIN_VARIATION,
-        argument=role,
-        data_argument="data",
-        columns=["extra2", "extra"],
-    ):
-        _fit(data, **_WITH_TWO_EXTRA_COLUMNS[role])
-
-
-def test_the_constant_columns_are_only_those_with_one_value_in_every_row(df):
-    """個体ごとに一定の列は、生の値が定数ではないので`REGRESSOR_CONSTANT`の列に入らない。"""
-    with raises_error(
-        ErrorCode.REGRESSOR_CONSTANT,
-        argument="x_exog",
-        data_argument="data",
-        columns=["extra"],
-    ):
-        _fit(_with_extra_columns(df), x_exog=["inv", "extra", "x1"])
-
-
-def test_every_regressor_of_a_role_can_be_reported(df):
-    """ロールの全ての列が該当するときは、全列を報告する。"""
-    with raises_error(
-        ErrorCode.REGRESSOR_CONSTANT,
-        argument="x_exog",
-        data_argument="data",
-        columns=["extra2", "extra"],
-    ):
-        _fit(_with_extra_columns(df), x_exog=["extra2", "extra"])
-
-
-# 役割は`x_exog`、`x_endog`、`instruments`の順に調べ、該当列のある最初の役割だけを報告する。
-# 生の値が定数の列（`REGRESSOR_CONSTANT`）は、固定効果を除いた後の検査より先に調べる。
-_FIRST_ROLE_CASES = [
-    pytest.param(
-        {
-            "x_exog": ["extra"],
-            "x_endog": ["extra2"],
-            "instruments": ["z1", "inv"],
-        },
-        (ErrorCode.REGRESSOR_CONSTANT, "x_exog", ["extra"]),
-        id="constant-in-every-role",
-    ),
-    pytest.param(
-        {"x_endog": ["extra"], "instruments": ["z1", "extra2"]},
-        (ErrorCode.REGRESSOR_CONSTANT, "x_endog", ["extra"]),
-        id="constant-in-endog-and-instruments",
-    ),
-    pytest.param(
-        {"x_exog": ["inv"], "x_endog": ["inv2"]},
-        (ErrorCode.REGRESSOR_NO_WITHIN_VARIATION, "x_exog", ["inv"]),
-        id="invariant-in-exog-and-endog",
-    ),
-    pytest.param(
-        {"x_endog": ["inv"], "instruments": ["z1", "inv2"]},
-        (ErrorCode.REGRESSOR_NO_WITHIN_VARIATION, "x_endog", ["inv"]),
-        id="invariant-in-endog-and-instruments",
-    ),
-    pytest.param(
-        {"x_exog": ["inv"], "instruments": ["z1", "extra"]},
-        (ErrorCode.REGRESSOR_CONSTANT, "instruments", ["extra"]),
-        id="constant-instrument-before-invariant-exog",
-    ),
-]
-
-
-@pytest.mark.parametrize(("kwargs", "expected"), _FIRST_ROLE_CASES)
-def test_only_the_first_role_with_an_offending_column_is_reported(
-    df, kwargs, expected
-):
-    code, role, columns = expected
-    with raises_error(
-        code, argument=role, data_argument="data", columns=columns
-    ):
-        _fit(_with_extra_columns(df), **kwargs)
-
-
-def test_a_time_invariant_column_is_accepted_with_a_time_only_effect(df):
-    """時点の固定効果だけなら、個体ごとに一定の列にも変動が残る（個体の効果の1-wayとは別）。"""
-    level = np.random.default_rng(2).normal(size=N_ENTITIES)
-    data = df.with_columns(extra=pl.Series(np.repeat(level, N_PERIODS)))
-    res = _fit(data, x_exog=["x1", "extra"], effects=["time"])
-    assert "extra" in res.param_names
-
-
-def test_a_constant_outcome_raises(df):
-    with raises_error(ErrorCode.OUTCOME_CONSTANT):
-        _fit(df.with_columns(y=pl.lit(2.0)))
-
-
-def test_an_outcome_constant_within_entities_raises(df):
-    level = np.random.default_rng(3).normal(size=N_ENTITIES)
-    with raises_error(ErrorCode.OUTCOME_CONSTANT_WITHIN_ENTITY):
-        _fit(df.with_columns(y=pl.Series(np.repeat(level, N_PERIODS))))
-
-
 # ── ValidationError（入力データ: singleton・自由度） ────────────────────
-
-
-def test_a_singleton_entity_raises(df):
-    data = df.filter((pl.col("entity") != 0) | (pl.col("time") == 0))
-    with raises_error(
-        ErrorCode.SINGLETON_GROUP,
-        argument="effects",
-        data_argument="data",
-        column="entity",
-    ):
-        _fit(data)
 
 
 def test_insufficient_degrees_of_freedom_has_a_boundary(df):
@@ -420,20 +174,6 @@ def test_dk_periods_at_most_slopes_raises_and_one_more_is_accepted(df):
     ):
         _fit(df.filter(pl.col("time") < 3), **kwargs)
     assert _fit(df.filter(pl.col("time") < 4), **kwargs).dk_bandwidth_used == 0
-
-
-def test_dk_bandwidth_must_be_below_the_number_of_periods(df):
-    """バンド幅は`0..T-1`（`T=5`なら4まで）。範囲外は`ValidationError`、上限ちょうどは成功する。"""
-    for value in (-1, N_PERIODS):
-        with raises_error(
-            ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
-            value=value,
-            n_periods=N_PERIODS,
-            max=N_PERIODS - 1,
-        ):
-            _fit(df, cov_type="dk", dk_time="dkt", dk_bandwidth=value)
-    res = _fit(df, cov_type="dk", dk_time="dkt", dk_bandwidth=N_PERIODS - 1)
-    assert res.dk_bandwidth_used == N_PERIODS - 1
 
 
 def test_confidence_level_must_be_inside_zero_and_one(df):

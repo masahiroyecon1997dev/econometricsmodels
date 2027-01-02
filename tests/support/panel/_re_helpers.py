@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import polars as pl
+from _constants import DATA_DIR
 from econometricsmodels import RE, REOptions, REResults
 
 
@@ -30,4 +31,18 @@ def our_fit_re(
         x=["x1", "x2"] if x is None else x,
         effects=["entity"] if effects is None else effects,
         **kwargs,
+    ).fit()
+
+
+def fit_re_with_cluster_column(csv_name: str, x_cols: list[str], groups):
+    """凍結CSVに`groups`をクラスター列として足し、`cov_type="cluster"`のREで推定する。"""
+    df = pl.read_csv(DATA_DIR / csv_name).with_columns(
+        pl.Series("cluster_group", groups)
+    )
+    return RE(
+        df,
+        y="y",
+        x=x_cols,
+        effects=["entity"],
+        options=REOptions(cov_type="cluster", cluster="cluster_group"),
     ).fit()

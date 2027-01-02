@@ -28,12 +28,10 @@ from _tolerances import TOLERANCES
 from _wls_diagnostics_cases import (
     BP_VARIABLE_CASES,
     RESET_POWER_CASES,
-    WlsDiagnosticCase,
     expected_bp_columns,
-    load_synthetic_case,
-    load_wooldridge_case,
+    fit_case,
+    load_case,
 )
-from econometricsmodels import WLS, WLSOptions, WLSResults
 
 from benchmark.linear.constants import (
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
@@ -79,26 +77,13 @@ def reference() -> dict:
     return json.loads((BENCHMARKS_DIR / "wls_diagnostics.json").read_text())
 
 
-def _load(group: str, name: str) -> WlsDiagnosticCase:
-    if group == "synthetic":
-        return load_synthetic_case(name)
-    return load_wooldridge_case(name)
-
-
-def _fit(case: WlsDiagnosticCase) -> WLSResults:
-    return WLS(
-        case.df,
-        y=case.y,
-        x=case.x,
-        weight="weight",
-        options=WLSOptions(include_intercept=case.include_intercept),
-    ).fit()
-
-
 @pytest.fixture(scope="module")
 def fitted() -> dict:
     """ケースごとに1回だけ推定する（各テストが共有する）。"""
-    return {(group, name): _fit(_load(group, name)) for group, name in CASES}
+    return {
+        (group, name): fit_case(load_case(group, name))
+        for group, name in CASES
+    }
 
 
 @pytest.mark.parametrize(("group", "name"), CASES)
@@ -266,7 +251,7 @@ def test_breusch_pagan_variables_reference_is_sensitive_to_weighting_them(
 ):
     """`variables=`の照合が、補助変数に重みを掛けた実装を見分けられることの確認。指定した列に
     `sqrt(w)`を掛けて補助回帰した統計量は、フィクスチャの値（掛けない）と明確に異なる。"""
-    case = _load(group, name)
+    case = load_case(group, name)
     sqrt_w = np.sqrt(case.df["weight"].to_numpy())
     wresid = fitted[(group, name)].residuals.to_numpy() * sqrt_w
     columns = case.df.select(expected_bp_columns(group, name, variables))

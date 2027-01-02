@@ -74,4 +74,4 @@ More methods are planned as the project expands; see [GitHub Issues](https://git
 ## Verification and performance
 
 - [Verification](guide/verification.md): the reference implementations each method is checked against, and the tolerances used. [Verification details](guide/verification-details.md) covers the settings of the cross-checks and the comparisons made against a single reference.
-- [Performance](guide/performance.md): how execution time and memory compare with statsmodels and linearmodels, with [full results](guide/performance-results.md) per method. To run several fits at once, see [Using fits from threads](guide/performance.md#using-fits-from-threads).
+- [Performance](guide/performance.md): how execution time and memory compare with other Python packages, with [full results](guide/performance-results.md) per method. To run several fits at once, see [Using fits from threads](guide/performance.md#using-fits-from-threads).

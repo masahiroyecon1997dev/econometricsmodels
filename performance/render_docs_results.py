@@ -53,6 +53,7 @@ _METHOD_ORDER = (
     "fe",
     "fe_iv",
     "re",
+    "did",
 )
 _DISPLAY_NAMES = {
     "ols": "OLS",
@@ -68,6 +69,17 @@ _DISPLAY_NAMES = {
     "fe": "FE",
     "fe_iv": "FEIV",
     "re": "RE",
+    "did": "DID",
+}
+# 手法別の表の前に置く注記（英語。公開ページに出る）。
+_METHOD_NOTES = {
+    "did": (
+        "For DID, `k` is the number of covariates: `k = 0` is the estimator "
+        "without covariates, and `k > 0` the doubly robust estimator. "
+        "Clustered errors use 50 groups of units. In the variants table, "
+        "`n` is the size before rows are removed: the unbalanced panel has "
+        "about 84% of it."
+    ),
 }
 # 公開ページでは内部名"engine"ではなくパッケージ名で表示する。
 _LIBRARY_LABELS = {"engine": "econometricsmodels"}
@@ -216,6 +228,8 @@ def _method_section(report: dict) -> list[str]:
             "implementation to time against."
         )
     lines = [f"## {_display_name(method)}", "", compared, ""]
+    if method in _METHOD_NOTES:
+        lines += [_METHOD_NOTES[method], ""]
 
     default = default_case(meta)
     n_subtitle = f"Standard error: {default}. Time in seconds (median) / peak RSS in MB."
@@ -226,9 +240,11 @@ def _method_section(report: dict) -> list[str]:
             f" Rows for n={joined} are measured without the reference "
             "implementation."
         )
+    n_ks = [meta["n_sweep_fixed_k"], *(meta.get("n_sweep_extra_k") or [])]
+    joined_ks = " and ".join(f"k={k}" for k in n_ks)
     lines += _demote(
         _render_axis_section(
-            title=f"## n-axis (k={meta['n_sweep_fixed_k']})",
+            title=f"## n-axis ({joined_ks})",
             subtitle=n_subtitle,
             axis_key="n",
             axis_results=_relabel([r for r in results if r["axis"] == "n"]),
@@ -258,7 +274,8 @@ def _method_section(report: dict) -> list[str]:
                 "One row per standard-error type. Time in seconds (median) "
                 "/ peak RSS in MB; speed-up is the reference time divided by "
                 "the econometricsmodels time (below 1: the reference was "
-                "faster). A row without a reference time has no equivalent "
+                "faster; with two reference implementations, the faster one "
+                "is used). A row without a reference time has no equivalent "
                 "standard error in the reference implementation. Cluster "
                 "rows give the number of clusters G and whether the rows of "
                 "a cluster are scattered (random) or contiguous (sorted)."
@@ -284,49 +301,57 @@ def _method_section(report: dict) -> list[str]:
 def _headline_rows(report: dict) -> list[dict]:
     """サマリー表用に、既定の標準誤差の代表点（全ライブラリが揃う最大n）を選ぶ。
 
+    n軸を複数の k で回した手法（`n_sweep_extra_k`）は、k ごとに1つ選ぶ。
+
     Returns:
-        `{"cov_type", "n", "times", "rss"}`の辞書のリスト（該当が無ければ空）。
-        `times`・`rss`はライブラリ名（表示名）をキーとする。
+        `{"cov_type", "n", "k", "times", "rss"}`の辞書のリスト（該当が無ければ
+        空）。`times`・`rss`はライブラリ名（表示名）をキーとする。
     """
     meta = report["_meta"]
     label = default_case(meta)
-    by_n: dict[int, dict[str, dict]] = {}
+    by_point: dict[tuple[int, int], dict[str, dict]] = {}
     for r in report["results"]:
         if r["axis"] == "n" and case_label(r) == label:
-            by_n.setdefault(r["n"], {})[r["library"]] = r
-    complete = [
-        n for n, libs in by_n.items() if set(libs) == set(meta["libraries"])
-    ]
-    if not complete:
-        return []
-    n = max(complete)
+            by_point.setdefault((r["k"], r["n"]), {})[r["library"]] = r
+    complete: dict[int, int] = {}
+    for (k, n), libs in by_point.items():
+        if set(libs) == set(meta["libraries"]):
+            complete[k] = max(n, complete.get(k, n))
     return [
         {
             "cov_type": label,
             "n": n,
+            "k": k,
             "times": {
-                _label(lib): r["time_median_s"] for lib, r in by_n[n].items()
+                _label(lib): r["time_median_s"]
+                for lib, r in by_point[k, n].items()
             },
             "rss": {
-                _label(lib): r["peak_rss_kb"] for lib, r in by_n[n].items()
+                _label(lib): r["peak_rss_kb"]
+                for lib, r in by_point[k, n].items()
             },
         }
+        for k, n in sorted(complete.items())
     ]
 
 
-def _reference_libraries(method: str, meta: dict) -> list[str]:
-    """参照実装のライブラリ名（内部名）。サマリーは手法あたり1つまで対応する。"""
-    ref_libs = [lib for lib in meta["libraries"] if lib != "engine"]
-    if len(ref_libs) > 1:
-        raise ValueError(
-            f"{method}: the summary tables support one reference library "
-            f"per method, got {[_label(lib) for lib in ref_libs]}"
-        )
-    return ref_libs
+def _summary_name(method: str, meta: dict, k: int) -> str:
+    """サマリー表の手法名。n軸を複数の k で回した手法は条件を添える。"""
+    name = _display_name(method)
+    if not meta.get("n_sweep_extra_k"):
+        return name
+    if method == "did":
+        condition = "no covariates" if k == 0 else f"{k} covariates"
+    else:
+        condition = f"k = {k}"
+    return f"{name} ({condition})"
 
 
 def _default_table(reports: dict[str, dict]) -> list[str]:
-    """既定の標準誤差の代表点（最大n）の表を組み立てる。"""
+    """既定の標準誤差の代表点（最大n）の表を組み立てる。
+
+    参照実装が2つ以上の手法は、参照実装ごとに1行にする。
+    """
     own = _label("engine")
     lines = [
         (
@@ -337,36 +362,35 @@ def _default_table(reports: dict[str, dict]) -> list[str]:
     ]
     for method in _ordered_methods(list(reports)):
         meta = reports[method]["_meta"]
-        ref_libs = [_label(lib) for lib in _reference_libraries(method, meta)]
+        ref_libs = [
+            _label(lib) for lib in meta["libraries"] if lib != "engine"
+        ]
         for row in _headline_rows(reports[method]):
             own_time = row["times"][own]
             own_rss = _format_rss(row["rss"][own])
-            if ref_libs:
-                ref = ref_libs[0]
-                ref_time = row["times"][ref]
-                time_cell = (
-                    f"{_format_time(own_time)} vs {_format_time(ref_time)}"
-                )
-                speedup_cell = speedup(own_time, ref_time)
-                rss_cell = f"{own_rss} / {_format_rss(row['rss'][ref])}"
-            else:
-                ref, time_cell, speedup_cell, rss_cell = (
-                    "-",
-                    _format_time(own_time),
-                    "-",
-                    own_rss,
-                )
-            lines.append(
-                f"| {_display_name(method)} | {row['cov_type']} | "
-                f"{row['n']:,} | {time_cell} | {ref} | {speedup_cell} | "
-                f"{rss_cell} |"
+            prefix = (
+                f"| {_summary_name(method, meta, row['k'])} | "
+                f"{row['cov_type']} | {row['n']:,} | "
             )
+            if not ref_libs:
+                lines.append(
+                    f"{prefix}{_format_time(own_time)} | - | - | {own_rss} |"
+                )
+            for ref in ref_libs:
+                ref_time = row["times"][ref]
+                lines.append(
+                    f"{prefix}{_format_time(own_time)} vs "
+                    f"{_format_time(ref_time)} | {ref} | "
+                    f"{speedup(own_time, ref_time)} | "
+                    f"{own_rss} / {_format_rss(row['rss'][ref])} |"
+                )
     return lines
 
 
 # 速度比マトリクスの列（標準誤差の種類）の並び。どの手法にも無い列は出さない。
 _MATRIX_COLUMNS = (
     "classical",
+    "robust",
     "hc0",
     "hc1",
     "hc2",
@@ -383,7 +407,7 @@ def _matrix_cell(report: dict, cov_type: str) -> str:
     """1手法・1種類の標準誤差の速度比セル。
 
     その種類のケースのうち参照実装と比べられたものの最小の速度比（cluster は
-    G・並びが違う複数ケースの最悪値になる）。比べられたケースが無く engine
+    G・並びが違う複数ケースの最悪値になる。参照実装が2つ以上なら速い方との比）。比べられたケースが無く engine
     だけを測っていれば "engine only"、その手法が対応しない種類は "-"。
     method を変えたケース（IV の GMM）は標準誤差の種類の比較には含めないが、
     その種類を method を変えたケースでしか測っていなければ（Heckman の
@@ -406,7 +430,8 @@ def _matrix_cell(report: dict, cov_type: str) -> str:
         refs = [r for lib, r in rows.items() if lib != "engine"]
         engine_measured |= own is not None
         if own is not None and refs:
-            ratios.append(refs[0]["time_median_s"] / own["time_median_s"])
+            fastest = min(r["time_median_s"] for r in refs)
+            ratios.append(fastest / own["time_median_s"])
     if ratios:
         return format_ratio(min(ratios))
     return _ENGINE_ONLY if engine_measured else "-"
@@ -446,16 +471,24 @@ def _matrix_caption(reports: dict[str, dict]) -> str:
     k = " / ".join(
         str(size)
         for size in sorted(
-            {r["_meta"]["n_sweep_fixed_k"] for r in reports.values()}
+            {r["_meta"]["n_sweep_fixed_k"] for r in reports.values()} - {0}
         )
+    )
+    without_k = "".join(
+        f"; {_display_name(method)} without covariates"
+        for method in _ordered_methods(list(reports))
+        if reports[method]["_meta"]["n_sweep_fixed_k"] == 0
     )
     return (
         "Every standard-error type is measured at a single sample size "
-        f"(`n = {n}`, `k = {k}`). Each cell is the reference time divided by "
-        "the econometricsmodels time (below 1: the reference was faster). "
+        f"(`n = {n}`, `k = {k}`{without_k}). Each cell is the reference time "
+        "divided by the econometricsmodels time (below 1: the reference was "
+        "faster; with two reference implementations, the faster one is "
+        "used). "
         "`cluster` is the lowest value over the cluster cases (50 clusters "
         "or `n / 10` clusters, with the rows of a cluster scattered or "
-        "contiguous); FE and RE are clustered by entity only. "
+        "contiguous); FE and RE are clustered by entity only, and DID by "
+        "50 groups of units. "
         f"`{_ENGINE_ONLY}` marks standard errors that the "
         "reference implementation does not offer, and `-` those the method "
         "does not support. Times and peak memory for every case are on "

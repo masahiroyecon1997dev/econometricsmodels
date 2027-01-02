@@ -1,8 +1,8 @@
 name: Benchmark (performance)
 
 # performance/compare_<method>.py（各手法の推定を、共通ハーネス
-# performance/_perf_harness.py 経由で statsmodels / linearmodels と実行時間・
-# メモリ比較）を統一環境で実行し、結果をjob summaryに出力する。手法ごとに
+# performance/_perf_harness.py 経由で statsmodels / linearmodels（DIDは differences /
+# diff-diff）と実行時間・メモリ比較）を統一環境で実行し、結果をjob summaryに出力する。手法ごとに
 # 独立ジョブ（matrix。ジョブ単位で個別リラン可）。
 #
 # 各ジョブは続けて、直前のリリースタグの版も同じランナーでビルドし、engine の
@@ -54,7 +54,7 @@ jobs:
       # 1手法が失敗しても他手法の計測は続行する（手法ごとに独立した記録のため）。
       fail-fast: false
       matrix:
-        method: [ols, wls, logit, probit, iv, tobit, heckman, multinomial_logit, ordered_logit, ordered_probit, fe, fe_iv, re]
+        method: [ols, wls, logit, probit, iv, tobit, heckman, multinomial_logit, ordered_logit, ordered_probit, fe, fe_iv, re, did]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

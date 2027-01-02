@@ -1,18 +1,17 @@
 //! `HeckmanEstimator::fit_mle`の本体。入力検証 → 直交座標・分離の判定 → two-stepの初期値 →
 //! 同時尤度の最適化 → `cov_type`別の共分散 → 元の尺度への変換 → 推論統計量。
 //!
-//! # 座標
-//!
-//! 最適化と共分散は、両方の式の設計行列を標準化して直交座標（`common`の
-//! `scaled_orthonormal_design`）に移し、アウトカム式の`y`を2の冪に丸めた標準偏差`c`で割った
-//! 座標`(b_γ, b_β, atanh ρ, ln σ̃)`で行う（`b = (R/s)θ̃`、`σ̃ = σ/c`）。最尤推定値では、観測情報行列・
-//! OPG・サンドイッチはパラメータの変換に対して同じ値になるので、元の尺度の共分散は
-//! `J V Jᵀ`（`J`はデルタ法のヤコビアン）で得られる。
+//! 最適化の座標の定義と元の尺度との往復は`fit_mle/coordinates.rs`に置く。
 //!
 //! テストは`fit_mle/tests.rs`と`fit_mle/tests/`にテーマ別で置く。
 
+mod coordinates;
+
 use faer::Mat;
 
+use self::coordinates::{
+    EquationCoordinates, OriginalScale, to_optimization_coordinates, to_original_scale,
+};
 use super::fit::{
     second_step, selected_rows, validate_exclusion_restriction, validate_selected_outcome,
     values_on_rows,
@@ -24,9 +23,9 @@ use super::{HeckmanEstimator, Likelihood};
 use crate::nonlinear::common::{
     ColumnScale, CovType, MAX_DISTANCE_TO_MAXIMUM, MleError, MleFitOptions, ScaledDesign,
     ScoreRows, SolverOutput, SolverType, cost_hessian_is_positive_definite, cov_params_for_type,
-    destandardize_params, power_of_two_scale, run_solver_keeping_problem,
-    run_solver_keeping_problem_avoiding_saddles, scaled_orthonormal_design, scores_needed,
-    validate_cluster_cov_type, validate_mle_options, validate_sufficient_observations,
+    power_of_two_scale, run_solver_keeping_problem, run_solver_keeping_problem_avoiding_saddles,
+    scaled_orthonormal_design, scores_needed, validate_cluster_cov_type, validate_mle_options,
+    validate_sufficient_observations,
 };
 use crate::nonlinear::probit::{ProbitEstimator, ProbitFitted, ProbitInput};
 use crate::nonlinear::separation::{SeparationCheck, check_separation};
@@ -35,7 +34,6 @@ use crate::shared::error_catalog::Stage;
 use crate::shared::inference::inference_table;
 use crate::shared::linear_program::{DenseSimplex, LinearProgramSolver};
 use crate::shared::normal::{StandardNormal, normal_sf};
-use crate::shared::orthonormal::{covariance_from_factor, solve_upper};
 use crate::shared::wald::wald_chi2_test;
 
 /// 初期値の選択式Probitの反復回数の上限（非線形モデルの既定値）。
@@ -174,47 +172,28 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
     drop(x_matrix);
     let y_scale = power_of_two_scale(outcome_values.iter().copied());
 
-    // 初期値: two-stepの推定値。Probitは非収束でも打ち切り点を初期値に使う。
-    let probit = ProbitEstimator::fit(
+    // 初期値: two-stepの推定値。
+    let (probit, initial_params, outcome_param_names) = starting_values(
         selection_input,
-        MleFitOptions {
-            solver: SolverType::Newton,
-            max_iter: INITIAL_MAX_ITER,
-            tol: INITIAL_TOL,
-            raise_on_non_convergence: false,
-            cov_type: CovType::Classical,
-            confidence_level,
-        },
-    )
-    .map_err(|err| or_separation(err.in_stage(Stage::SelectionEquation)))?
-    .into_fitted();
-    // 2段目の中間結果（直交座標の行列・残差など）は、初期値を作ったらすぐ手放す。
-    let (initial_params, outcome_param_names) = {
-        let initial = second_step(
-            probit.input().x(),
-            probit.params(),
-            &rows,
-            &outcome_values,
-            x_selected,
+        SelectedSample {
+            rows: &rows,
+            outcome_values: &outcome_values,
+            x_columns: x_selected,
             x_names,
             include_intercept,
-        )
-        .map_err(or_separation)?;
-        // two-stepの2段目の列`[const, λ, 傾き]`から`λ`を除いて`β`にする。
-        let beta: Vec<f64> = (0..=k_x)
-            .filter(|&j| j != k_constant)
-            .map(|j| *initial.coefficients.get(j, 0) / y_scale)
-            .collect();
-        let rho = initial.rho.clamp(-INITIAL_RHO_BOUND, INITIAL_RHO_BOUND);
-        let mut params = to_coordinates(&z_design, &z_scale.standardize_params(probit.params()));
-        params.extend(to_coordinates(
-            &x_design,
-            &x_scale.standardize_params(&beta),
-        ));
-        params.push(rho.atanh());
-        params.push((initial.sigma / y_scale).ln());
-        (params, initial.outcome_param_names)
-    };
+        },
+        EquationCoordinates {
+            scale: &z_scale,
+            r: &z_design.r,
+        },
+        EquationCoordinates {
+            scale: &x_scale,
+            r: &x_design.r,
+        },
+        y_scale,
+        confidence_level,
+    )
+    .map_err(or_separation)?;
     let ScaledDesign { q: z_q, r: z_r, .. } = z_design;
     let ScaledDesign { q: x_q, r: x_r, .. } = x_design;
     let y_std = outcome_values.iter().map(|v| v / y_scale).collect();
@@ -242,7 +221,7 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
     // 収束とする。
     let converged = optimum.output.converged && optimum.positive_definite;
     let output = optimum.output;
-    let (alpha, log_sigma) = (output.params[k_z + k_x], output.params[k_z + k_x + 1]);
+    let alpha = output.params[k_z + k_x];
     let boundary_error = || MleError::SelectionCorrelationAtBound { rho: alpha.tanh() };
     if raise_on_non_convergence {
         if at_bound {
@@ -288,62 +267,26 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
     .map_err(or_cause)?;
     drop(kept_problem);
 
-    let gamma = destandardize_params(&solve_block(&z_r, &output.params[..k_z]), &z_scale);
-    let beta: Vec<f64> =
-        destandardize_params(&solve_block(&x_r, &output.params[k_z..k_z + k_x]), &x_scale)
-            .into_iter()
-            .map(|b| y_scale * b)
-            .collect();
-    let rho = alpha.tanh();
-    let sigma = y_scale * log_sigma.exp();
-
-    // 座標の共分散 → 標準化空間`(γ̃, β̃, α, ln σ̃)` → 元の尺度`(β, γ, ρ, σ)`。
-    let factor = Mat::from_fn(p, p, |i, j| {
-        if i < k_z && j < k_z {
-            *z_r.get(i, j)
-        } else if (k_z..k_z + k_x).contains(&i) && (k_z..k_z + k_x).contains(&j) {
-            *x_r.get(i - k_z, j - k_z)
-        } else if i >= k_z + k_x && i == j {
-            1.0
-        } else {
-            0.0
-        }
-    });
-    let cov_all_standardized = covariance_from_factor(&factor, &cov_coordinates);
-    let (z_jacobian, x_jacobian) = (z_scale.param_jacobian(), x_scale.param_jacobian());
-    // `dρ/dα = 1/cosh²α`（`1 - ρ²`は`ρ`が1に近いと桁落ちする）。
-    let rho_derivative = alpha.cosh().powi(2).recip();
-    // `z_block`は`γ`の行のヤコビアン（`γ̃`についての微分）。
-    let back_transform = |z_block: &Mat<f64>| {
-        let jacobian = Mat::from_fn(p, p, |i, j| {
-            if i < k_x {
-                if (k_z..k_z + k_x).contains(&j) {
-                    y_scale * *x_jacobian.get(i, j - k_z)
-                } else {
-                    0.0
-                }
-            } else if i < k_x + k_z {
-                if j < k_z {
-                    *z_block.get(i - k_x, j)
-                } else {
-                    0.0
-                }
-            } else if i == j {
-                if i == k_x + k_z {
-                    rho_derivative
-                } else {
-                    sigma
-                }
-            } else {
-                0.0
-            }
-        });
-        &jacobian * &cov_all_standardized * jacobian.transpose()
-    };
-    let cov_params = back_transform(&z_jacobian);
-    // `γ`だけ標準化した座標に残したもの。限界効果で使う。
-    let identity = Mat::from_fn(k_z, k_z, |i, j| if i == j { 1.0 } else { 0.0 });
-    let cov_selection_standardized = back_transform(&identity);
+    let OriginalScale {
+        gamma,
+        beta,
+        rho,
+        sigma,
+        cov_params,
+        cov_selection_standardized,
+    } = to_original_scale(
+        &output.params,
+        &cov_coordinates,
+        EquationCoordinates {
+            scale: &z_scale,
+            r: &z_r,
+        },
+        EquationCoordinates {
+            scale: &x_scale,
+            r: &x_r,
+        },
+        y_scale,
+    );
 
     let params: Vec<f64> = beta
         .iter()
@@ -418,6 +361,79 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
             df_resid: n_obs as i64 - p as i64,
         }),
     })
+}
+
+/// 初期値を作るための、選択された行のアウトカム式のデータ。
+struct SelectedSample<'a> {
+    /// 選択された行の番号
+    rows: &'a [usize],
+    outcome_values: &'a [f64],
+    x_columns: Vec<Vec<f64>>,
+    x_names: Vec<String>,
+    include_intercept: bool,
+}
+
+/// two-stepの推定値を最適化の座標に移して初期値にする。選択式のProbit（その入力は結果の`selection`の
+/// 組み立てに使う）、初期値、アウトカム式の係数名を返す。Probitは非収束でも打ち切り点を初期値に使う。
+///
+/// # Errors
+/// 選択式のProbitの失敗（`stage=SELECTION_EQUATION`）、2段目の失敗（`stage=OUTCOME_EQUATION`）。
+fn starting_values(
+    selection_input: ProbitInput,
+    sample: SelectedSample<'_>,
+    selection: EquationCoordinates<'_>,
+    outcome: EquationCoordinates<'_>,
+    y_scale: f64,
+    confidence_level: f64,
+) -> Result<(ProbitFitted, Vec<f64>, Vec<String>), MleError> {
+    let SelectedSample {
+        rows,
+        outcome_values,
+        x_columns,
+        x_names,
+        include_intercept,
+    } = sample;
+    let k_constant = usize::from(include_intercept);
+    let k_x = x_names.len() + k_constant;
+    let probit = ProbitEstimator::fit(
+        selection_input,
+        MleFitOptions {
+            solver: SolverType::Newton,
+            max_iter: INITIAL_MAX_ITER,
+            tol: INITIAL_TOL,
+            raise_on_non_convergence: false,
+            cov_type: CovType::Classical,
+            confidence_level,
+        },
+    )
+    .map_err(|err| err.in_stage(Stage::SelectionEquation))?
+    .into_fitted();
+    // 2段目の中間結果（直交座標の行列・残差など）は、この関数を抜けると手放す（最適化の間は持たない）。
+    let initial = second_step(
+        probit.input().x(),
+        probit.params(),
+        rows,
+        outcome_values,
+        x_columns,
+        x_names,
+        include_intercept,
+    )?;
+    // two-stepの2段目の列`[const, λ, 傾き]`から`λ`を除いて`β`にする。
+    let beta: Vec<f64> = (0..=k_x)
+        .filter(|&j| j != k_constant)
+        .map(|j| *initial.coefficients.get(j, 0))
+        .collect();
+    let rho = initial.rho.clamp(-INITIAL_RHO_BOUND, INITIAL_RHO_BOUND);
+    let params = to_optimization_coordinates(
+        probit.params(),
+        &beta,
+        rho,
+        initial.sigma,
+        selection,
+        outcome,
+        y_scale,
+    );
+    Ok((probit, params, initial.outcome_param_names))
 }
 
 /// [`optimize_likelihood`]の設定。
@@ -529,21 +545,6 @@ fn select_run(
         (Ok(first), Ok(retry)) if first.is_saddle() => Ok(retry),
         (first, _) => first,
     }
-}
-
-/// 標準化空間の係数`θ̃`を座標`b = (R/s)θ̃`に移す。
-fn to_coordinates(design: &ScaledDesign, params: &[f64]) -> Vec<f64> {
-    let k = design.r.nrows();
-    (0..k)
-        .map(|i| (i..k).map(|j| *design.r.get(i, j) * params[j]).sum())
-        .collect()
-}
-
-/// 座標`b`を標準化空間の係数`θ̃ = (R/s)⁻¹b`に戻す。
-fn solve_block(r: &Mat<f64>, b: &[f64]) -> Vec<f64> {
-    let b = Mat::from_fn(b.len(), 1, |i, _| b[i]);
-    let solved = solve_upper(r, b.as_ref());
-    (0..solved.nrows()).map(|i| *solved.get(i, 0)).collect()
 }
 
 #[cfg(test)]

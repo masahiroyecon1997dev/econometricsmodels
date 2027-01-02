@@ -14,12 +14,13 @@
 use crate::causal::common::CausalError;
 use crate::shared::covariance::unit_leverage_rows;
 use crate::shared::error::CommonError;
+use crate::shared::group_codes::GroupCodes;
 
 use super::input::{RddInput, SideData, count_distinct};
 use super::local_fit::{PolynomialFit, SideRow, build_row};
 use super::neighbors::nn_residuals;
 use super::options::{Bandwidths, CovType, Kernel, PolynomialOrder, Side};
-use super::variance::side_variance;
+use super::variance::{is_rounding_noise, side_variance};
 
 /// 正則化項の係数。
 const REGULARIZATION: f64 = 3.0;
@@ -29,6 +30,10 @@ const MASS_POINT_SHARE: f64 = 0.2;
 
 /// 同じ値が多いときに`c`と`d`の窓が含む、各側の異なる値の数。
 const MIN_UNIQUE: usize = 10;
+
+/// 途中の当てはめに要るクラスターの数（分散が定義できる最小）。次数が高いので、最後の当てはめの
+/// 規則（係数の数より多い）は課さない。
+const MIN_PRELIMINARY_CLUSTERS: usize = 2;
 
 /// 片側の全観測（`running`の昇順）。
 struct Sample<'a> {
@@ -80,7 +85,7 @@ struct Selector<'a> {
     /// `y`を割った尺度。
     y_scale: f64,
     kernel: Kernel,
-    cov_type: CovType,
+    cov_type: &'a CovType,
 }
 
 impl Selector<'_> {
@@ -110,7 +115,7 @@ impl Selector<'_> {
                 .iter()
                 .map(|&i| self.kernel.weight(sample.distance[i], width))
                 .collect(),
-            nn: (self.cov_type == CovType::Nn).then(|| nn_residuals(&running, &y)),
+            nn: matches!(self.cov_type, CovType::Nn).then(|| nn_residuals(&running, &y)),
             rows: inside.iter().map(|&i| data.rows[i]).collect(),
             y,
         }
@@ -146,7 +151,19 @@ impl Selector<'_> {
             window.nn.as_deref(),
             fit.influence(index, n_obs),
             &vec![true; n_obs],
+            self.cov_type
+                .cluster_groups()
+                .map(|groups| (groups, window.rows.as_slice())),
         );
+        if let Some(clusters) = &row.clusters
+            && clusters.groups.n_groups() < MIN_PRELIMINARY_CLUSTERS
+        {
+            return Err(CausalError::BandwidthSelectionClusterCountTooSmall {
+                side: side.as_str(),
+                n_clusters: clusters.groups.n_groups(),
+                min_clusters: MIN_PRELIMINARY_CLUSTERS,
+            });
+        }
         if matches!(self.cov_type, CovType::Hc2 | CovType::Hc3) {
             check_leverage(&row.leverage, &window.rows)?;
         }
@@ -176,7 +193,9 @@ impl Selector<'_> {
         for (s, sample) in self.sides.iter().enumerate() {
             let window = &main.windows[s];
             let main_fit = self.coefficient(sample.side, window, c, order, nu)?;
-            perfect &= main_fit.row.perfect_fit;
+            // 分散が丸め誤差しかない側は、残差が0の側と同じ（その比から選ぶ幅に意味がない）。
+            perfect &= main_fit.row.perfect_fit
+                || is_rounding_noise(main_fit.variance.sqrt(), &[&main_fit.row]);
             // `Var(β_ν) c^(2ν+1)`を、`v`の尺度の係数の分散で書くと`c`倍になる。
             variance += main_fit.variance * c;
             // 次の次数の項が`ν`次の係数に混じる割合。
@@ -228,6 +247,7 @@ fn check_selected(
     kernel: Kernel,
     bandwidths: Bandwidths,
     order: PolynomialOrder,
+    clusters: Option<&GroupCodes>,
 ) -> Result<(), CausalError> {
     let (p, q) = (order.degree(), order.degree() + 1);
     for (data, side) in [
@@ -251,6 +271,27 @@ fn check_selected(
                     n_obs,
                     n_unique,
                 });
+            }
+        }
+        if let Some(groups) = clusters {
+            // 通常の行は`h`の窓、ロバスト行は2つの窓の和（広いほうの幅）の観測でクラスターを数える。
+            let (h, b) = (bandwidths.bandwidth(), bandwidths.bias_bandwidth());
+            for (width, degree) in [(h, p), (h.max(b), q)] {
+                let rows = data
+                    .running
+                    .iter()
+                    .zip(&data.rows)
+                    .filter(|&(x, _)| kernel.weight(x - input.cutoff, width) > 0.0)
+                    .map(|(_, &row)| row);
+                let n_clusters = groups.compact_rows(rows).n_groups();
+                let min_clusters = degree + 2;
+                if n_clusters < min_clusters {
+                    return Err(CausalError::BandwidthSelectionClusterCountTooSmall {
+                        side: side.as_str(),
+                        n_clusters,
+                        min_clusters,
+                    });
+                }
             }
         }
     }
@@ -291,7 +332,7 @@ pub(super) fn select_mserd(
     input: &RddInput,
     order: PolynomialOrder,
     kernel: Kernel,
-    cov_type: CovType,
+    cov_type: &CovType,
 ) -> Result<Bandwidths, CausalError> {
     let (p, q) = (order.degree(), order.degree() + 1);
     let data = [&input.sides.left, &input.sides.right];
@@ -394,7 +435,7 @@ pub(super) fn select_mserd(
     };
     let h = width(selector.step(&main, estimate)?)?;
     let bandwidths = Bandwidths::selected(h * scale, b * scale);
-    check_selected(input, kernel, bandwidths, order)?;
+    check_selected(input, kernel, bandwidths, order, cov_type.cluster_groups())?;
     Ok(bandwidths)
 }
 

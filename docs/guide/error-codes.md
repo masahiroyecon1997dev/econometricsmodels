@@ -184,6 +184,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `CUTOFF_SIDE_EMPTY` | `column` (str)<br>`argument` (str)<br>`data_argument` (str)<br>`side` (str)<br>`cutoff` (float) | Column '{column}' (given as {argument}) in {data_argument} has no observation on the {side} side of the cutoff {cutoff}. | Set cutoff to a value inside the range of the running variable. |
 | `WINDOW_OBSERVATIONS_INSUFFICIENT` | `side` (str)<br>`option` (str)<br>`n_obs` (int)<br>`min_obs` (int) | The {side} side of the cutoff has {n_obs} observations within {option}, and at least {min_obs} are needed. | Increase {option}. |
 | `WINDOW_DISTINCT_VALUES_INSUFFICIENT` | `side` (str)<br>`option` (str)<br>`n_unique` (int)<br>`min_unique` (int) | The {side} side of the cutoff has {n_unique} distinct values of the running variable within {option}, and at least {min_unique} are needed. | Increase {option}. |
+| `WINDOW_CLUSTER_COUNT_TOO_SMALL` | `side` (str)<br>`option` (str)<br>`n_clusters` (int)<br>`min_clusters` (int) | The {side} side of the cutoff has {n_clusters} cluster(s) within {option}, and at least {min_clusters} are needed. | Increase {option}, or use a cluster column with more distinct values. |
 
 ### ComputationError
 
@@ -221,6 +222,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `PROPENSITY_SCORE_NOT_CONVERGED` | `cohort` (str)<br>`time` (str)<br>`n_iter` (int) | The propensity score model for cohort '{cohort}' at time '{time}' did not converge after {n_iter} iteration(s). | Remove covariates that almost separate the treated units from the control units. |
 | `WINDOW_VALUES_NEARLY_TIED` | `side` (str)<br>`option` (str) | The values of the running variable within {option} on the {side} side of the cutoff are too close to each other to fit the local polynomial. | Increase {option}. |
 | `BANDWIDTH_SELECTION_FAILED` | `side` (str)<br>`n_obs` (int)<br>`n_unique` (int) | The bandwidths cannot be selected: a fit on the {side} side of the cutoff cannot be estimated from {n_obs} observation(s) with {n_unique} distinct value(s) of the running variable. | Set bandwidth and bias_bandwidth. |
+| `BANDWIDTH_SELECTION_CLUSTER_COUNT_TOO_SMALL` | `side` (str)<br>`n_clusters` (int)<br>`min_clusters` (int) | The bandwidths cannot be selected: the {side} side of the cutoff has {n_clusters} cluster(s) within a window of the selection, and at least {min_clusters} are needed. | Set bandwidth and bias_bandwidth, or use a cluster column with more distinct values. |
 
 ### Stages
 

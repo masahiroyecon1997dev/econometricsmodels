@@ -148,7 +148,7 @@ pub(super) fn sparse_data(ties: usize) -> Data {
 }
 
 /// 推定の指定。既定は閾値0.1・幅0.4と0.6・局所線形・三角カーネル・`nn`。
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct Settings {
     pub(super) cutoff: f64,
     pub(super) treated_side: TreatedSide,

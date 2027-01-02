@@ -153,6 +153,8 @@ pub enum ErrorCode {
     WindowDistinctValuesInsufficient,
     WindowValuesNearlyTied,
     BandwidthSelectionFailed,
+    WindowClusterCountTooSmall,
+    BandwidthSelectionClusterCountTooSmall,
 }
 
 impl ErrorCode {
@@ -297,6 +299,8 @@ impl ErrorCode {
         Self::WindowDistinctValuesInsufficient,
         Self::WindowValuesNearlyTied,
         Self::BandwidthSelectionFailed,
+        Self::WindowClusterCountTooSmall,
+        Self::BandwidthSelectionClusterCountTooSmall,
     ];
 
     /// 公開される識別子（例: `"COLUMN_NOT_FOUND"`）。
@@ -452,6 +456,10 @@ impl ErrorCode {
             Self::WindowDistinctValuesInsufficient => "WINDOW_DISTINCT_VALUES_INSUFFICIENT",
             Self::WindowValuesNearlyTied => "WINDOW_VALUES_NEARLY_TIED",
             Self::BandwidthSelectionFailed => "BANDWIDTH_SELECTION_FAILED",
+            Self::WindowClusterCountTooSmall => "WINDOW_CLUSTER_COUNT_TOO_SMALL",
+            Self::BandwidthSelectionClusterCountTooSmall => {
+                "BANDWIDTH_SELECTION_CLUSTER_COUNT_TOO_SMALL"
+            }
         }
     }
 
@@ -4090,6 +4098,61 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"The bandwidths cannot be selected: a fit on the {side} side of the cutoff cannot be estimated from {n_obs} observation(s) with {n_unique} distinct value(s) of the running variable."#,
         hint: Some(r#"Set bandwidth and bias_bandwidth."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::WindowClusterCountTooSmall,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "side",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "option",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_clusters",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "min_clusters",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The {side} side of the cutoff has {n_clusters} cluster(s) within {option}, and at least {min_clusters} are needed."#,
+        hint: Some(r#"Increase {option}, or use a cluster column with more distinct values."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::BandwidthSelectionClusterCountTooSmall,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "side",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_clusters",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "min_clusters",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The bandwidths cannot be selected: the {side} side of the cutoff has {n_clusters} cluster(s) within a window of the selection, and at least {min_clusters} are needed."#,
+        hint: Some(
+            r#"Set bandwidth and bias_bandwidth, or use a cluster column with more distinct values."#,
+        ),
         stage_allowed: false,
     },
 ];

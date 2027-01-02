@@ -1,6 +1,7 @@
 //! RDDの指定（カーネル・次数・分散・処置される側・帯域幅）。
 
 use crate::causal::common::CausalError;
+use crate::shared::group_codes::GroupCodes;
 
 /// カーネル。`u = (x - c) / h`に対する重み。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +48,7 @@ impl PolynomialOrder {
 }
 
 /// 分散の推定量。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CovType {
     /// 最近傍法（近傍の数は[`NN_MATCHES`]）。
     Nn,
@@ -55,6 +56,23 @@ pub enum CovType {
     Hc1,
     Hc2,
     Hc3,
+    /// クラスターロバスト（CR1）。片側ごと・行ごとに、その行が使う窓の観測だけでクラスターを数え、
+    /// `G/(G-1) * (n-1)/(n-k)`で補正する。閾値をまたぐクラスターも、左右は独立に扱う。
+    Cluster {
+        /// 行ごとのクラスターのコード（入力の行と対応する長さ`n`）。`None`は
+        /// `CommonError::MissingClusterColumn`になる。
+        groups: Option<GroupCodes>,
+    },
+}
+
+impl CovType {
+    /// `Cluster`のグループ（それ以外、または`groups=None`は`None`）。
+    pub(super) fn cluster_groups(&self) -> Option<&GroupCodes> {
+        match self {
+            Self::Cluster { groups } => groups.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 /// `CovType::Nn`の近傍の数（同じ距離の観測があれば、これより多くなる）。

@@ -27,7 +27,7 @@ fn the_result_keeps_the_settings() {
     assert_eq!(result.bandwidths().bias_bandwidth(), 0.6);
     assert_eq!(result.polynomial_order(), PolynomialOrder::Linear);
     assert_eq!(result.kernel(), Kernel::Uniform);
-    assert_eq!(result.cov_type(), CovType::Nn);
+    assert_eq!(result.cov_type(), &CovType::Nn);
     assert_eq!(result.confidence_level(), 0.9);
 
     let row = result.robust();
@@ -42,7 +42,7 @@ fn equal_bandwidths_make_the_correction_a_local_quadratic_fit() {
         bias_bandwidth: 0.4,
         ..Settings::default()
     };
-    let linear = fit(&data(), equal).unwrap();
+    let linear = fit(&data(), equal.clone()).unwrap();
     let quadratic = fit(
         &data(),
         Settings {
@@ -65,11 +65,11 @@ fn shifting_and_rescaling_the_outcome_does_not_change_the_inference() {
     };
     for cov_type in COV_TYPES {
         let settings = Settings {
-            cov_type,
+            cov_type: cov_type.clone(),
             ..Settings::default()
         };
         let (a, b) = (
-            fit(&base, settings).unwrap(),
+            fit(&base, settings.clone()).unwrap(),
             fit(&moved, settings).unwrap(),
         );
         for (a, b) in [
@@ -147,10 +147,10 @@ fn an_observation_only_in_the_bias_window_leaves_the_conventional_row_unchanged(
         moved.y[far] = value;
         for cov_type in [CovType::Hc0, CovType::Hc1, CovType::Hc2, CovType::Hc3] {
             let settings = Settings {
-                cov_type,
+                cov_type: cov_type.clone(),
                 ..Settings::default()
             };
-            let original = fit(&base, settings).unwrap();
+            let original = fit(&base, settings.clone()).unwrap();
             let result = fit(&moved, settings).unwrap();
             assert_eq!(
                 result.conventional(),

@@ -288,6 +288,33 @@ impl GroupCodes {
         }
     }
 
+    /// `rows`の行だけを取り出し、`rows`に現れないグループを詰めた、キー無しのコード
+    /// （コードの順序は保つ）。窓の中のクラスターのように、部分標本のグループ数が要る場合に使う。
+    pub(crate) fn compact_rows(&self, rows: impl IntoIterator<Item = usize>) -> Self {
+        let mut codes: Vec<usize> = rows.into_iter().map(|row| self.codes[row]).collect();
+        let mut present = vec![0_usize; self.n_groups()];
+        for &code in &codes {
+            present[code] += 1;
+        }
+        // 元のコード順に、現れるグループだけへ0から番号を振る。
+        let mut rank = vec![0_usize; present.len()];
+        let mut counts = Vec::new();
+        for (code, &count) in present.iter().enumerate() {
+            if count > 0 {
+                rank[code] = counts.len();
+                counts.push(count);
+            }
+        }
+        for code in &mut codes {
+            *code = rank[*code];
+        }
+        Self {
+            codes,
+            counts,
+            keys: None,
+        }
+    }
+
     /// 各行のグループコード（長さ`n`）。
     pub(crate) fn codes(&self) -> &[usize] {
         &self.codes
@@ -579,6 +606,22 @@ mod tests {
             .map(<[usize]>::to_vec)
             .collect();
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn compact_rows_drops_the_absent_groups_and_keeps_the_code_order() {
+        let labels: Vec<String> = ["c", "a", "b", "a", "c", "d"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let codes = GroupCodes::from_labels(&labels);
+
+        let subset = codes.compact_rows([4, 5, 0, 2]);
+
+        // 元のコードは`a, b, c, d` = 0..4。`a`が落ち、`b, c, d`が0..3になる。
+        assert_eq!(subset.codes(), [1, 2, 1, 0]);
+        assert_eq!(subset.counts(), [1, 2, 1]);
+        assert_eq!(codes.compact_rows([]).n_groups(), 0);
     }
 
     #[test]

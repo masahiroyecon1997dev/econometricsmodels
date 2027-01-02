@@ -198,6 +198,23 @@ pub enum CausalError {
         n_obs: usize,
         n_unique: usize,
     },
+
+    /// 片側の帯域幅（`option`）の窓のクラスターが、当てはめの係数の数以下。
+    #[error("{}", self.catalog_message())]
+    WindowClusterCountTooSmall {
+        side: &'static str,
+        option: &'static str,
+        n_clusters: usize,
+        min_clusters: usize,
+    },
+
+    /// 帯域幅の自動選択で、途中の当てはめか選んだ幅の窓のクラスターが足りない。
+    #[error("{}", self.catalog_message())]
+    BandwidthSelectionClusterCountTooSmall {
+        side: &'static str,
+        n_clusters: usize,
+        min_clusters: usize,
+    },
 }
 
 /// 列の特定（`column`・`argument`・`data_argument`）を持つ`ErrorReport`。
@@ -408,6 +425,24 @@ impl CausalError {
                     .param("side", *side)
                     .param("option", *option)
             }
+            Self::WindowClusterCountTooSmall {
+                side,
+                option,
+                n_clusters,
+                min_clusters,
+            } => ErrorReport::new(ErrorCode::WindowClusterCountTooSmall)
+                .param("side", *side)
+                .param("option", *option)
+                .param("n_clusters", *n_clusters)
+                .param("min_clusters", *min_clusters),
+            Self::BandwidthSelectionClusterCountTooSmall {
+                side,
+                n_clusters,
+                min_clusters,
+            } => ErrorReport::new(ErrorCode::BandwidthSelectionClusterCountTooSmall)
+                .param("side", *side)
+                .param("n_clusters", *n_clusters)
+                .param("min_clusters", *min_clusters),
         }
     }
 }
@@ -783,6 +818,25 @@ mod tests {
                 },
                 ErrorCode::BandwidthSelectionFailed,
                 "on the right side of the cutoff cannot be estimated from 5 observation",
+            ),
+            (
+                CausalError::WindowClusterCountTooSmall {
+                    side: "left",
+                    option: "bias_bandwidth",
+                    n_clusters: 3,
+                    min_clusters: 4,
+                },
+                ErrorCode::WindowClusterCountTooSmall,
+                "has 3 cluster(s) within bias_bandwidth, and at least 4 are needed",
+            ),
+            (
+                CausalError::BandwidthSelectionClusterCountTooSmall {
+                    side: "right",
+                    n_clusters: 1,
+                    min_clusters: 2,
+                },
+                ErrorCode::BandwidthSelectionClusterCountTooSmall,
+                "the right side of the cutoff has 1 cluster(s)",
             ),
         ];
         for (error, code, text) in cases {

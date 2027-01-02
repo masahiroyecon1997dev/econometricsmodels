@@ -4,6 +4,15 @@ use proptest::prelude::*;
 
 use crate::causal::rdd::test_support::{Data, Settings, fit};
 use crate::causal::rdd::{CovType, RddEstimator};
+use crate::shared::group_codes::GroupCodes;
+
+/// `order`の順に並べたクラスターのコード（行を並べ替えるとクラスターも一緒に動く）。
+fn clusters(order: impl IntoIterator<Item = usize>) -> CovType {
+    let labels: Vec<String> = order.into_iter().map(|i| (i % 27).to_string()).collect();
+    CovType::Cluster {
+        groups: Some(GroupCodes::from_labels_without_keys(&labels)),
+    }
+}
 
 /// 左右に40行ずつ、同じ値を含む`running`と`y`。最後は帯域幅を自動選択するか。
 ///
@@ -17,6 +26,7 @@ fn case() -> impl Strategy<Value = (Data, Vec<usize>, CovType, bool)> {
         CovType::Hc1,
         CovType::Hc2,
         CovType::Hc3,
+        clusters(0..81),
     ]);
     let order = Just((0..81).collect::<Vec<usize>>()).prop_shuffle();
     (side(), side(), order, cov_type, any::<bool>()).prop_map(
@@ -67,9 +77,13 @@ proptest! {
             y: order.iter().map(|&i| data.y[i]).collect(),
             running: order.iter().map(|&i| data.running[i]).collect(),
         };
+        let shuffled_cov_type = match &cov_type {
+            CovType::Cluster { .. } => clusters(order.iter().copied()),
+            other => other.clone(),
+        };
         let original = fit(&data, settings(cov_type, automatic));
         prop_assume!(original.is_ok());
-        let other = fit(&shuffled, settings(cov_type, automatic)).unwrap();
+        let other = fit(&shuffled, settings(shuffled_cov_type, automatic)).unwrap();
         assert_same(&original.unwrap(), &other, 1.0)?;
     }
 
@@ -84,9 +98,9 @@ proptest! {
             y: data.y.clone(),
             running: data.running.iter().map(|x| scale * (x + shift)).collect(),
         };
+        let base = settings(cov_type.clone(), automatic);
         let original = fit(&data, settings(cov_type, automatic));
         prop_assume!(original.is_ok());
-        let base = settings(cov_type, automatic);
         let other = fit(&moved, Settings {
             cutoff: scale * shift,
             bandwidth: scale * base.bandwidth,
@@ -106,7 +120,7 @@ proptest! {
             y: data.y.iter().map(|y| scale * (y + shift)).collect(),
             running: data.running.clone(),
         };
-        let original = fit(&data, settings(cov_type, automatic));
+        let original = fit(&data, settings(cov_type.clone(), automatic));
         prop_assume!(original.is_ok());
         let other = fit(&moved, settings(cov_type, automatic)).unwrap();
         assert_same(&original.unwrap(), &other, scale)?;

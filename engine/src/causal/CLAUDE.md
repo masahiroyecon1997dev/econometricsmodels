@@ -46,5 +46,7 @@
 - **経験則の四分位範囲はRの2型の分位点**: 標準偏差より小さいときだけ効くので、正規・一様に近いデータの照合では違いが見えない。回帰ガード: `a_skewed_running_variable_uses_the_interquartile_range_as_rdrobust_does`。
 - **全体の当てはめの幅と、同じ値が多いときの下限は`1 + sqrt(ε)`倍に広げる**: 端の観測の重みが0になり、相対1e-8を超えてずれる。回帰ガード: `heavy_mass_points_widen_the_preliminary_windows_as_rdrobust_does`。
 - **帯域幅の選択の途中の当てはめに、条件数の上限（`new_checked`）を課さない（`PolynomialFit::preliminary`）**: `running`に外れ値があると全体の当てはめが上限を超え、`rdrobust`が値を返すデータでエラーになる。回帰ガード: `an_outlier_in_the_running_variable_matches_rdrobust`。
+- **クラスター数`G`は行ごと・片側ごとの窓で数える（データ全体の数や片側全体の数にしない）**: `rdrobust`と補正が合わない。回帰ガード: `cluster_variances_match_rdrobust`。
+- **クラスターの丸め誤差の尺度は、クラスター内の`|ω|`を足してから2乗する**: `Σω²`では、行が多いと数学的に0の分散をすり抜け、p値0を黙って返す。回帰ガード: `clusters_that_repeat_the_same_observations_give_no_inference`。
 - **選んだ幅の窓が足りないときは、手動指定の窓のエラーにしない**: `hint`の「幅を広げる」に従うと、片方だけの指定で別のエラーになる。回帰ガード: `a_selected_bandwidth_narrower_than_a_gap_is_a_selection_failure`。
 

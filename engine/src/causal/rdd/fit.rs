@@ -2,10 +2,11 @@
 
 use crate::causal::common::CausalError;
 use crate::shared::covariance::unit_leverage_rows;
-use crate::shared::error::CommonError;
+use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::inference::{compute_inference_stat, critical_value};
 use crate::shared::normal::StandardNormal;
 use crate::shared::parallelism::ensure_serial;
+use crate::shared::validation::validate_cluster_groups;
 
 use super::bandwidth::select_mserd;
 use super::input::RddInput;
@@ -13,7 +14,7 @@ use super::local_fit::{SideFit, SideRow, fit_side};
 use super::options::{
     BandwidthMethod, Bandwidths, BySide, CovType, Kernel, PolynomialOrder, Side, TreatedSide,
 };
-use super::variance::side_variance;
+use super::variance::{is_rounding_noise, side_variance};
 use super::{RddEstimator, RddRow};
 
 /// [`RddEstimator::fit`]の本体。
@@ -29,11 +30,24 @@ pub(super) fn fit_rdd(
     if !(confidence_level > 0.0 && confidence_level < 1.0) {
         return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
     }
+    let n_clusters = match &cov_type {
+        CovType::Cluster { groups } => {
+            let groups = groups.as_ref().ok_or(CommonError::MissingClusterColumn {
+                setting: ClusterSetting::CovType,
+            })?;
+            Some(validate_cluster_groups(
+                groups,
+                input.n_obs(),
+                ClusterSetting::CovType,
+            )?)
+        }
+        _ => None,
+    };
 
     let (bandwidths, bandwidth_method) = match bandwidths {
         Some(bandwidths) => (bandwidths, BandwidthMethod::Manual),
         None => (
-            select_mserd(input, order, kernel, cov_type)?,
+            select_mserd(input, order, kernel, &cov_type)?,
             BandwidthMethod::Mserd,
         ),
     };
@@ -46,7 +60,7 @@ pub(super) fn fit_rdd(
             bandwidths,
             order,
             kernel,
-            cov_type,
+            &cov_type,
         )
     };
     let left = fit(&input.sides.left, Side::Left)?;
@@ -67,8 +81,8 @@ pub(super) fn fit_rdd(
             TreatedSide::Above => above_minus_below,
             TreatedSide::Below => -above_minus_below,
         };
-        let std_error = (side_variance(l, cov_type)? + side_variance(r, cov_type)?).sqrt();
-        if is_rounding_noise(std_error, [l, r]) {
+        let std_error = (side_variance(l, &cov_type)? + side_variance(r, &cov_type)?).sqrt();
+        if is_rounding_noise(std_error, &[l, r]) {
             return Err(CommonError::PerfectFit.into());
         }
         Ok(RddRow {
@@ -98,6 +112,11 @@ pub(super) fn fit_rdd(
             left: sides.left.n_unique(),
             right: sides.right.n_unique(),
         },
+        n_clusters,
+        n_effective_clusters: left
+            .n_effective_clusters
+            .zip(right.n_effective_clusters)
+            .map(|(left, right)| BySide { left, right }),
         polynomial_order: order,
         kernel,
         cov_type,
@@ -106,19 +125,6 @@ pub(super) fn fit_rdd(
         confidence_level,
         dep_var_name: input.names.y.clone(),
     })
-}
-
-/// 標準誤差が丸め誤差の大きさしかないか。残差が0でない観測があっても、その重み`ω_i`が丸め誤差なら
-/// 標準誤差は丸め誤差になるので、残差だけを見る判定（[`SideRow::perfect_fit`]）では見つからない。
-/// 尺度は、`y`の丸め誤差が重み`ω`を通って標準誤差に入る大きさ。
-fn is_rounding_noise(std_error: f64, rows: [&SideRow; 2]) -> bool {
-    let y_spread = rows[0].y_spread.max(rows[1].y_spread);
-    let squared_weights: f64 = rows
-        .iter()
-        .flat_map(|row| &row.influence)
-        .map(|w| w * w)
-        .sum();
-    std_error <= 64.0 * f64::EPSILON * squared_weights.sqrt() * y_spread
 }
 
 /// てこ比が1の観測があれば、両側を合わせた数と最初の行（入力の行番号）で報告する。

@@ -131,12 +131,12 @@ fn an_outcome_without_noise_around_the_fit_is_a_perfect_fit() {
         CovType::Hc3,
     ] {
         let settings = Settings {
-            cov_type,
+            cov_type: cov_type.clone(),
             ..Settings::default()
         };
         assert!(
             matches!(
-                fit(&step, settings),
+                fit(&step, settings.clone()),
                 Err(CausalError::Common(CommonError::PerfectFit))
             ),
             "{cov_type:?}"
@@ -281,7 +281,7 @@ fn a_local_quadratic_needs_larger_windows() {
         ..settings()
     };
     let five = [-1.0, -2.0, -3.0, -4.0, -5.0];
-    let result = fit(&sides(&five[..3], &five_positive()), quadratic);
+    let result = fit(&sides(&five[..3], &five_positive()), quadratic.clone());
     assert!(matches!(
         result,
         Err(CausalError::WindowObservationsInsufficient {
@@ -291,7 +291,7 @@ fn a_local_quadratic_needs_larger_windows() {
             ..
         })
     ));
-    let result = fit(&sides(&five[..4], &five_positive()), quadratic);
+    let result = fit(&sides(&five[..4], &five_positive()), quadratic.clone());
     assert!(matches!(
         result,
         Err(CausalError::WindowObservationsInsufficient {
@@ -436,7 +436,7 @@ fn the_selection_reports_an_outcome_without_noise_as_a_perfect_fit() {
             &data,
             Settings {
                 automatic: true,
-                cov_type,
+                cov_type: cov_type.clone(),
                 ..Settings::default()
             },
         );

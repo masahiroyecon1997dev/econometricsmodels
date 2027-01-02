@@ -9,6 +9,7 @@ use faer::Mat;
 
 use crate::causal::common::CausalError;
 use crate::shared::goodness_of_fit::{is_perfect_fit, total_sum_of_squares};
+use crate::shared::group_codes::GroupCodes;
 use crate::shared::linear_algebra::{checked_col_piv_qr, forward_substitute};
 use crate::shared::orthonormal::OrthonormalDesign;
 
@@ -35,6 +36,17 @@ pub(super) struct SideRow {
     pub(super) perfect_fit: bool,
     /// この行が使う観測の`|y - level|`の最大（標準誤差の丸め誤差の尺度）。
     pub(super) y_spread: f64,
+    /// 分散に使う観測のクラスター（`Cluster`以外は`None`）。
+    pub(super) clusters: Option<RowClusters>,
+}
+
+/// 1つの行が使う観測のクラスター。
+#[derive(Debug)]
+pub(super) struct RowClusters {
+    /// 分散に使う観測の、窓の中の位置。
+    pub(super) members: Vec<usize>,
+    /// `members`の順の、クラスターのコード（この行が使う観測に現れるクラスターだけを詰めた番号）。
+    pub(super) groups: GroupCodes,
 }
 
 /// 片側の当てはめ。
@@ -46,6 +58,8 @@ pub(super) struct SideFit {
     pub(super) rows: Vec<usize>,
     /// `h`の重みが正の観測の数。
     pub(super) n_effective: usize,
+    /// `h`の重みが正の観測に現れるクラスターの数（`Cluster`以外は`None`）。
+    pub(super) n_effective_clusters: Option<usize>,
     pub(super) conventional: SideRow,
     pub(super) robust: SideRow,
 }
@@ -192,7 +206,8 @@ fn is_perfect(residuals: &[f64], y: &[f64], used: &[bool], n_params: usize) -> b
 }
 
 /// `y`の線形結合の重み`influence`を持つ量について、分散に要るものを集める。残差は`fit`のもの
-/// （`nn`を渡せばその残差）で、`used`の観測だけが持つ。
+/// （`nn`を渡せばその残差）で、`used`の観測だけが持つ。`clusters`は、全体のクラスターと、窓の
+/// 観測の入力の行番号。
 pub(super) fn build_row(
     fit: &PolynomialFit,
     scaled: &[f64],
@@ -200,6 +215,7 @@ pub(super) fn build_row(
     nn: Option<&[f64]>,
     influence: Vec<f64>,
     used: &[bool],
+    clusters: Option<(&GroupCodes, &[usize])>,
 ) -> SideRow {
     let len = y.len();
     let (residuals, leverage) = match nn {
@@ -215,6 +231,11 @@ pub(super) fn build_row(
         .map(|(e, &u)| if u { e } else { 0.0 })
         .collect();
     let n_params = fit.coefficients.len();
+    let clusters = clusters.map(|(groups, rows)| {
+        let members: Vec<usize> = (0..len).filter(|&i| used[i]).collect();
+        let groups = groups.compact_rows(members.iter().map(|&i| rows[i]));
+        RowClusters { members, groups }
+    });
     SideRow {
         intercept: influence.iter().zip(y).map(|(w, v)| w * v).sum(),
         perfect_fit: is_perfect(&residuals, y, used, n_params),
@@ -226,6 +247,23 @@ pub(super) fn build_row(
         residuals,
         leverage,
         n_params,
+        clusters,
+    }
+}
+
+/// 行のクラスターが、当てはめの係数の数より多いことを調べる（観測と同じく、係数より1つ多く
+/// 要る）。係数の数以下では、係数の共分散行列が特異になり、標準誤差が大きく過小になりうる。
+fn check_clusters(row: &SideRow, side: Side, option: &'static str) -> Result<(), CausalError> {
+    match &row.clusters {
+        Some(clusters) if clusters.groups.n_groups() <= row.n_params => {
+            Err(CausalError::WindowClusterCountTooSmall {
+                side: side.as_str(),
+                option,
+                n_clusters: clusters.groups.n_groups(),
+                min_clusters: row.n_params + 1,
+            })
+        }
+        _ => Ok(()),
     }
 }
 
@@ -237,7 +275,7 @@ pub(super) fn fit_side(
     bandwidths: Bandwidths,
     order: PolynomialOrder,
     kernel: Kernel,
-    cov_type: CovType,
+    cov_type: &CovType,
 ) -> Result<SideFit, CausalError> {
     let (h, b) = (bandwidths.bandwidth(), bandwidths.bias_bandwidth());
     let (p, q) = (order.degree(), order.degree() + 1);
@@ -290,15 +328,39 @@ pub(super) fn fit_side(
 
     let in_main: Vec<bool> = weights_h.iter().map(|&w| w > 0.0).collect();
     let all = vec![true; len];
-    let nn = (cov_type == CovType::Nn).then(|| nn_residuals(&running, &y));
+    let nn = matches!(cov_type, CovType::Nn).then(|| nn_residuals(&running, &y));
     let nn = nn.as_deref();
-    let conventional = build_row(&main, &scaled_h, &y, nn, conventional_influence, &in_main);
-    let robust = build_row(&pilot, &scaled_b, &y, nn, robust_influence, &all);
+    let rows: Vec<usize> = window.iter().map(|&i| data.rows[i]).collect();
+    let clusters = cov_type
+        .cluster_groups()
+        .map(|groups| (groups, rows.as_slice()));
+    let conventional = build_row(
+        &main,
+        &scaled_h,
+        &y,
+        nn,
+        conventional_influence,
+        &in_main,
+        clusters,
+    );
+    let robust = build_row(&pilot, &scaled_b, &y, nn, robust_influence, &all, clusters);
+    check_clusters(&conventional, side, "bandwidth")?;
+    // ロバスト行の窓は2つの窓の和なので、広いほうの幅を案内する。
+    check_clusters(
+        &robust,
+        side,
+        if b >= h {
+            "bias_bandwidth"
+        } else {
+            "bandwidth"
+        },
+    )?;
 
     Ok(SideFit {
         level,
-        rows: window.iter().map(|&i| data.rows[i]).collect(),
+        rows,
         n_effective: in_main.iter().filter(|&&u| u).count(),
+        n_effective_clusters: conventional.clusters.as_ref().map(|c| c.groups.n_groups()),
         conventional,
         robust,
     })

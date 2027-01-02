@@ -43,7 +43,10 @@ RDD(data, y="y", running="score", cutoff=60.0,
 - `bandwidth`・`bias_bandwidth`・`n_obs_by_side`・`n_effective`・`n_unique`は左右別の`dict`。`"left"`は閾値より
   下、`"right"`は上で、`treated_side`で入れ替えない。`bandwidth_method`は`"mserd"`か`"manual"`。
 - ほかに`dep_var_name`・`cutoff`・`treated_side`・`n_obs`・`polynomial_order`・`kernel`・`cov_type`・
-  `n_clusters`・`cluster_used`を持つ。`residuals`・`predict()`・`augment()`・R²は持たない。
+  `n_clusters`・`n_effective_clusters`・`cluster_used`を持つ。`residuals`・`predict()`・`augment()`・R²は
+  持たない。
+- `n_clusters`はデータ全体のクラスター数（他の手法と同じ意味の`int`）。`n_effective_clusters`は`h`の窓の中の
+  数（`n_effective`と同じ窓）で、左右別の`dict`。クラスターを指定しなければどちらも`None`。
 
 ## 3. 帯域幅・次数・カーネル
 
@@ -64,6 +67,11 @@ RDD(data, y="y", running="score", cutoff=60.0,
 | `"cluster"` | `cluster`が必須。`rdrobust`の`cr1`に合わせる |
 
 `"classical"`は持たない。閾値の前後で同じ分散を仮定する理由がなく、`rdrobust`にもない。
+
+`"cluster"`は、クラスター数`G`と観測数`n`を**行ごと・片側ごとの窓**で数え、`G/(G-1) * (n-1)/(n-k)`で
+補正する。通常の行は`h`の窓、ロバスト行は`h`と`b`の窓の和。閾値をまたぐクラスターも左右は独立に扱う
+（またいだ分の相関は無視される）。公開ドキュメントに、この扱いと、クラスターが少ないと係数の数を超えて
+いても標準誤差が過小になることを書く。
 
 ## 5. 同じ値が多い`running`（mass points）
 
@@ -104,6 +112,12 @@ RDD(data, y="y", running="score", cutoff=60.0,
 - `treated`が0/1でない
 - fuzzyで、第1段階の段差が丸め誤差の範囲で0（推定量が定義できない）
 - `bandwidth`・`bias_bandwidth`が0以下
+- `cluster`で、窓の片側のクラスターが当てはめの係数の数以下（通常の行は次数+2個、ロバスト行は次数+3個
+  以上が要る）。係数の数以下では共分散行列が特異で、`running`の値をクラスターにして値の数が係数の数と
+  同じだと分散が0になる。`rdrobust`は1個なら`NaN`、`p + 1`個以下なら警告して値を返す
+- `cluster`で、帯域幅の自動選択の途中の当てはめの窓のクラスターが片側で2個未満。次数が高いので、上の
+  規則は課さない（課すと局所線形でも片側6個以上が要る）
+- 標準誤差が丸め誤差の範囲で0（`PerfectFit`）。クラスターの中でスコアが打ち消し合う場合を含む
 
 第1段階が弱い場合の診断は初版にない。
 
@@ -194,6 +208,9 @@ R = 3 Σ_side const_side² Var(β_(o+1))      （正則化項）
 ### その他
 
 - `rdrobust`の`cluster`指定時は`cr1`〜`cr3`だけで、`nn`・`hc0`を渡すと`cr1`に置き換わる。
+- `cr1`の値は、帯域幅の指定・自動選択とも、4章の数え方で相対1e-8以内に一致する（自動選択の途中の
+  当てはめも、各当てはめの窓でクラスターを数える。経験則の幅`c`はクラスターに依らない）。
+- `rdrobust`の`n_clust`は左右別の、帯域幅に依らない片側全体のクラスター数。
 - Python版は、sharp・fuzzy・各カーネル・`p=2`・各分散・同じ値のあるデータでR版と相対1e-10以内で一致した。
 - Python版は、依存の追加を性能比較を作るときに行う。依存に`plotnine`・`matplotlib`（`pillow`を含む）が入る。
   追加するときは、版の照合テスト（`tests/cross_method/test_reference_versions.py`）が名前だけで照合するので、

@@ -42,6 +42,8 @@ pub struct RddEstimator {
     n_obs_by_side: BySide<usize>,
     n_effective: BySide<usize>,
     n_unique: BySide<usize>,
+    n_clusters: Option<usize>,
+    n_effective_clusters: Option<BySide<usize>>,
     polynomial_order: PolynomialOrder,
     kernel: Kernel,
     cov_type: CovType,
@@ -60,6 +62,9 @@ impl RddEstimator {
     /// - ある側の窓で、観測が当てはめの係数の数+1に満たない、または異なる値が係数の数に足りない
     /// - ある側の窓の`running`の値が互いに近すぎて、当てはめられない
     /// - `Hc2`・`Hc3`で、てこ比が1の観測がある
+    /// - `Cluster`で、クラスターのコードが無い、行数が合わない、またはクラスターが2つ未満
+    /// - `Cluster`で、ある側の窓のクラスターが当てはめの係数の数以下（自動選択の途中の当てはめは
+    ///   2つ未満）
     /// - ある行の残差が両側とも丸め誤差の範囲で0、または標準誤差が丸め誤差の範囲で0
     pub fn fit(
         input: &RddInput,
@@ -114,6 +119,17 @@ impl RddEstimator {
         self.n_unique
     }
 
+    /// データ全体のクラスター数。`CovType::Cluster`以外は`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
+    }
+
+    /// `h`の窓の中で、カーネルの重みが正の観測に現れるクラスターの数。`CovType::Cluster`以外は
+    /// `None`。
+    pub fn n_effective_clusters(&self) -> Option<BySide<usize>> {
+        self.n_effective_clusters
+    }
+
     /// 観測数。
     pub fn n_obs(&self) -> usize {
         self.n_obs_by_side.left + self.n_obs_by_side.right
@@ -127,8 +143,8 @@ impl RddEstimator {
         self.kernel
     }
 
-    pub fn cov_type(&self) -> CovType {
-        self.cov_type
+    pub fn cov_type(&self) -> &CovType {
+        &self.cov_type
     }
 
     pub fn cutoff(&self) -> f64 {

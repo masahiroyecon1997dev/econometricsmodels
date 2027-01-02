@@ -137,3 +137,5 @@ WINDOW_OBSERVATIONS_INSUFFICIENT [Validation]: The abc side of the cutoff has 3 
 WINDOW_DISTINCT_VALUES_INSUFFICIENT [Validation]: The abc side of the cutoff has 3 distinct values of the running variable within abc, and at least 3 are needed. Increase abc.
 WINDOW_VALUES_NEARLY_TIED [Computation]: The values of the running variable within abc on the abc side of the cutoff are too close to each other to fit the local polynomial. Increase abc.
 BANDWIDTH_SELECTION_FAILED [Computation]: The bandwidths cannot be selected: a fit on the abc side of the cutoff cannot be estimated from 3 observation(s) with 3 distinct value(s) of the running variable. Set bandwidth and bias_bandwidth.
+WINDOW_CLUSTER_COUNT_TOO_SMALL [Validation]: The abc side of the cutoff has 3 cluster(s) within abc, and at least 3 are needed. Increase abc, or use a cluster column with more distinct values.
+BANDWIDTH_SELECTION_CLUSTER_COUNT_TOO_SMALL [Computation]: The bandwidths cannot be selected: the abc side of the cutoff has 3 cluster(s) within a window of the selection, and at least 3 are needed. Set bandwidth and bias_bandwidth, or use a cluster column with more distinct values.

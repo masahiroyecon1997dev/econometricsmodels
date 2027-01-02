@@ -86,7 +86,7 @@ pub(super) fn fit_fe_gmm<T>(
         effects,
         absorption,
         Some(confidence_level),
-        false,
+        matches!(cov_type, FeCovType::Hc2 | FeCovType::Hc3),
         false,
     )?;
 

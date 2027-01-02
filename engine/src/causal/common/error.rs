@@ -141,6 +141,55 @@ pub enum CausalError {
         n_coefficients: usize,
         n_units: usize,
     },
+
+    /// `bandwidth`・`bias_bandwidth`（`option`）が正の有限の値でない。
+    #[error("{}", self.catalog_message())]
+    BandwidthNotPositiveFinite { option: &'static str, value: f64 },
+
+    /// 2つの帯域幅の片方（`given`）だけが指定された。
+    #[error("{}", self.catalog_message())]
+    BandwidthPairIncomplete {
+        given: &'static str,
+        missing: &'static str,
+    },
+
+    /// `cutoff`が有限の値でない。
+    #[error("{}", self.catalog_message())]
+    CutoffNotFinite { value: f64 },
+
+    /// 閾値の片側（`side`は`left`か`right`）に観測がない。
+    #[error("{}", self.catalog_message())]
+    CutoffSideEmpty {
+        column: String,
+        side: &'static str,
+        cutoff: f64,
+    },
+
+    /// 片側の帯域幅（`option`）の窓の観測が、当てはめに足りない。
+    #[error("{}", self.catalog_message())]
+    WindowObservationsInsufficient {
+        side: &'static str,
+        option: &'static str,
+        n_obs: usize,
+        min_obs: usize,
+    },
+
+    /// 片側の帯域幅（`option`）の窓の`running`の異なる値が、当てはめに足りない。
+    #[error("{}", self.catalog_message())]
+    WindowDistinctValuesInsufficient {
+        side: &'static str,
+        option: &'static str,
+        n_unique: usize,
+        min_unique: usize,
+    },
+
+    /// 片側の帯域幅（`option`）の窓の`running`の値が互いに近すぎて、当てはめられない
+    /// （異なる値の数は足りる）。当てはめの分解で分かる。
+    #[error("{}", self.catalog_message())]
+    WindowValuesNearlyTied {
+        side: &'static str,
+        option: &'static str,
+    },
 }
 
 /// 列の特定（`column`・`argument`・`data_argument`）を持つ`ErrorReport`。
@@ -298,6 +347,51 @@ impl CausalError {
             } => ErrorReport::new(ErrorCode::PreTrendCovarianceSingular)
                 .param("n_coefficients", *n_coefficients)
                 .param("n_units", *n_units),
+            Self::BandwidthNotPositiveFinite { option, value } => {
+                ErrorReport::new(ErrorCode::BandwidthNotPositiveFinite)
+                    .param("option", *option)
+                    .param("value", *value)
+            }
+            Self::BandwidthPairIncomplete { given, missing } => {
+                ErrorReport::new(ErrorCode::BandwidthPairIncomplete)
+                    .param("given", *given)
+                    .param("missing", *missing)
+            }
+            Self::CutoffNotFinite { value } => {
+                ErrorReport::new(ErrorCode::CutoffNotFinite).param("value", *value)
+            }
+            Self::CutoffSideEmpty {
+                column,
+                side,
+                cutoff,
+            } => column_report(ErrorCode::CutoffSideEmpty, column, "running")
+                .param("side", *side)
+                .param("cutoff", *cutoff),
+            Self::WindowObservationsInsufficient {
+                side,
+                option,
+                n_obs,
+                min_obs,
+            } => ErrorReport::new(ErrorCode::WindowObservationsInsufficient)
+                .param("side", *side)
+                .param("option", *option)
+                .param("n_obs", *n_obs)
+                .param("min_obs", *min_obs),
+            Self::WindowDistinctValuesInsufficient {
+                side,
+                option,
+                n_unique,
+                min_unique,
+            } => ErrorReport::new(ErrorCode::WindowDistinctValuesInsufficient)
+                .param("side", *side)
+                .param("option", *option)
+                .param("n_unique", *n_unique)
+                .param("min_unique", *min_unique),
+            Self::WindowValuesNearlyTied { side, option } => {
+                ErrorReport::new(ErrorCode::WindowValuesNearlyTied)
+                    .param("side", *side)
+                    .param("option", *option)
+            }
         }
     }
 }
@@ -601,6 +695,75 @@ mod tests {
                 message.contains("cohort '2015' at time '2016'"),
                 "{message}"
             );
+        }
+    }
+
+    #[test]
+    fn rdd_variants_report_their_code_and_the_side() {
+        let cases = [
+            (
+                CausalError::BandwidthNotPositiveFinite {
+                    option: "bandwidth",
+                    value: 0.0,
+                },
+                ErrorCode::BandwidthNotPositiveFinite,
+                "bandwidth must be a positive finite number, got 0.",
+            ),
+            (
+                CausalError::BandwidthPairIncomplete {
+                    given: "bandwidth",
+                    missing: "bias_bandwidth",
+                },
+                ErrorCode::BandwidthPairIncomplete,
+                "bandwidth was set without bias_bandwidth",
+            ),
+            (
+                CausalError::CutoffNotFinite { value: f64::NAN },
+                ErrorCode::CutoffNotFinite,
+                "cutoff must be a finite number",
+            ),
+            (
+                CausalError::CutoffSideEmpty {
+                    column: "score".to_string(),
+                    side: "left",
+                    cutoff: 60.0,
+                },
+                ErrorCode::CutoffSideEmpty,
+                "Column 'score' (given as running) in data has no observation on the left side",
+            ),
+            (
+                CausalError::WindowObservationsInsufficient {
+                    side: "right",
+                    option: "bandwidth",
+                    n_obs: 2,
+                    min_obs: 3,
+                },
+                ErrorCode::WindowObservationsInsufficient,
+                "The right side of the cutoff has 2 observations within bandwidth",
+            ),
+            (
+                CausalError::WindowDistinctValuesInsufficient {
+                    side: "left",
+                    option: "bias_bandwidth",
+                    n_unique: 2,
+                    min_unique: 3,
+                },
+                ErrorCode::WindowDistinctValuesInsufficient,
+                "has 2 distinct values of the running variable within bias_bandwidth",
+            ),
+            (
+                CausalError::WindowValuesNearlyTied {
+                    side: "left",
+                    option: "bandwidth",
+                },
+                ErrorCode::WindowValuesNearlyTied,
+                "within bandwidth on the left side of the cutoff are too close",
+            ),
+        ];
+        for (error, code, text) in cases {
+            let report = error.report();
+            assert_eq!(report.code(), code);
+            assert!(report.message().contains(text), "{}", report.message());
         }
     }
 }

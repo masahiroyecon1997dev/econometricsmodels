@@ -1,0 +1,107 @@
+//! 乱数で作ったデータで成り立つべき不変条件。
+
+use proptest::prelude::*;
+
+use crate::causal::rdd::test_support::{Data, Settings, fit};
+use crate::causal::rdd::{CovType, RddEstimator};
+
+/// 左右に40行ずつ、同じ値を含む`running`と`y`。
+fn case() -> impl Strategy<Value = (Data, Vec<usize>, CovType)> {
+    let side = || prop::collection::vec((1u32..60, -1.0f64..1.0), 40);
+    let cov_type = prop::sample::select(vec![
+        CovType::Nn,
+        CovType::Hc0,
+        CovType::Hc1,
+        CovType::Hc2,
+        CovType::Hc3,
+    ]);
+    let order = Just((0..80).collect::<Vec<usize>>()).prop_shuffle();
+    (side(), side(), order, cov_type).prop_map(|(left, right, order, cov_type)| {
+        let (running, y) = left
+            .into_iter()
+            .map(|(step, e)| (-f64::from(step) / 100.0, e))
+            .chain(
+                right
+                    .into_iter()
+                    .map(|(step, e)| (f64::from(step) / 100.0, 1.0 + e)),
+            )
+            .unzip();
+        (Data { y, running }, order, cov_type)
+    })
+}
+
+/// 帯域幅は値の刻み（0.01）の上に置かない。ちょうど帯域幅の距離にある観測は、`running`の
+/// 表し方の丸めで窓に入るかが変わる。
+fn settings(cov_type: CovType) -> Settings {
+    Settings {
+        cutoff: 0.0,
+        bandwidth: 0.405,
+        bias_bandwidth: 0.605,
+        cov_type,
+        ..Settings::default()
+    }
+}
+
+fn assert_same(a: &RddEstimator, b: &RddEstimator, scale: f64) -> Result<(), TestCaseError> {
+    for (a, b) in [
+        (a.conventional(), b.conventional()),
+        (a.robust(), b.robust()),
+    ] {
+        prop_assert!((b.estimate - scale * a.estimate).abs() <= 1e-6 * (scale * a.std_error));
+        prop_assert!((b.std_error - scale * a.std_error).abs() <= 1e-6 * (scale * a.std_error));
+    }
+    Ok(())
+}
+
+proptest! {
+    #[test]
+    fn the_order_of_the_rows_does_not_matter((data, order, cov_type) in case()) {
+        let shuffled = Data {
+            y: order.iter().map(|&i| data.y[i]).collect(),
+            running: order.iter().map(|&i| data.running[i]).collect(),
+        };
+        let original = fit(&data, settings(cov_type));
+        prop_assume!(original.is_ok());
+        let other = fit(&shuffled, settings(cov_type)).unwrap();
+        assert_same(&original.unwrap(), &other, 1.0)?;
+    }
+
+    /// `running`の原点と単位を、閾値と帯域幅も合わせて変えても結果は同じ。
+    #[test]
+    fn the_units_of_the_running_variable_do_not_matter(
+        (data, _order, cov_type) in case(),
+        scale in prop::sample::select(vec![1e-6, 0.37, 1e6]),
+        shift in -50.0f64..50.0,
+    ) {
+        let moved = Data {
+            y: data.y.clone(),
+            running: data.running.iter().map(|x| scale * (x + shift)).collect(),
+        };
+        let original = fit(&data, settings(cov_type));
+        prop_assume!(original.is_ok());
+        let base = settings(cov_type);
+        let other = fit(&moved, Settings {
+            cutoff: scale * shift,
+            bandwidth: scale * base.bandwidth,
+            bias_bandwidth: scale * base.bias_bandwidth,
+            ..base
+        }).unwrap();
+        assert_same(&original.unwrap(), &other, 1.0)?;
+    }
+
+    #[test]
+    fn the_units_of_the_outcome_only_rescale_the_result(
+        (data, _order, cov_type) in case(),
+        scale in prop::sample::select(vec![1e-6, 3.0, 1e6]),
+        shift in -1e3f64..1e3,
+    ) {
+        let moved = Data {
+            y: data.y.iter().map(|y| scale * (y + shift)).collect(),
+            running: data.running.clone(),
+        };
+        let original = fit(&data, settings(cov_type));
+        prop_assume!(original.is_ok());
+        let other = fit(&moved, settings(cov_type)).unwrap();
+        assert_same(&original.unwrap(), &other, scale)?;
+    }
+}

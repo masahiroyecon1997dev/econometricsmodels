@@ -178,6 +178,12 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `TREATMENT_TIME_DTYPE_MISMATCH` | `column` (str)<br>`argument` (str)<br>`data_argument` (str)<br>`dtype` (str)<br>`time_column` (str)<br>`time_dtype` (str) | Column '{column}' (given as {argument}) in {data_argument} has dtype {dtype}, but the time column '{time_column}' has dtype {time_dtype}. These columns are compared, so they need the same dtype, including the time unit of a Datetime and the categories of an Enum. | Make the dtypes match, for example by casting one column. |
 | `RELATIVE_TIME_VALUES_UNSUPPORTED` | `column` (str)<br>`argument` (str)<br>`data_argument` (str)<br>`dtype` (str) | relative_time="values" counts time from the values of column '{column}' (given as {argument}) in {data_argument}, which needs integers whose differences fit in a signed 64-bit integer. The column has dtype {dtype}. | Use an integer time column, or set relative_time="periods". |
 | `ANTICIPATION_NEGATIVE` | `value` (int) | anticipation is a number of periods and must be 0 or more, got {value}. | Use 0, or a positive number of periods. |
+| `BANDWIDTH_NOT_POSITIVE_FINITE` | `option` (str)<br>`value` (float) | {option} must be a positive finite number, got {value}. | Pass a positive finite number as {option}. |
+| `BANDWIDTH_PAIR_INCOMPLETE` | `given` (str)<br>`missing` (str) | {given} was set without {missing}, and the two bandwidths are set together. | Set {missing}, or remove {given}. |
+| `CUTOFF_NOT_FINITE` | `value` (float) | cutoff must be a finite number, got {value}. | Pass the threshold value of the running variable as cutoff. |
+| `CUTOFF_SIDE_EMPTY` | `column` (str)<br>`argument` (str)<br>`data_argument` (str)<br>`side` (str)<br>`cutoff` (float) | Column '{column}' (given as {argument}) in {data_argument} has no observation on the {side} side of the cutoff {cutoff}. | Set cutoff to a value inside the range of the running variable. |
+| `WINDOW_OBSERVATIONS_INSUFFICIENT` | `side` (str)<br>`option` (str)<br>`n_obs` (int)<br>`min_obs` (int) | The {side} side of the cutoff has {n_obs} observations within {option}, and at least {min_obs} are needed. | Increase {option}. |
+| `WINDOW_DISTINCT_VALUES_INSUFFICIENT` | `side` (str)<br>`option` (str)<br>`n_unique` (int)<br>`min_unique` (int) | The {side} side of the cutoff has {n_unique} distinct values of the running variable within {option}, and at least {min_unique} are needed. | Increase {option}. |
 
 ### ComputationError
 
@@ -213,6 +219,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `PRE_TREND_COVARIANCE_SINGULAR` | `n_coefficients` (int)<br>`n_units` (int) | The covariance matrix of the pre-trend test is singular for {n_coefficients} coefficient(s) with {n_units} sampling unit(s), which are clusters with cov_type="cluster" and otherwise entities or observations. | Use data with more clusters, entities, or observations, or check for time periods with repeated outcomes. |
 | `PROPENSITY_SCORE_CONTROLS_ALL_TRIMMED` | `cohort` (str)<br>`time` (str) | The effect of cohort '{cohort}' at time '{time}' cannot be estimated: in at least one of the two periods compared, every control unit has a propensity score of at least 0.995 and is trimmed. | Add control units that resemble the treated units, or remove covariates that almost separate the two groups. |
 | `PROPENSITY_SCORE_NOT_CONVERGED` | `cohort` (str)<br>`time` (str)<br>`n_iter` (int) | The propensity score model for cohort '{cohort}' at time '{time}' did not converge after {n_iter} iteration(s). | Remove covariates that almost separate the treated units from the control units. |
+| `WINDOW_VALUES_NEARLY_TIED` | `side` (str)<br>`option` (str) | The values of the running variable within {option} on the {side} side of the cutoff are too close to each other to fit the local polynomial. | Increase {option}. |
 
 ### Stages
 

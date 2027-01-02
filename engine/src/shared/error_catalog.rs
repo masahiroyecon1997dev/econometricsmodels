@@ -145,6 +145,13 @@ pub enum ErrorCode {
     TreatmentTimeDtypeMismatch,
     RelativeTimeValuesUnsupported,
     AnticipationNegative,
+    BandwidthNotPositiveFinite,
+    BandwidthPairIncomplete,
+    CutoffNotFinite,
+    CutoffSideEmpty,
+    WindowObservationsInsufficient,
+    WindowDistinctValuesInsufficient,
+    WindowValuesNearlyTied,
 }
 
 impl ErrorCode {
@@ -281,6 +288,13 @@ impl ErrorCode {
         Self::TreatmentTimeDtypeMismatch,
         Self::RelativeTimeValuesUnsupported,
         Self::AnticipationNegative,
+        Self::BandwidthNotPositiveFinite,
+        Self::BandwidthPairIncomplete,
+        Self::CutoffNotFinite,
+        Self::CutoffSideEmpty,
+        Self::WindowObservationsInsufficient,
+        Self::WindowDistinctValuesInsufficient,
+        Self::WindowValuesNearlyTied,
     ];
 
     /// 公開される識別子（例: `"COLUMN_NOT_FOUND"`）。
@@ -428,6 +442,13 @@ impl ErrorCode {
             Self::TreatmentTimeDtypeMismatch => "TREATMENT_TIME_DTYPE_MISMATCH",
             Self::RelativeTimeValuesUnsupported => "RELATIVE_TIME_VALUES_UNSUPPORTED",
             Self::AnticipationNegative => "ANTICIPATION_NEGATIVE",
+            Self::BandwidthNotPositiveFinite => "BANDWIDTH_NOT_POSITIVE_FINITE",
+            Self::BandwidthPairIncomplete => "BANDWIDTH_PAIR_INCOMPLETE",
+            Self::CutoffNotFinite => "CUTOFF_NOT_FINITE",
+            Self::CutoffSideEmpty => "CUTOFF_SIDE_EMPTY",
+            Self::WindowObservationsInsufficient => "WINDOW_OBSERVATIONS_INSUFFICIENT",
+            Self::WindowDistinctValuesInsufficient => "WINDOW_DISTINCT_VALUES_INSUFFICIENT",
+            Self::WindowValuesNearlyTied => "WINDOW_VALUES_NEARLY_TIED",
         }
     }
 
@@ -3881,6 +3902,167 @@ pub static CATALOG: &[ErrorSpec] = &[
         }],
         message: r#"anticipation is a number of periods and must be 0 or more, got {value}."#,
         hint: Some(r#"Use 0, or a positive number of periods."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::BandwidthNotPositiveFinite,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "option",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "value",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"{option} must be a positive finite number, got {value}."#,
+        hint: Some(r#"Pass a positive finite number as {option}."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::BandwidthPairIncomplete,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "given",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "missing",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"{given} was set without {missing}, and the two bandwidths are set together."#,
+        hint: Some(r#"Set {missing}, or remove {given}."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::CutoffNotFinite,
+        class: ErrorClass::Validation,
+        params: &[ParamSpec {
+            name: "value",
+            ty: ParamType::Float,
+            in_text: true,
+        }],
+        message: r#"cutoff must be a finite number, got {value}."#,
+        hint: Some(r#"Pass the threshold value of the running variable as cutoff."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::CutoffSideEmpty,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "side",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "cutoff",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has no observation on the {side} side of the cutoff {cutoff}."#,
+        hint: Some(r#"Set cutoff to a value inside the range of the running variable."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::WindowObservationsInsufficient,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "side",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "option",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_obs",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "min_obs",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The {side} side of the cutoff has {n_obs} observations within {option}, and at least {min_obs} are needed."#,
+        hint: Some(r#"Increase {option}."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::WindowDistinctValuesInsufficient,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "side",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "option",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_unique",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "min_unique",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The {side} side of the cutoff has {n_unique} distinct values of the running variable within {option}, and at least {min_unique} are needed."#,
+        hint: Some(r#"Increase {option}."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::WindowValuesNearlyTied,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "side",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "option",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"The values of the running variable within {option} on the {side} side of the cutoff are too close to each other to fit the local polynomial."#,
+        hint: Some(r#"Increase {option}."#),
         stage_allowed: false,
     },
 ];

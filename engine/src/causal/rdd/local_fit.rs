@@ -1,0 +1,267 @@
+//! 片側の局所多項式の当てはめ。
+//!
+//! 閾値での値（切片）を`y`の線形結合`Σ ω_i y_i`として持つ。通常の推定値は次数`p`・幅`h`の
+//! 当てはめの切片。バイアス補正した推定値は、そこから次数`q = p + 1`・幅`b`の当てはめの
+//! `p + 1`次の係数で作るバイアスの推定値を引いたもので、やはり線形結合になる。分散は
+//! `ω_i`と残差の積から作るので、`X'X`の逆行列を作らない。
+
+use faer::Mat;
+
+use crate::causal::common::CausalError;
+use crate::shared::goodness_of_fit::{is_perfect_fit, total_sum_of_squares};
+use crate::shared::linear_algebra::forward_substitute;
+use crate::shared::orthonormal::OrthonormalDesign;
+
+use super::input::{SideData, count_distinct};
+use super::neighbors::nn_residuals;
+use super::options::{Bandwidths, CovType, Kernel, PolynomialOrder, Side};
+
+/// 1つの行（通常・ロバスト）の、片側分。ベクトルはどれも窓（`h`か`b`の重みが正の観測）の並び。
+#[derive(Debug)]
+pub(super) struct SideRow {
+    /// 切片から[`SideFit::level`]を引いた値。
+    pub(super) intercept: f64,
+    /// 切片の`y`に対する重み`ω_i`。
+    pub(super) influence: Vec<f64>,
+    /// 分散に使う残差（使わない観測は0）。
+    pub(super) residuals: Vec<f64>,
+    /// 残差を出した当てはめのてこ比（その当てはめに入らない観測と`nn`は0）。
+    pub(super) leverage: Vec<f64>,
+    /// 分散に使う観測の数。
+    pub(super) n_used: usize,
+    /// 残差を出した当てはめの係数の数。
+    pub(super) n_params: usize,
+    /// 残差が丸め誤差の範囲で全て0か。
+    pub(super) perfect_fit: bool,
+    /// この行が使う観測の`|y - level|`の最大（標準誤差の丸め誤差の尺度）。
+    pub(super) y_spread: f64,
+}
+
+/// 片側の当てはめ。
+#[derive(Debug)]
+pub(super) struct SideFit {
+    /// 当てはめの前に`y`から引いた値（水準の大きい`y`でも桁落ちしないようにする）。
+    pub(super) level: f64,
+    /// 窓の観測の入力の行番号。
+    pub(super) rows: Vec<usize>,
+    /// `h`の重みが正の観測の数。
+    pub(super) n_effective: usize,
+    pub(super) conventional: SideRow,
+    pub(super) robust: SideRow,
+}
+
+/// 重み付きの多項式の当てはめ。
+struct PolynomialFit {
+    design: OrthonormalDesign,
+    /// 重みが正の観測の、窓の中の位置。
+    members: Vec<usize>,
+    sqrt_weights: Vec<f64>,
+    /// `v = 距離 / 帯域幅`の昇べきの係数。
+    coefficients: Vec<f64>,
+}
+
+impl PolynomialFit {
+    fn new(
+        scaled: &[f64],
+        y: &[f64],
+        weights: &[f64],
+        degree: usize,
+        side: Side,
+        option: &'static str,
+    ) -> Result<Self, CausalError> {
+        let members: Vec<usize> = (0..y.len()).filter(|&i| weights[i] > 0.0).collect();
+        let sqrt_weights: Vec<f64> = members.iter().map(|&i| weights[i].sqrt()).collect();
+        let x = Mat::from_fn(members.len(), degree + 1, |r, c| {
+            sqrt_weights[r] * scaled[members[r]].powi(c as i32)
+        });
+        // 異なる値の数は先に確かめてあるので、ここで落ちるのは値がほぼ重なる場合だけ。
+        let design = OrthonormalDesign::new_checked(&x).map_err(|_| {
+            CausalError::WindowValuesNearlyTied {
+                side: side.as_str(),
+                option,
+            }
+        })?;
+        let weighted_y = Mat::from_fn(members.len(), 1, |r, _| sqrt_weights[r] * y[members[r]]);
+        let solved = design.coefficients(&design.coordinates(&weighted_y));
+        let coefficients = (0..=degree).map(|c| *solved.get(c, 0)).collect();
+        Ok(Self {
+            design,
+            members,
+            sqrt_weights,
+            coefficients,
+        })
+    }
+
+    /// `index`番目の係数の、`y`に対する重み（窓の並び。`len`は窓の観測数）。
+    fn influence(&self, index: usize, len: usize) -> Vec<f64> {
+        // β_index = e' R⁻¹ Q' (√w y) なので、R' z = e を解けば重みは √w ∘ (Q z)。
+        let transposed = self.design.r_factor().transpose();
+        let unit = Mat::from_fn(self.coefficients.len(), 1, |r, _| {
+            if r == index { 1.0 } else { 0.0 }
+        });
+        let z = forward_substitute(transposed, &unit);
+        let qz = self.design.q() * &z;
+        let mut influence = vec![0.0; len];
+        for (r, &i) in self.members.iter().enumerate() {
+            influence[i] = self.sqrt_weights[r] * *qz.get(r, 0);
+        }
+        influence
+    }
+
+    fn leverage(&self, len: usize) -> Vec<f64> {
+        let mut leverage = vec![0.0; len];
+        for (&i, h) in self.members.iter().zip(self.design.row_leverages()) {
+            leverage[i] = h;
+        }
+        leverage
+    }
+
+    fn fitted(&self, scaled: f64) -> f64 {
+        self.coefficients
+            .iter()
+            .rev()
+            .fold(0.0, |value, &c| value * scaled + c)
+    }
+}
+
+/// 窓に、次数の当てはめに足りる観測と異なる値があるかを調べる。残差の自由度を残すため、
+/// 観測は係数より1つ多く要る。
+fn check_window(
+    distance: &[f64],
+    weights: &[f64],
+    degree: usize,
+    side: Side,
+    option: &'static str,
+) -> Result<(), CausalError> {
+    let inside: Vec<f64> = distance
+        .iter()
+        .zip(weights)
+        .filter(|&(_, &w)| w > 0.0)
+        .map(|(&d, _)| d)
+        .collect();
+    let n_params = degree + 1;
+    if inside.len() < n_params + 1 {
+        return Err(CausalError::WindowObservationsInsufficient {
+            side: side.as_str(),
+            option,
+            n_obs: inside.len(),
+            min_obs: n_params + 1,
+        });
+    }
+    // `distance`は`running`の昇順なので、同じ値は隣り合う。
+    let n_unique = count_distinct(&inside);
+    if n_unique < n_params {
+        return Err(CausalError::WindowDistinctValuesInsufficient {
+            side: side.as_str(),
+            option,
+            n_unique,
+            min_unique: n_params,
+        });
+    }
+    Ok(())
+}
+
+/// 残差が丸め誤差の範囲で全て0か。`used`の観測の残差平方和を、`y`の総平方和と比べる。
+fn is_perfect(residuals: &[f64], y: &[f64], used: &[bool], n_params: usize) -> bool {
+    let (y_used, e_used): (Vec<f64>, Vec<f64>) = (0..y.len())
+        .filter(|&i| used[i])
+        .map(|i| (y[i], residuals[i]))
+        .unzip();
+    let ssr = e_used.iter().map(|e| e * e).sum();
+    is_perfect_fit(ssr, total_sum_of_squares(&y_used, None, true), n_params)
+}
+
+/// 片側を当てはめる。
+pub(super) fn fit_side(
+    data: &SideData,
+    side: Side,
+    cutoff: f64,
+    bandwidths: Bandwidths,
+    order: PolynomialOrder,
+    kernel: Kernel,
+    cov_type: CovType,
+) -> Result<SideFit, CausalError> {
+    let (h, b) = (bandwidths.bandwidth(), bandwidths.bias_bandwidth());
+    let (p, q) = (order.degree(), order.degree() + 1);
+
+    // 窓（どちらかの重みが正）の観測。
+    let window: Vec<usize> = (0..data.y.len())
+        .filter(|&i| {
+            let d = data.running[i] - cutoff;
+            kernel.weight(d, h) > 0.0 || kernel.weight(d, b) > 0.0
+        })
+        .collect();
+    let running: Vec<f64> = window.iter().map(|&i| data.running[i]).collect();
+    let distance: Vec<f64> = running.iter().map(|x| x - cutoff).collect();
+    let weights_h: Vec<f64> = distance.iter().map(|&d| kernel.weight(d, h)).collect();
+    let weights_b: Vec<f64> = distance.iter().map(|&d| kernel.weight(d, b)).collect();
+    check_window(&distance, &weights_h, p, side, "bandwidth")?;
+    check_window(&distance, &weights_b, q, side, "bias_bandwidth")?;
+
+    // 基準は閾値に最も近い観測（どちらの窓にも入る）。遠い観測を基準にすると、`h`の窓の外の値が
+    // `conventional`の行の丸め誤差を変える。
+    let nearest = (0..window.len())
+        .min_by(|&a, &b| distance[a].abs().total_cmp(&distance[b].abs()))
+        .map_or(window[0], |i| window[i]);
+    let level = data.y[nearest];
+    let y: Vec<f64> = window.iter().map(|&i| data.y[i] - level).collect();
+    let scaled_h: Vec<f64> = distance.iter().map(|d| d / h).collect();
+    let scaled_b: Vec<f64> = distance.iter().map(|d| d / b).collect();
+    let main = PolynomialFit::new(&scaled_h, &y, &weights_h, p, side, "bandwidth")?;
+    let pilot = PolynomialFit::new(&scaled_b, &y, &weights_b, q, side, "bias_bandwidth")?;
+
+    let len = y.len();
+    let conventional_influence = main.influence(0, len);
+    // 次数p+1の項が切片に混じる割合。`b`の尺度の係数に掛けるので、距離も`b`で割る。
+    let bias_loading: f64 = conventional_influence
+        .iter()
+        .zip(&scaled_b)
+        .map(|(l, v)| l * v.powi(q as i32))
+        .sum();
+    let robust_influence: Vec<f64> = conventional_influence
+        .iter()
+        .zip(pilot.influence(q, len))
+        .map(|(l, m)| l - bias_loading * m)
+        .collect();
+
+    let in_main: Vec<bool> = weights_h.iter().map(|&w| w > 0.0).collect();
+    let all = vec![true; len];
+    let nn = (cov_type == CovType::Nn).then(|| nn_residuals(&running, &y));
+    let row = |fit: &PolynomialFit, scaled: &[f64], influence: Vec<f64>, used: &[bool]| {
+        let (residuals, leverage) = match &nn {
+            Some(residuals) => (residuals.clone(), vec![0.0; len]),
+            None => (
+                (0..len).map(|i| y[i] - fit.fitted(scaled[i])).collect(),
+                fit.leverage(len),
+            ),
+        };
+        let residuals: Vec<f64> = residuals
+            .into_iter()
+            .zip(used)
+            .map(|(e, &u)| if u { e } else { 0.0 })
+            .collect();
+        let n_params = fit.coefficients.len();
+        SideRow {
+            intercept: influence.iter().zip(&y).map(|(w, v)| w * v).sum(),
+            perfect_fit: is_perfect(&residuals, &y, used, n_params),
+            n_used: used.iter().filter(|&&u| u).count(),
+            y_spread: (0..len)
+                .filter(|&i| used[i])
+                .fold(0.0, |max, i| f64::max(max, y[i].abs())),
+            influence,
+            residuals,
+            leverage,
+            n_params,
+        }
+    };
+    let conventional = row(&main, &scaled_h, conventional_influence, &in_main);
+    let robust = row(&pilot, &scaled_b, robust_influence, &all);
+
+    Ok(SideFit {
+        level,
+        rows: window.iter().map(|&i| data.rows[i]).collect(),
+        n_effective: in_main.iter().filter(|&&u| u).count(),
+        conventional,
+        robust,
+    })
+}

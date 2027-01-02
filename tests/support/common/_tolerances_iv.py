@@ -293,4 +293,14 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # （`tests/iv/test_iv_first_stage.py`）。同じ列・同じ手順なので機械精度で一致する
     # （実測の差は0）。演算順の違いの余裕として`1e-12`（本実装内の不変条件の下限）。
     "iv_first_stage_diagnostics": {"rtol": 1e-12, "atol": 0.0},
+    # 重み付き2SLSの本実装内の不変条件（`tests/iv/test_iv_weighted_api.py`: 重みが全て1・
+    # 重みの定数倍・`sqrt(w)`倍したデータ・第一段階と直接の`WLS`の一致）。実測の最大相対差は
+    # 1.0e-13（第一段階と`WLS`の残差）で、演算順の違いの余裕を含めて`rtol`は`1e-12`。
+    # `atol`は0に近い残差・予測値の下限（p値の比較には使わない）。`rtol_hand`は推定した
+    # 係数から手で組み直した残差・R²・予測値との比較（基本方針の相対誤差。実測6.3e-15）。
+    "iv_weighted_api": {
+        "rtol": 1e-12,
+        "atol": 1e-12,
+        "rtol_hand": RTOL_MACHINE_PRECISION,
+    },
 }

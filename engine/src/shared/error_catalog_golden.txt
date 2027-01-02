@@ -129,3 +129,10 @@ REPEATED_CROSS_SECTION_REQUIRED [Validation]: entity is None, and data without a
 TREATMENT_TIME_DTYPE_MISMATCH [Validation]: Column 'abc' (given as abc) in abc has dtype abc, but the time column 'abc' has dtype abc. These columns are compared, so they need the same dtype, including the time unit of a Datetime and the categories of an Enum. Make the dtypes match, for example by casting one column.
 RELATIVE_TIME_VALUES_UNSUPPORTED [Validation]: relative_time="values" counts time from the values of column 'abc' (given as abc) in abc, which needs integers whose differences fit in a signed 64-bit integer. The column has dtype abc. Use an integer time column, or set relative_time="periods".
 ANTICIPATION_NEGATIVE [Validation]: anticipation is a number of periods and must be 0 or more, got 3. Use 0, or a positive number of periods.
+BANDWIDTH_NOT_POSITIVE_FINITE [Validation]: abc must be a positive finite number, got 1.5. Pass a positive finite number as abc.
+BANDWIDTH_PAIR_INCOMPLETE [Validation]: abc was set without abc, and the two bandwidths are set together. Set abc, or remove abc.
+CUTOFF_NOT_FINITE [Validation]: cutoff must be a finite number, got 1.5. Pass the threshold value of the running variable as cutoff.
+CUTOFF_SIDE_EMPTY [Validation]: Column 'abc' (given as abc) in abc has no observation on the abc side of the cutoff 1.5. Set cutoff to a value inside the range of the running variable.
+WINDOW_OBSERVATIONS_INSUFFICIENT [Validation]: The abc side of the cutoff has 3 observations within abc, and at least 3 are needed. Increase abc.
+WINDOW_DISTINCT_VALUES_INSUFFICIENT [Validation]: The abc side of the cutoff has 3 distinct values of the running variable within abc, and at least 3 are needed. Increase abc.
+WINDOW_VALUES_NEARLY_TIED [Computation]: The values of the running variable within abc on the abc side of the cutoff are too close to each other to fit the local polynomial. Increase abc.

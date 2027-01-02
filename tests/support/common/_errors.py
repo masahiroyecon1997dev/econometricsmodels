@@ -188,6 +188,27 @@ MIGRATED_CODES: frozenset[str] = frozenset(
 # ため、手組みの特異な`M̃`でRustの単体テストが固定する（`panel/common/overall_wald.rs`・
 # `panel/fe_iv/wu_hausman.rs`・`panel/re/hausman/tests/undefined.rs`）。
 UNREACHABLE_CODES: dict[str, str] = {
+    ErrorCode.WINDOW_VALUES_NEARLY_TIED: (
+        "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
+    ),
+    ErrorCode.BANDWIDTH_NOT_POSITIVE_FINITE: (
+        "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
+    ),
+    ErrorCode.BANDWIDTH_PAIR_INCOMPLETE: (
+        "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
+    ),
+    ErrorCode.CUTOFF_NOT_FINITE: (
+        "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
+    ),
+    ErrorCode.CUTOFF_SIDE_EMPTY: (
+        "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
+    ),
+    ErrorCode.WINDOW_OBSERVATIONS_INSUFFICIENT: (
+        "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
+    ),
+    ErrorCode.WINDOW_DISTINCT_VALUES_INSUFFICIENT: (
+        "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
+    ),
     ErrorCode.BREUSCH_GODFREY_MATRIX_TOO_LARGE: (
         "補助回帰の行列を確保できない大きさのときだけ。`n <= k_aux`の検査が先に"
         "働き、確保の失敗を起こせる入力はテストでは作れない"

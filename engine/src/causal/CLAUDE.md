@@ -1,10 +1,12 @@
-# engine/src/causal/ 実装ノート（DID）
+# engine/src/causal/ 実装ノート（DID・RDD）
 
 このファイルは `engine/src/causal/` 配下のファイルを読み書きするときだけ自動ロードされる。
 
 ## モジュール構成
 
 - `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`doubly_robust`・`aggregate`・`cov`・`fit`・`options`・`pre_trend`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
+
+- `rdd.rs`はファサードで、ロジックは`rdd/`（`options`・`input`・`local_fit`・`neighbors`・`variance`・`fit`）にある。共有フィクスチャは`rdd/test_support.rs`。
 
 ## 入力の契約
 
@@ -30,3 +32,13 @@
 - **ロジットと回帰は、元の尺度ではなく比較ごとに中心と尺度をそろえた共変量で行う**: 値は一次変換に依らないが、平均の大きい列は桁落ちする。回帰ガード: `shifting_and_rescaling_the_covariates_does_not_change_the_estimates`。
 - **影響関数の回帰の方向は`Z'Z`を作って解かず、QRの`R`で解く**: 条件数が2乗になり、ほぼ共線な共変量で標準誤差だけが黙って崩れる。回帰ガード: `nearly_collinear_covariates_among_the_controls_keep_the_std_error_accurate`。
 - **ロジットの`NonConvergence`をそのまま返さない（`PropensityScoreNotConverged`にする）**: `NOT_CONVERGED`の`hint`は`max_iter`を案内するが、DIDにその指定はない。
+
+## RDD
+
+- **`nn`の「同じ距離」は`sqrt(ε)`の相対差まで含める（厳密な比較にしない）**: 丸めた値の`running`は、10進で同じ距離が2進で食い違い、参照（`rdrobust`）と標準誤差がずれる。回帰ガード: `distances_that_differ_only_by_rounding_are_tied`・`tied_values_of_the_running_variable_match_rdrobust`。
+- **`nn`の隣は`h`と`b`の大きいほうの窓の中から取る（片側全体にしない）**: 参照と値がずれる。回帰ガード: `nearest_neighbor_variance_matches_rdrobust`。
+- **`nn`は観測ごとではなく`running`の値ごとに隣を数える**: 同じ値が大量にあると、観測ごとの走査は重複数の2乗になる。
+- **`y`は閾値に最も近い観測の値を引いてから当てはめ、`nn`の和は隣の組ごとの偏差で取る**: 水準の大きい`y`の桁落ちと、一定の`y`の残差が0にならないことを防ぐ。回帰ガード: `shifting_and_rescaling_the_outcome_does_not_change_the_inference`・`a_constant_outcome_gives_exactly_zero_residuals`。
+- **`conventional`の行の基準と丸め誤差の尺度を、`b`の窓を含む窓全体から取らない**: `b`の窓だけにある大きな値（欠損コード等）で、推定値が黙って変わるか、誤って`PerfectFit`になる。回帰ガード: `an_observation_only_in_the_bias_window_leaves_the_conventional_row_unchanged`。
+- **帯域幅ちょうどの距離の観測は、`running`の表し方の丸めで窓への出入りが変わる（テストのデータを帯域幅の刻みに置かない）**: `triangular`の重みが0か`1e-16`かで、`nn`の隣と`hc1`の`n`が変わる。
+- **残差が0かだけで`PerfectFit`を判定せず、標準誤差も丸めの尺度と比べる**: 残差が0でない観測の重みが丸め誤差だと、標準誤差が`1e-18`でp値0を黙って返す。回帰ガード: `a_standard_error_that_is_zero_up_to_rounding_is_a_perfect_fit`。

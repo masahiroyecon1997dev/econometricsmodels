@@ -155,6 +155,32 @@ statsmodels（`ConvergenceWarning`を出しつつ結果は必ず返す＝常に�
 プロジェクトは**デフォルトで厳格（例外を投げる）**とする。未収束の結果をそれと知らず
 使ってしまうリスクを避けるため。
 
+**停止点から最尤解までの距離の判定（全手法）**: ソルバーの停止基準を満たした点で、Newton減少量
+`d = √(gᵀ(-H)⁻¹g)`（`g`はスコア、`H`は対数尤度のHessian。単位は古典的な標準誤差で、2次近似の
+範囲では全係数のずれを上から抑える）が`0.01`（`MAX_DISTANCE_TO_MAXIMUM`）を超えれば収束にしない
+（`OPTIMIZER_STOPPED_SHORT_OF_MAXIMUM`、`raise_on_non_convergence=False`なら`converged=false`）。
+
+- **距離を推定できない点は特異行列のエラー（`MATRIX_NEAR_SINGULAR`）にする**: `-H`が正定値でない点と、
+  `d`が上限を超えていて`H`が数値的に特異な点（共分散の計算と同じ固有値の判定）。後者は尤度がある
+  方向にほぼ平らな点（順序モデルの閾値等）で、`d`の値に意味が無く、`tol`を締めても直らない。距離の
+  エラーにすると`hint`が効かない。`d`が上限内の点は特異性を判定せず、共分散の段に任せる（今まで
+  推定できていた入力を変えないため）。Heckman（mle）は正定値でない点を先に`NOT_CONVERGED`にする
+  （同時尤度は鞍点を持つ。`heckman-spec.md`5章）。
+
+- **理由**: 勾配ノルムの閾値は、観測数と曲率で意味が変わる。緩い`tol`では係数が標準誤差の何百倍も
+  離れた点が`converged=True`になり、`bfgs`/`lbfgs`（観測あたりの勾配）は同じ`tol`でも`n`が大きいほど
+  悪化する（ほぼ`√n`に比例）。`d`は標準誤差の単位なので、閾値の意味は`n`・`solver`によらず、値は
+  パラメータの線形変換で変わらない（同じパラメータ点の`d`の値はほぼ`√n`で増える）。
+- **`tol`の上限は設けない**: 固定の上限は小標本に厳しすぎ、大標本ほど保証が弱くなる。意図的な
+  早期停止は`raise_on_non_convergence=False`で受け取れる。
+- **閾値の根拠**: 非線形系と横断テストの全停止点を記録して、分離に関係しない正常な収束の最大は約
+  `1e-3`（小標本・平らな尤度の閾値）、緩い`tol`で問題になる停止点は`0.2`以上。`0.003`以下では
+  正常な収束との余裕が小さい。
+- **分離検出の後で判定する**（`SolverOutput::require_near_maximum`）: 分離データは勾配が小さくなっても
+  `d`が小さくならず（実測で最大`0.019`）、先に判定すると分離のエラーが置き換わる。
+- `converged`の意味が変わるので、`cov_params_rank_deficient`のスコア総和の判定もこれに依る。閾値内の
+  停止点でもスコアの総和は厳密には0でないので、クラスター共分散のランクの症状は残りうる。
+
 **判定基準・既定値は`solver`により異なる**:
 
 - **`newton`**: 総和勾配に対する絶対閾値`‖∇ℓ(θ)‖ < tol`。既定`tol=1e-6`。2次収束のため
@@ -324,6 +350,7 @@ Tobit固有のバリアント（打ち切り境界の検証等）も同じ`MleEr
 | `InvalidMaxIter` | `MAX_ITER_OUT_OF_RANGE`（`ValidationError`） | `max_iter`が範囲外 |
 | `InvalidTol` | `TOLERANCE_NOT_POSITIVE_FINITE`（`ValidationError`） | `tol`が0以下・NaN・無限大 |
 | `NonConvergence { n_iter }` | `NOT_CONVERGED`（`ComputationError`） | `raise_on_non_convergence=true`かつ`max_iter`到達 |
+| `StoppedShortOfMaximum { n_iter, distance }` | `OPTIMIZER_STOPPED_SHORT_OF_MAXIMUM`（`ComputationError`） | `raise_on_non_convergence=true`で、停止基準は満たしたが最尤解から遠い（1.3節）。`max_iter`を増やしても直らないので`NOT_CONVERGED`と分ける |
 | `SingularDesignMatrix` | `DESIGN_MATRIX_SINGULAR`（`ComputationError`） | 最適化前の列ピボットQRランクチェックでのランク落ち（1.4節） |
 | `SingularHessian` | `MATRIX_NEAR_SINGULAR`（`matrix=HESSIAN`、`ComputationError`） | 収束点のHessianが特異で観測情報行列の逆行列が計算できない |
 | `SingularOpgMatrix` | `MATRIX_NEAR_SINGULAR`（`matrix=OPG`、`ComputationError`） | OPG行列（`Σsᵢsᵢ'`、`cov_type="opg"`）が特異。`SingularHessian`と原因が異なるため別バリアントに分離 |

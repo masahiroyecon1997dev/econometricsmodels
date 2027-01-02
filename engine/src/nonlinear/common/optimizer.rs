@@ -20,7 +20,7 @@ mod solver;
 mod test_support;
 
 pub(crate) use line_search::FeasibleRegion;
-pub use solver::{SolverOutput, run_solver, run_solver_keeping_problem};
+pub use solver::{MAX_DISTANCE_TO_MAXIMUM, SolverOutput, run_solver, run_solver_keeping_problem};
 pub(crate) use solver::{
     run_solver_keeping_problem_avoiding_saddles, run_solver_keeping_problem_in_region,
 };

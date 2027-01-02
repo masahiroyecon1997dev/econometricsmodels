@@ -247,8 +247,9 @@ class OrderedProbitResults:
         of zero, so a Wald test or delta method built from `cov_params` can
         silently use one of them. `repr()` adds a line that states the bound.
 
-        `converged` is judged by `tol`: with a `tol` much looser than the
-        default, `cov_params` can have full rank although this is `True`.
+        A converged fit is close to the maximum but not exactly there: with
+        a `tol` looser than the default, `cov_params` can have full rank
+        although this is `True`.
 
         `False` does not guarantee full rank: a dummy that is non-zero in
         one cluster only, for example, also loses rank. Standard errors are
@@ -360,9 +361,10 @@ class OrderedProbitResults:
         """Whether the fit converged. Always `True` when
         `raise_on_non_convergence` is `True`, because a failure raises
         an error instead. With `False`, it is `False` when the solver
-        did not converge within `max_iter` iterations, and also when
-        separation was detected or the separation check could not be
-        completed."""
+        did not converge within `max_iter` iterations or stopped more
+        than 0.01 standard errors from the maximum (see `tol` in the
+        options), and also when separation was detected or the
+        separation check could not be completed."""
         return self._raw.converged
 
     @property

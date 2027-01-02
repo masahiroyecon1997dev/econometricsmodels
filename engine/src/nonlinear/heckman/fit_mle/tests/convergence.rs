@@ -48,8 +48,11 @@ fn non_convergence_is_an_error_unless_accepted() {
 fn the_tolerance_does_not_apply_to_the_initial_two_step() {
     let mut opts = options();
     opts.tol = 1e30;
+    // 反復していない点は最尤解から遠いので、エラーにせず受け取る。
+    opts.raise_on_non_convergence = false;
     let start = HeckmanEstimator::fit_mle(input(&data(), true), opts).unwrap();
     assert_eq!(start.n_iter(), 0);
+    assert!(!start.converged());
     let two_step = HeckmanEstimator::fit(input(&data(), true), two_step_options()).unwrap();
     // two-stepは`[β, γ, β_λ]`、MLEは`[β, γ, ρ, σ]`。Probitの収束条件が違う分だけ緩く比べる。
     for i in 0..6 {
@@ -179,9 +182,21 @@ fn stopped_at(n_iter: usize, converged: bool, positive_definite: bool) -> Optimu
             hessian: vec![vec![-1.0]],
             converged,
             n_iter,
+            distance_to_maximum: Some(0.0),
         },
         positive_definite,
         at_bound: false,
+    }
+}
+
+/// 最尤解から遠い停止点は内点の極大とみなさない（`newton`はやり直しの対象にする）。
+#[test]
+fn a_stop_far_from_the_maximum_is_not_an_interior_maximum() {
+    let mut optimum = stopped_at(1, true, true);
+    assert!(optimum.is_interior_maximum());
+    for distance in [Some(0.5), None] {
+        optimum.output.distance_to_maximum = distance;
+        assert!(!optimum.is_interior_maximum(), "{distance:?}");
     }
 }
 

@@ -233,8 +233,10 @@ def test_every_solver_converges(df, solver):
 
 
 def test_a_loose_tol_stops_after_fewer_iterations(df):
-    """`tol`が推定に渡っている。"""
-    assert _fit(df, tol=10.0).n_iter < _fit(df).n_iter
+    """`tol`が推定に渡っている。緩い`tol`の停止点は最尤解から遠いので、エラーにせず受け取る。"""
+    loose = _fit(df, tol=10.0, raise_on_non_convergence=False)
+    assert loose.n_iter < _fit(df).n_iter
+    assert loose.converged is False
 
 
 def test_a_single_column_without_intercept_has_no_lr_degrees_of_freedom(df):

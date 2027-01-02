@@ -2,6 +2,7 @@
 
 use thiserror::Error;
 
+use crate::nonlinear::common::MAX_DISTANCE_TO_MAXIMUM;
 use crate::shared::error::{CommonError, ErrorInfo, MatrixKind};
 use crate::shared::error_catalog::{ErrorCode, ErrorReport, Stage};
 use crate::shared::validation::{MAX_ITER_LIMIT, MAX_ITER_MIN};
@@ -19,6 +20,11 @@ pub enum MleError {
     /// `raise_on_non_convergence=true`（既定）かつ`max_iter`回で収束しなかった。
     #[error("{}", self.catalog_message())]
     NonConvergence { n_iter: usize },
+
+    /// ソルバーの停止基準は満たしたが、停止点が最尤解から遠い（`distance`が
+    /// `MAX_DISTANCE_TO_MAXIMUM`を超える）。`max_iter`を増やしても直らないので`NonConvergence`と分ける。
+    #[error("{}", self.catalog_message())]
+    StoppedShortOfMaximum { n_iter: usize, distance: f64 },
 
     /// `max_iter`が`1..=MAX_ITER_LIMIT`の範囲外。
     #[error("{}", self.catalog_message())]
@@ -316,6 +322,12 @@ impl ErrorInfo for MleError {
             Self::NonConvergence { n_iter } => ErrorReport::new(ErrorCode::NotConverged)
                 .param("n_iter", *n_iter)
                 .param("iter_option", "max_iter"),
+            Self::StoppedShortOfMaximum { n_iter, distance } => {
+                ErrorReport::new(ErrorCode::OptimizerStoppedShortOfMaximum)
+                    .param("n_iter", *n_iter)
+                    .param("distance", *distance)
+                    .param("limit", MAX_DISTANCE_TO_MAXIMUM)
+            }
             Self::SingularHessian => ErrorReport::new(ErrorCode::MatrixNearSingular)
                 .param("matrix", MatrixKind::Hessian.as_str()),
             Self::SingularOpgMatrix => ErrorReport::new(ErrorCode::MatrixNearSingular)
@@ -536,6 +548,14 @@ mod tests {
                 MleError::NonConvergence { n_iter: 35 },
                 ErrorCode::NotConverged,
                 "The optimizer did not converge after 35 iteration(s).",
+            ),
+            (
+                MleError::StoppedShortOfMaximum {
+                    n_iter: 2,
+                    distance: 0.25,
+                },
+                ErrorCode::OptimizerStoppedShortOfMaximum,
+                "The optimizer stopped after 2 iteration(s) without reaching the maximum of the likelihood: the estimated distance to the maximum is 0.25 standard errors, and at most 0.01 is accepted.",
             ),
             (
                 MleError::SingularHessian,

@@ -132,6 +132,7 @@ pub(super) fn fit_ordered_probit(
         output.converged,
         raise_on_non_convergence,
     )?;
+    let converged = output.require_near_maximum(converged, raise_on_non_convergence)?;
     let cov_params_std = cov_params_for_type(
         &cov_type,
         &hessian_std,

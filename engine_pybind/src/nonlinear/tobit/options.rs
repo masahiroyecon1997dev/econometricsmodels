@@ -86,6 +86,15 @@ pub struct TobitOptions {
     /// gradient norm is below 100 times the threshold above. This window widens
     /// if you loosen `tol`.
     ///
+    /// Meeting one of the criteria above is not enough on its own. `fit()` also
+    /// estimates how far the stopping point is from the maximum, in classical
+    /// standard errors (the Newton decrement). Above `0.01` the fit counts as
+    /// not converged: it raises `ComputationError`
+    /// (`OPTIMIZER_STOPPED_SHORT_OF_MAXIMUM`), or returns `converged=False` with
+    /// `raise_on_non_convergence=False`. If this happens, pass a smaller `tol`;
+    /// increasing `max_iter` does not help. A looser `tol` therefore cannot make
+    /// a stop farther than that count as converged.
+    ///
     /// Because `"bfgs"` and `"lbfgs"` stop at a convergence criterion, their
     /// estimate falls short of the exact maximum by roughly the Newton step at
     /// the stopping point. In the verification scenarios the
@@ -101,9 +110,10 @@ pub struct TobitOptions {
     #[pyo3(get)]
     pub tol: f64,
 
-    /// If true (default), raise `ComputationError` when the solver fails to
-    /// converge within `max_iter` iterations. If false, return the result at the
-    /// final iterate instead (with `converged=False`).
+    /// If true (default), raise `ComputationError` when the fit does not
+    /// converge: the solver does not meet its criterion within `max_iter`
+    /// iterations, or it stops too far from the maximum (see `tol`). If false,
+    /// return the result at the final iterate instead (with `converged=False`).
     #[pyo3(get)]
     pub raise_on_non_convergence: bool,
 

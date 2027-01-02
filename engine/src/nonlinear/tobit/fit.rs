@@ -152,6 +152,13 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
     let sigma = params_full[k].exp();
     let params = params_full[..k].to_vec();
 
+    let converged = output.require_near_maximum(
+        output.converged
+            && separation == SeparationCheck::Absent
+            && degeneracy == SeparationCheck::Absent,
+        raise_on_non_convergence,
+    )?;
+
     // `cov_type`別の共分散は`Q`の座標（`H`・スコアが良条件）で求め、`R⁻¹`で標準化空間に戻す。
     let hessian_q = Mat::from_fn(k + 1, k + 1, |i, j| output.hessian[i][j]);
     let score_rows = kept_problem.as_ref().map(|problem| TobitScoreRows {
@@ -241,9 +248,7 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
         df_resid,
         wald_statistic,
         wald_p_value,
-        converged: output.converged
-            && separation == SeparationCheck::Absent
-            && degeneracy == SeparationCheck::Absent,
+        converged,
         n_iter: output.n_iter,
     })
 }

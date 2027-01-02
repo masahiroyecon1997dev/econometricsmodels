@@ -120,6 +120,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.DESIGN_MATRIX_SINGULAR,
         ErrorCode.MATRIX_NEAR_SINGULAR,
         ErrorCode.NOT_CONVERGED,
+        ErrorCode.OPTIMIZER_STOPPED_SHORT_OF_MAXIMUM,
         ErrorCode.SEPARATION_DETECTED,
         ErrorCode.CENSORING_SEPARATION_DETECTED,
         ErrorCode.LIKELIHOOD_UNBOUNDED,

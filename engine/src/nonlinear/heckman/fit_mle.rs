@@ -22,11 +22,11 @@ use super::input::HeckmanInput;
 use super::problem::{HeckmanProblem, HeckmanScoreRows};
 use super::{HeckmanEstimator, Likelihood};
 use crate::nonlinear::common::{
-    ColumnScale, CovType, MleError, MleFitOptions, ScaledDesign, ScoreRows, SolverOutput,
-    SolverType, cost_hessian_is_positive_definite, cov_params_for_type, destandardize_params,
-    power_of_two_scale, run_solver_keeping_problem, run_solver_keeping_problem_avoiding_saddles,
-    scaled_orthonormal_design, scores_needed, validate_cluster_cov_type, validate_mle_options,
-    validate_sufficient_observations,
+    ColumnScale, CovType, MAX_DISTANCE_TO_MAXIMUM, MleError, MleFitOptions, ScaledDesign,
+    ScoreRows, SolverOutput, SolverType, cost_hessian_is_positive_definite, cov_params_for_type,
+    destandardize_params, power_of_two_scale, run_solver_keeping_problem,
+    run_solver_keeping_problem_avoiding_saddles, scaled_orthonormal_design, scores_needed,
+    validate_cluster_cov_type, validate_mle_options, validate_sufficient_observations,
 };
 use crate::nonlinear::probit::{ProbitEstimator, ProbitFitted, ProbitInput};
 use crate::nonlinear::separation::{SeparationCheck, check_separation};
@@ -254,6 +254,7 @@ fn fit_with_lp_solver<S: LinearProgramSolver>(
             });
         }
     }
+    let converged = output.require_near_maximum(converged, raise_on_non_convergence)?;
     // 続行した発散点で共分散などが計算できないときは、原因（分離・境界解）を知らせる。境界解は停止点で
     // 確かめた事実なので、分離の判定が完了しなかったことより先に知らせる。
     let or_cause = |err: MleError| {
@@ -456,7 +457,13 @@ impl Optimum {
     }
 
     fn is_interior_maximum(&self) -> bool {
-        self.output.converged && self.positive_definite && !self.at_bound
+        self.output.converged
+            && self.positive_definite
+            && !self.at_bound
+            && self
+                .output
+                .distance_to_maximum
+                .is_some_and(|distance| distance <= MAX_DISTANCE_TO_MAXIMUM)
     }
 
     /// 勾配の判定は通ったが、極大ではない内点。

@@ -460,14 +460,17 @@ fn difference(a: &[f64], b: &[f64]) -> Vec<f64> {
 }
 
 /// 傾向スコアのロジットの失敗を、DIDのエラーにする。DIDは反復回数の指定を持たないので、
-/// `max_iter`を案内する`NonConvergence`はそのまま返さない。
+/// `max_iter`を案内する`NonConvergence`はそのまま返さない。DIDには`tol`の指定も無いので、
+/// `tol`を案内する`StoppedShortOfMaximum`も同じ扱いにする。
 fn propensity_error(cohort: i64, time: i64, source: MleError) -> CausalError {
     match source {
-        MleError::NonConvergence { n_iter } => CausalError::PropensityScoreNotConverged {
-            cohort,
-            time,
-            n_iter,
-        },
+        MleError::NonConvergence { n_iter } | MleError::StoppedShortOfMaximum { n_iter, .. } => {
+            CausalError::PropensityScoreNotConverged {
+                cohort,
+                time,
+                n_iter,
+            }
+        }
         source => CausalError::CellEstimation {
             cohort,
             time,
@@ -646,6 +649,18 @@ mod tests {
                 cohort: 3,
                 time: 4,
                 n_iter: 100,
+            }
+        );
+        let stopped_short = MleError::StoppedShortOfMaximum {
+            n_iter: 2,
+            distance: 0.5,
+        };
+        assert_eq!(
+            propensity_error(3, 4, stopped_short),
+            CausalError::PropensityScoreNotConverged {
+                cohort: 3,
+                time: 4,
+                n_iter: 2,
             }
         );
         let error = propensity_error(3, 4, MleError::SeparationDetected);

@@ -180,7 +180,8 @@ impl HeckmanEstimator {
     ///   後の計算が失敗したときにこのエラーを返す。`ρ̂`が`±1`に向かっていれば
     ///   `MleError::SelectionCorrelationAtBound`が先）
     /// - `raise_on_non_convergence=true`で、`ρ̂`が`±1`に向かった:
-    ///   `MleError::SelectionCorrelationAtBound`、収束しない: `MleError::NonConvergence`
+    ///   `MleError::SelectionCorrelationAtBound`、収束しない: `MleError::NonConvergence`、
+    ///   停止点が最尤解から遠い: `MleError::StoppedShortOfMaximum`
     ///   （`false`ならどちらも`converged=false`で返す。打ち切った点で共分散が計算できないときは
     ///   原因のエラーを返す）
     /// - Hessian・スコアの外積和・傾きの共分散が特異

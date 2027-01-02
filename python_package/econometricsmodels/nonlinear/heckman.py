@@ -332,8 +332,9 @@ class HeckmanResults:
         `cov_params` can silently use one of them. `repr()` adds a line that
         states the bound.
 
-        `converged` is judged by `tol`: with a `tol` much looser than the
-        default, `cov_params` can have full rank although this is `True`.
+        A converged fit is close to the maximum but not exactly there: with
+        a `tol` looser than the default, `cov_params` can have full rank
+        although this is `True`.
 
         `False` does not guarantee full rank: a dummy that is non-zero in
         one cluster only, for example, also loses rank. Standard errors are
@@ -488,7 +489,8 @@ class HeckmanResults:
         necessarily the highest one. Always `True` when
         `raise_on_non_convergence` is `True`, because a failure raises an
         error instead. With `False`, it is `False` when the solver did not
-        converge within `max_iter` iterations; when separation was detected
+        converge within `max_iter` iterations or stopped more than 0.01
+        standard errors from the maximum; when separation was detected
         or the separation check could not be completed; and, for maximum
         likelihood, when the estimate of `rho` ran to -1 or 1 or the solver
         stopped at a point that is not a maximum (a saddle point)."""

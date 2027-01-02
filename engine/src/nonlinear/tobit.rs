@@ -274,6 +274,8 @@ impl TobitEstimator {
     ///   `converged=false`で続行し、共分散が計算できないときに返す（検出していれば分離・非有界、
     ///   判定が完了していなければ`SeparationCheckFailed`）
     /// - `raise_on_non_convergence=true`かつ`max_iter`回で未収束: `MleError::NonConvergence`
+    /// - `raise_on_non_convergence=true`で、停止点が最尤解から遠い: `MleError::StoppedShortOfMaximum`
+    ///   （距離を推定できないほどHessianが特異なら`MleError::SingularHessian`）
     /// - 収束点（または`raise_on_non_convergence=false`時の打ち切り点）のHessianが特異:
     ///   `MleError::SingularHessian`
     /// - `cov_type=Opg`でOPG行列（`Σᵢ sᵢsᵢ'`）が特異: `MleError::SingularOpgMatrix`

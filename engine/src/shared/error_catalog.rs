@@ -75,6 +75,7 @@ pub enum ErrorCode {
     UnitLeverageObservation,
     UnitLeverageSlopeCovariance,
     NotConverged,
+    OptimizerStoppedShortOfMaximum,
     AbsorptionNotConverged,
     LineSearchFailed,
     SeparationDetected,
@@ -211,6 +212,7 @@ impl ErrorCode {
         Self::UnitLeverageObservation,
         Self::UnitLeverageSlopeCovariance,
         Self::NotConverged,
+        Self::OptimizerStoppedShortOfMaximum,
         Self::AbsorptionNotConverged,
         Self::LineSearchFailed,
         Self::SeparationDetected,
@@ -350,6 +352,7 @@ impl ErrorCode {
             Self::UnitLeverageObservation => "UNIT_LEVERAGE_OBSERVATION",
             Self::UnitLeverageSlopeCovariance => "UNIT_LEVERAGE_SLOPE_COVARIANCE",
             Self::NotConverged => "NOT_CONVERGED",
+            Self::OptimizerStoppedShortOfMaximum => "OPTIMIZER_STOPPED_SHORT_OF_MAXIMUM",
             Self::AbsorptionNotConverged => "ABSORPTION_NOT_CONVERGED",
             Self::LineSearchFailed => "LINE_SEARCH_FAILED",
             Self::SeparationDetected => "SEPARATION_DETECTED",
@@ -2276,6 +2279,32 @@ pub static CATALOG: &[ErrorSpec] = &[
         message: r#"The optimizer did not converge after {n_iter} iteration(s)."#,
         hint: Some(
             r#"Increase {iter_option}, or pass raise_on_non_convergence=False to receive the last iteration (check converged before using it)."#,
+        ),
+        stage_allowed: true,
+    },
+    ErrorSpec {
+        code: ErrorCode::OptimizerStoppedShortOfMaximum,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "n_iter",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "distance",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "limit",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"The optimizer stopped after {n_iter} iteration(s) without reaching the maximum of the likelihood: the estimated distance to the maximum is {distance} standard errors, and at most {limit} is accepted."#,
+        hint: Some(
+            r#"Pass a smaller tol, or pass raise_on_non_convergence=False to receive the last iteration (check converged before using it)."#,
         ),
         stage_allowed: true,
     },

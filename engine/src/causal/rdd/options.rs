@@ -93,7 +93,7 @@ pub struct BySide<T> {
     pub right: T,
 }
 
-/// 指定した2つの帯域幅。どちらも正の有限の値。
+/// 2つの帯域幅（指定した値か、自動選択の値）。どちらも正の有限の値。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bandwidths {
     bandwidth: f64,
@@ -101,6 +101,14 @@ pub struct Bandwidths {
 }
 
 impl Bandwidths {
+    /// 自動選択が求めた値（正の有限の値であることは呼び出し側が確かめる）。
+    pub(super) fn selected(bandwidth: f64, bias_bandwidth: f64) -> Self {
+        Self {
+            bandwidth,
+            bias_bandwidth,
+        }
+    }
+
     /// 利用者の指定から作る。両方とも`None`なら`None`（自動選択）。
     ///
     /// # Errors
@@ -144,6 +152,25 @@ impl Bandwidths {
     /// バイアスの推定に使う幅（`b`）。
     pub fn bias_bandwidth(&self) -> f64 {
         self.bias_bandwidth
+    }
+}
+
+/// 帯域幅の決め方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BandwidthMethod {
+    /// 利用者の指定。
+    Manual,
+    /// 左右で共通の、平均二乗誤差を最小にする自動選択（`mserd`）。
+    Mserd,
+}
+
+impl BandwidthMethod {
+    /// 結果に出す名前。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Manual => "manual",
+            Self::Mserd => "mserd",
+        }
     }
 }
 

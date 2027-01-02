@@ -152,6 +152,7 @@ pub enum ErrorCode {
     WindowObservationsInsufficient,
     WindowDistinctValuesInsufficient,
     WindowValuesNearlyTied,
+    BandwidthSelectionFailed,
 }
 
 impl ErrorCode {
@@ -295,6 +296,7 @@ impl ErrorCode {
         Self::WindowObservationsInsufficient,
         Self::WindowDistinctValuesInsufficient,
         Self::WindowValuesNearlyTied,
+        Self::BandwidthSelectionFailed,
     ];
 
     /// 公開される識別子（例: `"COLUMN_NOT_FOUND"`）。
@@ -449,6 +451,7 @@ impl ErrorCode {
             Self::WindowObservationsInsufficient => "WINDOW_OBSERVATIONS_INSUFFICIENT",
             Self::WindowDistinctValuesInsufficient => "WINDOW_DISTINCT_VALUES_INSUFFICIENT",
             Self::WindowValuesNearlyTied => "WINDOW_VALUES_NEARLY_TIED",
+            Self::BandwidthSelectionFailed => "BANDWIDTH_SELECTION_FAILED",
         }
     }
 
@@ -4063,6 +4066,30 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"The values of the running variable within {option} on the {side} side of the cutoff are too close to each other to fit the local polynomial."#,
         hint: Some(r#"Increase {option}."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::BandwidthSelectionFailed,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "side",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_obs",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_unique",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The bandwidths cannot be selected: a fit on the {side} side of the cutoff cannot be estimated from {n_obs} observation(s) with {n_unique} distinct value(s) of the running variable."#,
+        hint: Some(r#"Set bandwidth and bias_bandwidth."#),
         stage_allowed: false,
     },
 ];

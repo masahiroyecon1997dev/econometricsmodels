@@ -188,6 +188,9 @@ MIGRATED_CODES: frozenset[str] = frozenset(
 # ため、手組みの特異な`M̃`でRustの単体テストが固定する（`panel/common/overall_wald.rs`・
 # `panel/fe_iv/wu_hausman.rs`・`panel/re/hausman/tests/undefined.rs`）。
 UNREACHABLE_CODES: dict[str, str] = {
+    ErrorCode.BANDWIDTH_SELECTION_FAILED: (
+        "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
+    ),
     ErrorCode.WINDOW_VALUES_NEARLY_TIED: (
         "RDDは`engine`だけの実装で、Pythonから呼ぶ経路がまだ無い（バインディングを足すときに外す）"
     ),

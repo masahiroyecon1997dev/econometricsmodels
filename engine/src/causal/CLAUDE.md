@@ -6,7 +6,7 @@
 
 - `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`doubly_robust`・`aggregate`・`cov`・`fit`・`options`・`pre_trend`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
 
-- `rdd.rs`はファサードで、ロジックは`rdd/`（`options`・`input`・`local_fit`・`neighbors`・`variance`・`fit`）にある。共有フィクスチャは`rdd/test_support.rs`。
+- `rdd.rs`はファサードで、ロジックは`rdd/`（`options`・`input`・`local_fit`・`neighbors`・`variance`・`bandwidth`・`fit`）にある。共有フィクスチャは`rdd/test_support.rs`。
 
 ## 入力の契約
 
@@ -40,5 +40,11 @@
 - **`nn`は観測ごとではなく`running`の値ごとに隣を数える**: 同じ値が大量にあると、観測ごとの走査は重複数の2乗になる。
 - **`y`は閾値に最も近い観測の値を引いてから当てはめ、`nn`の和は隣の組ごとの偏差で取る**: 水準の大きい`y`の桁落ちと、一定の`y`の残差が0にならないことを防ぐ。回帰ガード: `shifting_and_rescaling_the_outcome_does_not_change_the_inference`・`a_constant_outcome_gives_exactly_zero_residuals`。
 - **`conventional`の行の基準と丸め誤差の尺度を、`b`の窓を含む窓全体から取らない**: `b`の窓だけにある大きな値（欠損コード等）で、推定値が黙って変わるか、誤って`PerfectFit`になる。回帰ガード: `an_observation_only_in_the_bias_window_leaves_the_conventional_row_unchanged`。
-- **帯域幅ちょうどの距離の観測は、`running`の表し方の丸めで窓への出入りが変わる（テストのデータを帯域幅の刻みに置かない）**: `triangular`の重みが0か`1e-16`かで、`nn`の隣と`hc1`の`n`が変わる。
+- **帯域幅ちょうどの距離の観測は、`running`の表し方の丸めで窓への出入りが変わる（テストのデータを帯域幅の刻みに置かない）**: `triangular`の重みが0か`1e-16`かで、`nn`の隣と`hc1`の`n`が変わる。自動選択の幅は値域で切られるので、左右の最も遠い値が同じデータでも起きる。
 - **残差が0かだけで`PerfectFit`を判定せず、標準誤差も丸めの尺度と比べる**: 残差が0でない観測の重みが丸め誤差だと、標準誤差が`1e-18`でp値0を黙って返す。回帰ガード: `a_standard_error_that_is_zero_up_to_rounding_is_a_perfect_fit`。
+- **帯域幅の自動選択の`d`の段には正則化項を掛けない（`b`・`h`の段には掛ける）**: 参照と値が大きくずれる。回帰ガード: `the_selected_bandwidths_match_rdrobust_for_each_variance`。
+- **経験則の四分位範囲はRの2型の分位点**: 標準偏差より小さいときだけ効くので、正規・一様に近いデータの照合では違いが見えない。回帰ガード: `a_skewed_running_variable_uses_the_interquartile_range_as_rdrobust_does`。
+- **全体の当てはめの幅と、同じ値が多いときの下限は`1 + sqrt(ε)`倍に広げる**: 端の観測の重みが0になり、相対1e-8を超えてずれる。回帰ガード: `heavy_mass_points_widen_the_preliminary_windows_as_rdrobust_does`。
+- **帯域幅の選択の途中の当てはめに、条件数の上限（`new_checked`）を課さない（`PolynomialFit::preliminary`）**: `running`に外れ値があると全体の当てはめが上限を超え、`rdrobust`が値を返すデータでエラーになる。回帰ガード: `an_outlier_in_the_running_variable_matches_rdrobust`。
+- **選んだ幅の窓が足りないときは、手動指定の窓のエラーにしない**: `hint`の「幅を広げる」に従うと、片方だけの指定で別のエラーになる。回帰ガード: `a_selected_bandwidth_narrower_than_a_gap_is_a_selection_failure`。
+

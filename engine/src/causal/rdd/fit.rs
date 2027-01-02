@@ -7,16 +7,19 @@ use crate::shared::inference::{compute_inference_stat, critical_value};
 use crate::shared::normal::StandardNormal;
 use crate::shared::parallelism::ensure_serial;
 
+use super::bandwidth::select_mserd;
 use super::input::RddInput;
 use super::local_fit::{SideFit, SideRow, fit_side};
-use super::options::{Bandwidths, BySide, CovType, Kernel, PolynomialOrder, Side, TreatedSide};
+use super::options::{
+    BandwidthMethod, Bandwidths, BySide, CovType, Kernel, PolynomialOrder, Side, TreatedSide,
+};
 use super::variance::side_variance;
 use super::{RddEstimator, RddRow};
 
 /// [`RddEstimator::fit`]の本体。
 pub(super) fn fit_rdd(
     input: &RddInput,
-    bandwidths: Bandwidths,
+    bandwidths: Option<Bandwidths>,
     order: PolynomialOrder,
     kernel: Kernel,
     cov_type: CovType,
@@ -26,6 +29,14 @@ pub(super) fn fit_rdd(
     if !(confidence_level > 0.0 && confidence_level < 1.0) {
         return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
     }
+
+    let (bandwidths, bandwidth_method) = match bandwidths {
+        Some(bandwidths) => (bandwidths, BandwidthMethod::Manual),
+        None => (
+            select_mserd(input, order, kernel, cov_type)?,
+            BandwidthMethod::Mserd,
+        ),
+    };
 
     let fit = |data, side| {
         fit_side(
@@ -74,6 +85,7 @@ pub(super) fn fit_rdd(
         conventional,
         robust,
         bandwidths,
+        bandwidth_method,
         n_obs_by_side: BySide {
             left: sides.left.rows.len(),
             right: sides.right.rows.len(),

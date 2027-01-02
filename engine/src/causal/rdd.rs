@@ -3,6 +3,7 @@
 //! 閾値の左右を別々に当てはめ、閾値での値の差を効果とする。結果は2行で、`conventional`は通常の
 //! 局所多項式の推定値と標準誤差、`robust`はバイアス補正した推定値とその補正を考慮した標準誤差。
 
+mod bandwidth;
 mod fit;
 mod input;
 mod local_fit;
@@ -15,7 +16,8 @@ mod test_support;
 
 pub use input::{RddColumnNames, RddInput};
 pub use options::{
-    Bandwidths, BySide, CovType, Kernel, NN_MATCHES, PolynomialOrder, Side, TreatedSide,
+    BandwidthMethod, Bandwidths, BySide, CovType, Kernel, NN_MATCHES, PolynomialOrder, Side,
+    TreatedSide,
 };
 
 use crate::causal::common::CausalError;
@@ -36,6 +38,7 @@ pub struct RddEstimator {
     conventional: RddRow,
     robust: RddRow,
     bandwidths: Bandwidths,
+    bandwidth_method: BandwidthMethod,
     n_obs_by_side: BySide<usize>,
     n_effective: BySide<usize>,
     n_unique: BySide<usize>,
@@ -49,17 +52,18 @@ pub struct RddEstimator {
 }
 
 impl RddEstimator {
-    /// 指定した帯域幅で推定する。
+    /// 推定する。`bandwidths`が`None`なら、左右で共通の帯域幅を選ぶ（`mserd`）。
     ///
     /// # Errors
     /// - `confidence_level`が`(0, 1)`の範囲外
+    /// - 自動選択の途中の当てはめに、観測か異なる値が足りない
     /// - ある側の窓で、観測が当てはめの係数の数+1に満たない、または異なる値が係数の数に足りない
     /// - ある側の窓の`running`の値が互いに近すぎて、当てはめられない
     /// - `Hc2`・`Hc3`で、てこ比が1の観測がある
     /// - ある行の残差が両側とも丸め誤差の範囲で0、または標準誤差が丸め誤差の範囲で0
     pub fn fit(
         input: &RddInput,
-        bandwidths: Bandwidths,
+        bandwidths: Option<Bandwidths>,
         polynomial_order: PolynomialOrder,
         kernel: Kernel,
         cov_type: CovType,
@@ -88,6 +92,11 @@ impl RddEstimator {
     /// 使った2つの帯域幅。
     pub fn bandwidths(&self) -> Bandwidths {
         self.bandwidths
+    }
+
+    /// 帯域幅の決め方。
+    pub fn bandwidth_method(&self) -> BandwidthMethod {
+        self.bandwidth_method
     }
 
     /// 閾値の左右の観測数。

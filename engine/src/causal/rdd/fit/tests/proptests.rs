@@ -5,8 +5,11 @@ use proptest::prelude::*;
 use crate::causal::rdd::test_support::{Data, Settings, fit};
 use crate::causal::rdd::{CovType, RddEstimator};
 
-/// 左右に40行ずつ、同じ値を含む`running`と`y`。
-fn case() -> impl Strategy<Value = (Data, Vec<usize>, CovType)> {
+/// 左右に40行ずつ、同じ値を含む`running`と`y`。最後は帯域幅を自動選択するか。
+///
+/// 右に1行だけ遠い観測を足す。自動選択の帯域幅は閾値から最も遠い観測で切られるので、左右の最も
+/// 遠い値が同じだと、丸めの差でもう片側の観測が窓に出入りする。
+fn case() -> impl Strategy<Value = (Data, Vec<usize>, CovType, bool)> {
     let side = || prop::collection::vec((1u32..60, -1.0f64..1.0), 40);
     let cov_type = prop::sample::select(vec![
         CovType::Nn,
@@ -15,25 +18,29 @@ fn case() -> impl Strategy<Value = (Data, Vec<usize>, CovType)> {
         CovType::Hc2,
         CovType::Hc3,
     ]);
-    let order = Just((0..80).collect::<Vec<usize>>()).prop_shuffle();
-    (side(), side(), order, cov_type).prop_map(|(left, right, order, cov_type)| {
-        let (running, y) = left
-            .into_iter()
-            .map(|(step, e)| (-f64::from(step) / 100.0, e))
-            .chain(
-                right
-                    .into_iter()
-                    .map(|(step, e)| (f64::from(step) / 100.0, 1.0 + e)),
-            )
-            .unzip();
-        (Data { y, running }, order, cov_type)
-    })
+    let order = Just((0..81).collect::<Vec<usize>>()).prop_shuffle();
+    (side(), side(), order, cov_type, any::<bool>()).prop_map(
+        |(left, right, order, cov_type, automatic)| {
+            let (running, y) = left
+                .into_iter()
+                .map(|(step, e)| (-f64::from(step) / 100.0, e))
+                .chain(
+                    right
+                        .into_iter()
+                        .map(|(step, e)| (f64::from(step) / 100.0, 1.0 + e)),
+                )
+                .chain([(0.8137, 1.5)])
+                .unzip();
+            (Data { y, running }, order, cov_type, automatic)
+        },
+    )
 }
 
 /// 帯域幅は値の刻み（0.01）の上に置かない。ちょうど帯域幅の距離にある観測は、`running`の
 /// 表し方の丸めで窓に入るかが変わる。
-fn settings(cov_type: CovType) -> Settings {
+fn settings(cov_type: CovType, automatic: bool) -> Settings {
     Settings {
+        automatic,
         cutoff: 0.0,
         bandwidth: 0.405,
         bias_bandwidth: 0.605,
@@ -55,31 +62,31 @@ fn assert_same(a: &RddEstimator, b: &RddEstimator, scale: f64) -> Result<(), Tes
 
 proptest! {
     #[test]
-    fn the_order_of_the_rows_does_not_matter((data, order, cov_type) in case()) {
+    fn the_order_of_the_rows_does_not_matter((data, order, cov_type, automatic) in case()) {
         let shuffled = Data {
             y: order.iter().map(|&i| data.y[i]).collect(),
             running: order.iter().map(|&i| data.running[i]).collect(),
         };
-        let original = fit(&data, settings(cov_type));
+        let original = fit(&data, settings(cov_type, automatic));
         prop_assume!(original.is_ok());
-        let other = fit(&shuffled, settings(cov_type)).unwrap();
+        let other = fit(&shuffled, settings(cov_type, automatic)).unwrap();
         assert_same(&original.unwrap(), &other, 1.0)?;
     }
 
     /// `running`の原点と単位を、閾値と帯域幅も合わせて変えても結果は同じ。
     #[test]
     fn the_units_of_the_running_variable_do_not_matter(
-        (data, _order, cov_type) in case(),
-        scale in prop::sample::select(vec![1e-6, 0.37, 1e6]),
+        (data, _order, cov_type, automatic) in case(),
+        scale in prop::sample::select(vec![1e-60, 1e-6, 0.37, 1e6, 1e60]),
         shift in -50.0f64..50.0,
     ) {
         let moved = Data {
             y: data.y.clone(),
             running: data.running.iter().map(|x| scale * (x + shift)).collect(),
         };
-        let original = fit(&data, settings(cov_type));
+        let original = fit(&data, settings(cov_type, automatic));
         prop_assume!(original.is_ok());
-        let base = settings(cov_type);
+        let base = settings(cov_type, automatic);
         let other = fit(&moved, Settings {
             cutoff: scale * shift,
             bandwidth: scale * base.bandwidth,
@@ -91,7 +98,7 @@ proptest! {
 
     #[test]
     fn the_units_of_the_outcome_only_rescale_the_result(
-        (data, _order, cov_type) in case(),
+        (data, _order, cov_type, automatic) in case(),
         scale in prop::sample::select(vec![1e-6, 3.0, 1e6]),
         shift in -1e3f64..1e3,
     ) {
@@ -99,9 +106,9 @@ proptest! {
             y: data.y.iter().map(|y| scale * (y + shift)).collect(),
             running: data.running.clone(),
         };
-        let original = fit(&data, settings(cov_type));
+        let original = fit(&data, settings(cov_type, automatic));
         prop_assume!(original.is_ok());
-        let other = fit(&moved, settings(cov_type)).unwrap();
+        let other = fit(&moved, settings(cov_type, automatic)).unwrap();
         assert_same(&original.unwrap(), &other, scale)?;
     }
 }

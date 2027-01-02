@@ -168,6 +168,15 @@ RUN Rscript -e 'remotes::install_version("BH", version = "1.93.0-1", upgrade = "
     && Rscript -e 'remotes::install_version("did", version = "2.5.1", upgrade = "never", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'library(DRDID); library(did)'
 
+# rdrobustはRDDの主リファレンス、RDHonestは作者の異なる実装によるクロスチェック
+# （帯域幅を指定した通常の推定値と標準誤差）。どちらもGPLなので数値の照合だけに使う。依存
+# （ggplot2・MASS・Formula・withr等）は上のレイヤーまでで入っている。R本体と上のパッケージの
+# レイヤーを作り直さないよう、別のレイヤーにしてupgrade="never"で導入し、直後にlibrary()で
+# 実際に読み込めることを確かめる。
+RUN Rscript -e 'remotes::install_version("rdrobust", version = "4.1.4", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("RDHonest", version = "1.0.3", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'library(rdrobust); library(RDHonest)'
+
 # 以降は一般ユーザーで実行
 USER ${USERNAME}
 WORKDIR /home/${USERNAME}

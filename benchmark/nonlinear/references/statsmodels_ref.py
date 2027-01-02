@@ -170,7 +170,7 @@ def run(
         z = params / se
         from scipy import stats as _stats
 
-        p_values = 2.0 * (1.0 - _stats.norm.cdf(np.abs(z)))
+        p_values = 2.0 * _stats.norm.sf(np.abs(z))
         z_crit = _stats.norm.ppf(1.0 - alpha / 2.0)
         conf_low = params - z_crit * se
         conf_high = params + z_crit * se

@@ -9,7 +9,7 @@ use faer::Mat;
 
 use crate::causal::common::CausalError;
 use crate::shared::goodness_of_fit::{is_perfect_fit, total_sum_of_squares};
-use crate::shared::linear_algebra::forward_substitute;
+use crate::shared::linear_algebra::{checked_col_piv_qr, forward_substitute};
 use crate::shared::orthonormal::OrthonormalDesign;
 
 use super::input::{SideData, count_distinct};
@@ -51,7 +51,7 @@ pub(super) struct SideFit {
 }
 
 /// 重み付きの多項式の当てはめ。
-struct PolynomialFit {
+pub(super) struct PolynomialFit {
     design: OrthonormalDesign,
     /// 重みが正の観測の、窓の中の位置。
     members: Vec<usize>,
@@ -61,30 +61,45 @@ struct PolynomialFit {
 }
 
 impl PolynomialFit {
-    fn new(
+    /// 重みが正の観測に`degree`次の多項式を当てはめる。異なる値の数は呼び出し側が先に確かめている
+    /// こと。`None`は、値がほぼ重なって当てはめられない（条件数の上限も課す）。
+    pub(super) fn new(scaled: &[f64], y: &[f64], weights: &[f64], degree: usize) -> Option<Self> {
+        Self::decompose(scaled, y, weights, degree, true)
+    }
+
+    /// 帯域幅の選択の途中の当てはめ。条件数の上限は課さず、ランク落ちだけを調べる。外れ値のある
+    /// `running`の全体の当てはめは条件数が上限を超えるが、QRの解は精度を保つ。
+    pub(super) fn preliminary(
         scaled: &[f64],
         y: &[f64],
         weights: &[f64],
         degree: usize,
-        side: Side,
-        option: &'static str,
-    ) -> Result<Self, CausalError> {
+    ) -> Option<Self> {
+        Self::decompose(scaled, y, weights, degree, false)
+    }
+
+    fn decompose(
+        scaled: &[f64],
+        y: &[f64],
+        weights: &[f64],
+        degree: usize,
+        guarded: bool,
+    ) -> Option<Self> {
         let members: Vec<usize> = (0..y.len()).filter(|&i| weights[i] > 0.0).collect();
         let sqrt_weights: Vec<f64> = members.iter().map(|&i| weights[i].sqrt()).collect();
         let x = Mat::from_fn(members.len(), degree + 1, |r, c| {
             sqrt_weights[r] * scaled[members[r]].powi(c as i32)
         });
-        // 異なる値の数は先に確かめてあるので、ここで落ちるのは値がほぼ重なる場合だけ。
-        let design = OrthonormalDesign::new_checked(&x).map_err(|_| {
-            CausalError::WindowValuesNearlyTied {
-                side: side.as_str(),
-                option,
-            }
-        })?;
+        let design = if guarded {
+            OrthonormalDesign::new_checked(&x).ok()?
+        } else {
+            checked_col_piv_qr(&x).ok()?;
+            OrthonormalDesign::new(&x).ok()?
+        };
         let weighted_y = Mat::from_fn(members.len(), 1, |r, _| sqrt_weights[r] * y[members[r]]);
         let solved = design.coefficients(&design.coordinates(&weighted_y));
         let coefficients = (0..=degree).map(|c| *solved.get(c, 0)).collect();
-        Ok(Self {
+        Some(Self {
             design,
             members,
             sqrt_weights,
@@ -92,8 +107,13 @@ impl PolynomialFit {
         })
     }
 
+    /// `v`の昇べきの係数のうち`index`番目。
+    pub(super) fn coefficient(&self, index: usize) -> f64 {
+        self.coefficients[index]
+    }
+
     /// `index`番目の係数の、`y`に対する重み（窓の並び。`len`は窓の観測数）。
-    fn influence(&self, index: usize, len: usize) -> Vec<f64> {
+    pub(super) fn influence(&self, index: usize, len: usize) -> Vec<f64> {
         // β_index = e' R⁻¹ Q' (√w y) なので、R' z = e を解けば重みは √w ∘ (Q z)。
         let transposed = self.design.r_factor().transpose();
         let unit = Mat::from_fn(self.coefficients.len(), 1, |r, _| {
@@ -171,6 +191,44 @@ fn is_perfect(residuals: &[f64], y: &[f64], used: &[bool], n_params: usize) -> b
     is_perfect_fit(ssr, total_sum_of_squares(&y_used, None, true), n_params)
 }
 
+/// `y`の線形結合の重み`influence`を持つ量について、分散に要るものを集める。残差は`fit`のもの
+/// （`nn`を渡せばその残差）で、`used`の観測だけが持つ。
+pub(super) fn build_row(
+    fit: &PolynomialFit,
+    scaled: &[f64],
+    y: &[f64],
+    nn: Option<&[f64]>,
+    influence: Vec<f64>,
+    used: &[bool],
+) -> SideRow {
+    let len = y.len();
+    let (residuals, leverage) = match nn {
+        Some(residuals) => (residuals.to_vec(), vec![0.0; len]),
+        None => (
+            (0..len).map(|i| y[i] - fit.fitted(scaled[i])).collect(),
+            fit.leverage(len),
+        ),
+    };
+    let residuals: Vec<f64> = residuals
+        .into_iter()
+        .zip(used)
+        .map(|(e, &u)| if u { e } else { 0.0 })
+        .collect();
+    let n_params = fit.coefficients.len();
+    SideRow {
+        intercept: influence.iter().zip(y).map(|(w, v)| w * v).sum(),
+        perfect_fit: is_perfect(&residuals, y, used, n_params),
+        n_used: used.iter().filter(|&&u| u).count(),
+        y_spread: (0..len)
+            .filter(|&i| used[i])
+            .fold(0.0, |max, i| f64::max(max, y[i].abs())),
+        influence,
+        residuals,
+        leverage,
+        n_params,
+    }
+}
+
 /// 片側を当てはめる。
 pub(super) fn fit_side(
     data: &SideData,
@@ -207,8 +265,14 @@ pub(super) fn fit_side(
     let y: Vec<f64> = window.iter().map(|&i| data.y[i] - level).collect();
     let scaled_h: Vec<f64> = distance.iter().map(|d| d / h).collect();
     let scaled_b: Vec<f64> = distance.iter().map(|d| d / b).collect();
-    let main = PolynomialFit::new(&scaled_h, &y, &weights_h, p, side, "bandwidth")?;
-    let pilot = PolynomialFit::new(&scaled_b, &y, &weights_b, q, side, "bias_bandwidth")?;
+    let nearly_tied = |option| CausalError::WindowValuesNearlyTied {
+        side: side.as_str(),
+        option,
+    };
+    let main =
+        PolynomialFit::new(&scaled_h, &y, &weights_h, p).ok_or_else(|| nearly_tied("bandwidth"))?;
+    let pilot = PolynomialFit::new(&scaled_b, &y, &weights_b, q)
+        .ok_or_else(|| nearly_tied("bias_bandwidth"))?;
 
     let len = y.len();
     let conventional_influence = main.influence(0, len);
@@ -227,35 +291,9 @@ pub(super) fn fit_side(
     let in_main: Vec<bool> = weights_h.iter().map(|&w| w > 0.0).collect();
     let all = vec![true; len];
     let nn = (cov_type == CovType::Nn).then(|| nn_residuals(&running, &y));
-    let row = |fit: &PolynomialFit, scaled: &[f64], influence: Vec<f64>, used: &[bool]| {
-        let (residuals, leverage) = match &nn {
-            Some(residuals) => (residuals.clone(), vec![0.0; len]),
-            None => (
-                (0..len).map(|i| y[i] - fit.fitted(scaled[i])).collect(),
-                fit.leverage(len),
-            ),
-        };
-        let residuals: Vec<f64> = residuals
-            .into_iter()
-            .zip(used)
-            .map(|(e, &u)| if u { e } else { 0.0 })
-            .collect();
-        let n_params = fit.coefficients.len();
-        SideRow {
-            intercept: influence.iter().zip(&y).map(|(w, v)| w * v).sum(),
-            perfect_fit: is_perfect(&residuals, &y, used, n_params),
-            n_used: used.iter().filter(|&&u| u).count(),
-            y_spread: (0..len)
-                .filter(|&i| used[i])
-                .fold(0.0, |max, i| f64::max(max, y[i].abs())),
-            influence,
-            residuals,
-            leverage,
-            n_params,
-        }
-    };
-    let conventional = row(&main, &scaled_h, conventional_influence, &in_main);
-    let robust = row(&pilot, &scaled_b, robust_influence, &all);
+    let nn = nn.as_deref();
+    let conventional = build_row(&main, &scaled_h, &y, nn, conventional_influence, &in_main);
+    let robust = build_row(&pilot, &scaled_b, &y, nn, robust_influence, &all);
 
     Ok(SideFit {
         level,

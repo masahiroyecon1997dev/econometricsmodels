@@ -220,6 +220,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `PROPENSITY_SCORE_CONTROLS_ALL_TRIMMED` | `cohort` (str)<br>`time` (str) | The effect of cohort '{cohort}' at time '{time}' cannot be estimated: in at least one of the two periods compared, every control unit has a propensity score of at least 0.995 and is trimmed. | Add control units that resemble the treated units, or remove covariates that almost separate the two groups. |
 | `PROPENSITY_SCORE_NOT_CONVERGED` | `cohort` (str)<br>`time` (str)<br>`n_iter` (int) | The propensity score model for cohort '{cohort}' at time '{time}' did not converge after {n_iter} iteration(s). | Remove covariates that almost separate the treated units from the control units. |
 | `WINDOW_VALUES_NEARLY_TIED` | `side` (str)<br>`option` (str) | The values of the running variable within {option} on the {side} side of the cutoff are too close to each other to fit the local polynomial. | Increase {option}. |
+| `BANDWIDTH_SELECTION_FAILED` | `side` (str)<br>`n_obs` (int)<br>`n_unique` (int) | The bandwidths cannot be selected: a fit on the {side} side of the cutoff cannot be estimated from {n_obs} observation(s) with {n_unique} distinct value(s) of the running variable. | Set bandwidth and bias_bandwidth. |
 
 ### Stages
 

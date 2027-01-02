@@ -190,6 +190,14 @@ pub enum CausalError {
         side: &'static str,
         option: &'static str,
     },
+
+    /// 帯域幅の自動選択で、途中の当てはめか選んだ幅の当てはめが、片側の窓の観測では推定できない。
+    #[error("{}", self.catalog_message())]
+    BandwidthSelectionFailed {
+        side: &'static str,
+        n_obs: usize,
+        n_unique: usize,
+    },
 }
 
 /// 列の特定（`column`・`argument`・`data_argument`）を持つ`ErrorReport`。
@@ -387,6 +395,14 @@ impl CausalError {
                 .param("option", *option)
                 .param("n_unique", *n_unique)
                 .param("min_unique", *min_unique),
+            Self::BandwidthSelectionFailed {
+                side,
+                n_obs,
+                n_unique,
+            } => ErrorReport::new(ErrorCode::BandwidthSelectionFailed)
+                .param("side", *side)
+                .param("n_obs", *n_obs)
+                .param("n_unique", *n_unique),
             Self::WindowValuesNearlyTied { side, option } => {
                 ErrorReport::new(ErrorCode::WindowValuesNearlyTied)
                     .param("side", *side)
@@ -758,6 +774,15 @@ mod tests {
                 },
                 ErrorCode::WindowValuesNearlyTied,
                 "within bandwidth on the left side of the cutoff are too close",
+            ),
+            (
+                CausalError::BandwidthSelectionFailed {
+                    side: "right",
+                    n_obs: 5,
+                    n_unique: 4,
+                },
+                ErrorCode::BandwidthSelectionFailed,
+                "on the right side of the cutoff cannot be estimated from 5 observation",
             ),
         ];
         for (error, code, text) in cases {

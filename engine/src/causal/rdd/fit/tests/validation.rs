@@ -1,7 +1,7 @@
 //! 入力・指定の検査とエラー。
 
 use crate::causal::common::CausalError;
-use crate::causal::rdd::test_support::{Data, Settings, data, fit};
+use crate::causal::rdd::test_support::{Data, Settings, data, donut_data, fit};
 use crate::causal::rdd::{CovType, Kernel, PolynomialOrder};
 use crate::shared::error::CommonError;
 
@@ -358,4 +358,143 @@ fn leverage_one_in_the_main_fit_is_reported_over_both_sides() {
             first_row: 3,
         }))
     ));
+}
+
+fn automatic(cov_type: CovType) -> Settings {
+    Settings {
+        automatic: true,
+        cov_type,
+        ..settings()
+    }
+}
+
+/// 自動選択の最初の段は、局所線形なら片側に6観測（4次の当てはめの係数の数+1）が要る。
+#[test]
+fn the_selection_fails_when_a_side_cannot_carry_the_preliminary_fits() {
+    let enough = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
+    let few = [-1.0, -2.0, -3.0, -4.0, -5.0];
+    let result = fit(&sides(&few, &enough), automatic(CovType::Nn));
+    assert!(
+        matches!(
+            result,
+            Err(CausalError::BandwidthSelectionFailed { side: "left", .. })
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn the_selection_fails_when_the_running_variable_has_too_few_values() {
+    let running = [-2.0, -1.0, -2.0, -1.0, -2.0, -1.0, -2.0, -1.0];
+    let result = fit(
+        &sides(&running, &[1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.0, 2.0]),
+        automatic(CovType::Hc0),
+    );
+    assert!(
+        matches!(
+            result,
+            Err(CausalError::BandwidthSelectionFailed {
+                side: "left",
+                n_unique: 2,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+}
+
+/// 閾値の近くに観測が無いと、選ばれた幅の窓が空になることがある。利用者は幅を指定していないので、
+/// 手動指定の窓のエラーではなく選択の失敗になる。
+#[test]
+fn a_selected_bandwidth_narrower_than_a_gap_is_a_selection_failure() {
+    let result = fit(
+        &donut_data(),
+        Settings {
+            automatic: true,
+            ..Settings::default()
+        },
+    );
+    assert!(
+        matches!(
+            result,
+            Err(CausalError::BandwidthSelectionFailed { n_obs: 0, .. })
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn the_selection_reports_an_outcome_without_noise_as_a_perfect_fit() {
+    let mut data = data();
+    data.y = data
+        .running
+        .iter()
+        .map(|&x| if x >= 0.1 { 1.0 } else { 0.0 })
+        .collect();
+    for cov_type in [CovType::Nn, CovType::Hc0, CovType::Hc3] {
+        let result = fit(
+            &data,
+            Settings {
+                automatic: true,
+                cov_type,
+                ..Settings::default()
+            },
+        );
+        assert!(
+            matches!(result, Err(CausalError::Common(CommonError::PerfectFit))),
+            "{cov_type:?} {result:?}"
+        );
+    }
+}
+
+/// 片側の`running`が全部閾値ちょうどだと、当てはめる傾きがない。
+#[test]
+fn the_selection_fails_when_a_side_sits_at_the_cutoff() {
+    let running: Vec<f64> = (1..=10).map(|i| -f64::from(i)).chain([0.0; 8]).collect();
+    let data = Data {
+        y: (0..18).map(|i| f64::from(i % 5)).collect(),
+        running,
+    };
+    let result = fit(&data, automatic(CovType::Nn));
+    assert!(
+        matches!(
+            result,
+            Err(CausalError::BandwidthSelectionFailed {
+                side: "right",
+                n_unique: 1,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn the_selection_reports_a_constant_outcome_as_a_perfect_fit() {
+    let mut data = data();
+    data.y = vec![2.5; data.y.len()];
+    let result = fit(&data, automatic(CovType::Hc0));
+    assert!(
+        matches!(result, Err(CausalError::Common(CommonError::PerfectFit))),
+        "{result:?}"
+    );
+}
+
+/// 途中の当てはめでてこ比が1の観測は、入力の行番号で報告する。左は値が4つで、1行しかない値の
+/// 観測を最初の段の3次の当てはめが必ず通る。
+#[test]
+fn the_selection_reports_leverage_one_with_the_input_row() {
+    let left = [-1.0, -1.0, -1.0, -2.0, -0.5, -2.0, -2.0, -3.0, -3.0, -3.0];
+    let right: Vec<f64> = (1..=9).map(|i| f64::from(i) * 0.25).collect();
+    let result = fit(&sides(&left, &right), automatic(CovType::Hc2));
+    assert!(
+        matches!(
+            result,
+            Err(CausalError::Common(CommonError::UnitLeverage {
+                n_affected: 1,
+                first_row: 4,
+            }))
+        ),
+        "{result:?}"
+    );
 }

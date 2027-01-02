@@ -60,11 +60,100 @@ pub(super) fn donut_data() -> Data {
     Data { y, running }
 }
 
+/// 閾値0.1で`y`が跳ぶ、`running`の関数としての`y`（`data`と同じ式）。
+fn outcome(running: &[f64], cutoff: f64) -> Vec<f64> {
+    (0..)
+        .zip(running)
+        .map(|(i, &x): (i32, &f64)| {
+            let noise = (f64::from(i) * 0.754_877_666_246_692_7).fract() - 0.5;
+            let jump = if x >= cutoff { 1.0 } else { 0.0 };
+            0.5 + 1.2 * x + 0.8 * x * x - 1.5 * x * x * x + jump + 0.6 * noise * (1.0 + x.abs())
+        })
+        .collect()
+}
+
+/// 5行に1行を除いて、閾値0.1のすぐ近くの6つの値に集まる。
+pub(super) fn clustered_data() -> Data {
+    let running: Vec<f64> = (0..)
+        .zip(data().running)
+        .map(|(i, x): (i32, f64)| {
+            if i % 5 == 0 {
+                return x;
+            }
+            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            0.1 + side * 0.01 * f64::from(i % 3 + 1)
+        })
+        .collect();
+    let y = outcome(&running, 0.1);
+    Data { y, running }
+}
+
+/// `running`を3乗して0に集め、157行にする。
+pub(super) fn skewed_data() -> Data {
+    let running: Vec<f64> = data().running[..157].iter().map(|x| x * x * x).collect();
+    let y = outcome(&running, 0.0);
+    Data { y, running }
+}
+
+/// `running`を1/6刻みに切り下げる（片側の異なる値が10に満たない）。
+pub(super) fn coarse_data() -> Data {
+    let mut data = data();
+    for x in &mut data.running {
+        *x = (*x * 6.0).floor() / 6.0;
+    }
+    data
+}
+
+/// 5行に1行を除いて0.15の1つの値（四分位範囲が0）。
+pub(super) fn mostly_one_value_data() -> Data {
+    let running: Vec<f64> = (0..)
+        .zip(data().running)
+        .map(|(i, x): (i32, f64)| if i % 5 == 0 { x } else { 0.15 })
+        .collect();
+    let y = outcome(&running, 0.1);
+    Data { y, running }
+}
+
+/// 閾値の下の`y`が一定。
+pub(super) fn flat_side_data() -> Data {
+    let mut data = data();
+    for (y, x) in data.y.iter_mut().zip(&data.running) {
+        if *x < 0.1 {
+            *y = 2.0;
+        }
+    }
+    data
+}
+
+/// 閾値の近くの左が5行だけの400行。左の100行のうち`ties`行が、別の行と同じ値。
+pub(super) fn sparse_data(ties: usize) -> Data {
+    let mut left = vec![0.08, 0.05, 0.01, -0.04, -0.1];
+    left.extend((5..100).map(|i| -0.5 - 0.4 * (f64::from(i) * 0.618_033_988_749_894_9).fract()));
+    for j in 0..ties {
+        left[5 + j] = left[5 + ties + j];
+    }
+    let running: Vec<f64> = left
+        .into_iter()
+        .chain((0..300).map(|i| 0.1 + 0.9 * (f64::from(i) * 0.754_877_666_246_692_7).fract()))
+        .collect();
+    let y = (0..)
+        .zip(&running)
+        .map(|(j, &x): (i32, &f64)| {
+            let noise = (f64::from(j) * 0.569_840_290_998_053_2).fract() - 0.5;
+            let jump = if x >= 0.1 { 1.0 } else { 0.0 };
+            0.5 + 1.2 * x + 0.8 * x * x - 1.5 * x * x * x + jump + 0.6 * noise * (1.0 + x.abs())
+        })
+        .collect();
+    Data { y, running }
+}
+
 /// 推定の指定。既定は閾値0.1・幅0.4と0.6・局所線形・三角カーネル・`nn`。
 #[derive(Clone, Copy)]
 pub(super) struct Settings {
     pub(super) cutoff: f64,
     pub(super) treated_side: TreatedSide,
+    /// 帯域幅を自動選択する（`bandwidth`・`bias_bandwidth`は使わない）。
+    pub(super) automatic: bool,
     pub(super) bandwidth: f64,
     pub(super) bias_bandwidth: f64,
     pub(super) order: PolynomialOrder,
@@ -78,6 +167,7 @@ impl Default for Settings {
         Self {
             cutoff: 0.1,
             treated_side: TreatedSide::Above,
+            automatic: false,
             bandwidth: 0.4,
             bias_bandwidth: 0.6,
             order: PolynomialOrder::Linear,
@@ -105,7 +195,7 @@ pub(super) fn fit(data: &Data, settings: Settings) -> Result<RddEstimator, Causa
             .expect("both bandwidths are given");
     RddEstimator::fit(
         &input,
-        bandwidths,
+        (!settings.automatic).then_some(bandwidths),
         settings.order,
         settings.kernel,
         settings.cov_type,

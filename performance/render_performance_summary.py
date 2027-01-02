@@ -130,6 +130,8 @@ def _render_axis_section(
     k_sweep_libraries` で軸ごとにライブラリを絞る手法があるため。絞られた側を
     "-" で埋めた列を出さない）。n軸・k軸は既定の標準誤差だけなので表は1つ。
     標準誤差が複数混ざった結果（旧形式）は標準誤差ごとに小見出しを付けて分ける。
+    n軸を複数の k で回した手法（`PerfAdapter.n_sweep_extra_k`）は、k ごとに
+    小見出しを付けて分ける。
     """
     if not axis_results:
         return []
@@ -139,13 +141,26 @@ def _render_axis_section(
         if any(r["library"] == lib for r in axis_results)
     ]
     labels = list(dict.fromkeys(case_label(r) for r in axis_results))
+    ks = (
+        list(dict.fromkeys(r["k"] for r in axis_results))
+        if axis_key == "n"
+        else [None]
+    )
     lines = [title, "", subtitle, ""]
     for label in labels:
-        rows = [r for r in axis_results if case_label(r) == label]
-        if len(labels) > 1:
-            lines += [f"### {label}", ""]
-        lines.append(_pivot_table(rows, axis_key, present, include_rss))
-        lines.append("")
+        for k in ks:
+            rows = [
+                r
+                for r in axis_results
+                if case_label(r) == label and (k is None or r["k"] == k)
+            ]
+            headings = [label] if len(labels) > 1 else []
+            if len(ks) > 1:
+                headings.append(f"k={k}")
+            if headings:
+                lines += [f"### {', '.join(headings)}", ""]
+            lines.append(_pivot_table(rows, axis_key, present, include_rss))
+            lines.append("")
     return lines
 
 
@@ -160,8 +175,8 @@ def _render_cov_section(
 ) -> list[str]:
     """cov軸のセクション（標準誤差のケースごとに1行の表）を組み立てる。
 
-    列は計測されたライブラリの `実行時間 / ピークRSS` と、参照実装が1つだけの
-    ときの速度比（参照実装の時間 / 自パッケージの時間）。参照実装で計測して
+    列は計測されたライブラリの `実行時間 / ピークRSS` と速度比（参照実装の時間 /
+    自パッケージの時間。参照実装が2つ以上なら速い方との比）。参照実装で計測して
     いないケースの速度比は "-"。
 
     Args:
@@ -180,7 +195,7 @@ def _render_cov_section(
         for lib in libraries
         if any(r["library"] == lib for r in cov_results)
     ]
-    with_speedup = len(present) == 2
+    with_speedup = len(present) >= 2
     header = [first_header, *present] + (
         [speedup_header] if with_speedup else []
     )
@@ -210,10 +225,15 @@ def _render_cov_section(
                 f"{_format_rss(r['peak_rss_kb'])}"
             )
         if with_speedup:
-            own, ref = rows.get(present[0]), rows.get(present[1])
+            own = rows.get(present[0])
+            ref_times = [
+                rows[lib]["time_median_s"]
+                for lib in present[1:]
+                if lib in rows
+            ]
             cells.append(
-                speedup(own["time_median_s"], ref["time_median_s"])
-                if own and ref
+                speedup(own["time_median_s"], min(ref_times))
+                if own and ref_times
                 else "-"
             )
         lines.append("| " + " | ".join(cells) + " |")
@@ -347,8 +367,14 @@ def render(report: dict) -> str:
             f"（n={joined} は大標本での engine の回帰検知用で "
             f"{default_case(meta)} のみ。全ライブラリでは回さない）"
         )
+    n_ks = [meta["n_sweep_fixed_k"], *(meta.get("n_sweep_extra_k") or [])]
+    n_title = (
+        f"## n軸（k={'・'.join(map(str, n_ks))}）"
+        if len(n_ks) > 1
+        else f"## n軸（k={n_ks[0]}固定）"
+    )
     lines += _render_axis_section(
-        title=f"## n軸（k={meta['n_sweep_fixed_k']}固定）",
+        title=n_title,
         subtitle=n_subtitle,
         axis_key="n",
         axis_results=[r for r in results if r["axis"] == "n"],
@@ -373,7 +399,8 @@ def render(report: dict) -> str:
         subtitle=(
             "標準誤差の種類ごとの実行時間（秒、中央値） / ピークRSS（MB）。"
             "速度比は参照実装の時間 / 自パッケージの時間（1未満なら参照実装が"
-            "速い）。参照実装に同等の標準誤差が無いケースは自パッケージのみ。"
+            "速い。参照実装が2つ以上なら速い方との比）。参照実装に同等の標準誤差が"
+            "無いケースは自パッケージのみ。"
         ),
         cov_results=[r for r in results if r["axis"] == "cov"],
         libraries=libraries,

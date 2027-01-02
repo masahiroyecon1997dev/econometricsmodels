@@ -26,6 +26,13 @@ from _exact_wald import (
     exact_projected_design,
 )
 from _helpers import levels_to_dict
+from _near_collinear_data import (
+    N_ENTITIES,
+    N_PERIODS,
+    iv_data,
+    ols_data,
+    panel_data,
+)
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
@@ -72,78 +79,6 @@ GMM_HAC_WEIGHT_EPS = [1e-5]
 # REの内部の補助回帰が別名の列を落とす窓（約`3e-7`以下）の中も含める。最終回帰は全列を使う。
 RE_EPS = [1e-5, 1e-6, 1e-7, 6e-8]
 
-N_ENTITIES = 12
-N_PERIODS = 5
-
-
-def _ols_data(eps: float) -> pl.DataFrame:
-    """`x2 = x1 + eps·ノイズ`（相関は`1 - O(eps²)`）の小さなデータ（40行、8クラスター）。"""
-    n = 40
-    i = np.arange(n)
-    x1 = ((i * 7) % 13) - 6.0
-    x2 = x1 + eps * (((i * 5) % 11) - 5.0)
-    noise = np.where(i % 2 == 0, 0.7, -0.4) + 0.1 * (i % 5)
-    return pl.DataFrame(
-        {
-            "y": 1.0 + 2.0 * x1 + 3.0 * x2 + noise,
-            "x1": x1,
-            "x2": x2,
-            "w": 1.0 + 0.25 * (i % 4),
-            "g": [f"g{k % 8}" for k in i],
-        }
-    )
-
-
-def _iv_data(eps: float) -> pl.DataFrame:
-    """外生変数`x1`・`x2`がほぼ共線、内生変数1個、操作変数3個（60行、8クラスター）。"""
-    rng = np.random.default_rng(5)
-    n = 60
-    i = np.arange(n)
-    x1 = ((i * 7) % 13) - 6.0
-    x2 = x1 + eps * (((i * 5) % 11) - 5.0)
-    z = np.column_stack(
-        [((i * 3) % 7) - 3.0, ((i * 11) % 9) - 4.0, ((i * 2) % 5) - 2.0]
-    )
-    endog = z @ np.array([0.8, 0.5, 0.3]) + 0.4 * x1 + rng.normal(size=n)
-    y = 1.0 + 2.0 * x1 + 3.0 * x2 + 1.5 * endog + rng.normal(size=n)
-    return pl.DataFrame(
-        {
-            "y": y,
-            "x1": x1,
-            "x2": x2,
-            "endog": endog,
-            "z1": z[:, 0],
-            "z2": z[:, 1],
-            "z3": z[:, 2],
-            "g": [f"g{k % 8}" for k in i],
-        }
-    )
-
-
-def _panel_data(eps: float) -> pl.DataFrame:
-    """個体12×時点5。`x3 = x1 + eps·ノイズ`、内生変数1個、操作変数3個。"""
-    rng = np.random.default_rng(1)
-    n = N_ENTITIES * N_PERIODS
-    entity = np.repeat(np.arange(N_ENTITIES), N_PERIODS)
-    x1 = rng.normal(size=n)
-    x3 = x1 + eps * rng.normal(size=n)
-    z = rng.normal(size=(n, 3))
-    alpha = np.repeat(rng.normal(size=N_ENTITIES), N_PERIODS)
-    endog = z @ np.array([0.8, 0.5, 0.3]) + 0.4 * x1 + rng.normal(size=n)
-    y = 1 + x1 + 0.5 * x3 + endog + alpha + rng.normal(size=n)
-    return pl.DataFrame(
-        {
-            "entity": entity,
-            "y": y,
-            "x1": x1,
-            "x3": x3,
-            "endog": endog,
-            "z1": z[:, 0],
-            "z2": z[:, 1],
-            "z3": z[:, 2],
-        }
-    )
-
 
 def _within(df: pl.DataFrame, columns: list[str]) -> list[list[float]]:
     """個体内で平均を引いた列を、行ごとのリスト（行×列）で返す。"""
@@ -184,7 +119,7 @@ class _Case:
 
 @cache
 def _ols_case(cov_type: str, eps: float) -> _Case:
-    df = _ols_data(eps)
+    df = ols_data(eps)
     options = OLSOptions(
         cov_type=cov_type, cluster="g" if cov_type == "cluster" else None
     )
@@ -202,7 +137,7 @@ def _ols_case(cov_type: str, eps: float) -> _Case:
 @cache
 def _wls_case(cov_type: str, eps: float) -> _Case:
     """WLSは`sqrt(w)`倍した変数へのOLSと同じ。厳密値も、同じ`sqrt(w)`倍の値から求める。"""
-    df = _ols_data(eps)
+    df = ols_data(eps)
     options = WLSOptions(
         cov_type=cov_type, cluster="g" if cov_type == "cluster" else None
     )
@@ -222,7 +157,7 @@ def _wls_case(cov_type: str, eps: float) -> _Case:
 
 @cache
 def _fe_case(cov_type: str, eps: float) -> _Case:
-    df = _panel_data(eps)
+    df = panel_data(eps)
     res = FE(
         df,
         y="y",
@@ -250,7 +185,7 @@ def _fe_case(cov_type: str, eps: float) -> _Case:
 
 @cache
 def _iv_case(cov_type: str, eps: float) -> _Case:
-    df = _iv_data(eps)
+    df = iv_data(eps)
     res = IV(
         df,
         "y",
@@ -311,7 +246,7 @@ def _iv_gmm_case(name: str, cov_type: str, eps: float) -> _Case:
     """IVのGMM。Waldはχ²統計量（自由度で割らない）。重みの作り方は`GMM_CONFIGS`、厳密値は
     パッケージが返した推定の回数`n_iter`だけ有理数で繰り返す。"""
     config = GMM_CONFIGS[name]
-    df = _iv_data(eps).with_columns(pl.int_range(pl.len()).alias("t"))
+    df = iv_data(eps).with_columns(pl.int_range(pl.len()).alias("t"))
     extra = {"hac_time": "t"} if config.get("weight") == "hac" else {}
     res = IV(
         df,
@@ -342,7 +277,7 @@ def _iv_gmm_case(name: str, cov_type: str, eps: float) -> _Case:
 def _fe_iv_gmm_case(name: str, cov_type: str, eps: float) -> _Case:
     """固定効果つきIVのGMM（within変換した行列で、IVのGMMと同じ代数）。"""
     config = GMM_CONFIGS[name]
-    df = _panel_data(eps)
+    df = panel_data(eps)
     res = FEIV(
         df,
         y="y",
@@ -379,7 +314,7 @@ def _fe_iv_gmm_case(name: str, cov_type: str, eps: float) -> _Case:
 
 @cache
 def _fe_iv_case(cov_type: str, eps: float) -> _Case:
-    df = _panel_data(eps)
+    df = panel_data(eps)
     res = FEIV(
         df,
         y="y",
@@ -413,7 +348,7 @@ def _fe_iv_case(cov_type: str, eps: float) -> _Case:
 @cache
 def _re_case(cov_type: str, eps: float) -> _Case:
     """返された`θ`（全個体で同じ）で準偏差化した設計（切片の列は`1 - θ`）の、厳密な最小二乗。"""
-    df = _panel_data(eps)
+    df = panel_data(eps)
     res = RE(
         df,
         y="y",
@@ -550,7 +485,7 @@ def test_gmm_hansen_j_matches_the_exact_value(method, cov_type, eps):
 
 def _fe_iv_singular_weight_data(eps: float) -> pl.DataFrame:
     """`x2 = x1 + eps·ノイズ`、60行・6個体・クラスター`g`が8つ（engineの同じ趣旨のテストと同じ列）。
-    固定効果が定数項を吸収するので、`_iv_data`ではクラスターの重みが特異にならない。"""
+    固定効果が定数項を吸収するので、`iv_data`ではクラスターの重みが特異にならない。"""
     i = np.arange(60)
     x1 = (i * 7) % 13 - 6.0
     x2 = x1 + eps * ((i * 5) % 11 - 5.0)
@@ -604,7 +539,7 @@ def test_iv_overid_is_none_when_the_cluster_weight_is_near_singular():
     係数は有限で、過剰識別検定の3つの値だけが`None`になる（同じ重みのGMMは失敗する）。
     ロバストな重みは同じ入力で計算できる。
     """
-    df = _iv_data(1e-7)
+    df = iv_data(1e-7)
     columns = (df, "y", ["x1", "x2"], ["endog"], ["z1", "z2", "z3"])
     clustered = IV(
         *columns, options=IVOptions(cov_type="cluster", cluster="g")

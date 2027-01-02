@@ -1,4 +1,4 @@
-"""WLSの事後診断のベンチマーク照合（statsmodels・R）が共有する、ケースの読み込み。
+"""WLSの事後診断のベンチマーク照合（statsmodels・R）が共有する、ケースの読み込みと推定。
 
 フィクスチャのキー（`benchmark/linear/constants.py`の`wls_diagnostic_synthetic_cases()`・
 `WLS_DIAGNOSTIC_WOOLDRIDGE_CASES`）から、データ・被説明変数・説明変数・切片の有無を作る。
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import polars as pl
 from _constants import DATA_DIR
 from _hac_helpers import with_row_time
+from econometricsmodels import WLS, WLSOptions, WLSResults
 
 from benchmark.linear.constants import (
     WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES,
@@ -57,6 +58,24 @@ def load_wooldridge_case(name: str) -> WlsDiagnosticCase:
     x = [term.strip() for term in rhs.split("+")]
     df = wls_diagnostic_wooldridge_frame(dataset)
     return WlsDiagnosticCase(with_row_time(df), lhs.strip(), x, True)
+
+
+def load_case(group: str, name: str) -> WlsDiagnosticCase:
+    """`group`（`synthetic`/`wooldridge`）と名前からケースを読む。"""
+    if group == "synthetic":
+        return load_synthetic_case(name)
+    return load_wooldridge_case(name)
+
+
+def fit_case(case: WlsDiagnosticCase) -> WLSResults:
+    """ケースを`cov_type`既定のWLSで推定する（事後診断は`cov_type`に依らない）。"""
+    return WLS(
+        case.df,
+        y=case.y,
+        x=case.x,
+        weight="weight",
+        options=WLSOptions(include_intercept=case.include_intercept),
+    ).fit()
 
 
 # 既定以外のオプションのケース。合成データは全ケース×全パターン、Wooldridge実データは`variables`の2組と

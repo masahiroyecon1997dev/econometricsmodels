@@ -35,18 +35,15 @@ Note:
 
 from __future__ import annotations
 
+from functools import partial
+
 import polars as pl
 import pytest
-from _assertions import (
-    assert_fields_close,
-    assert_inference_close,
-)
+from _binary_choice_checks import check_crosscheck_result
 from _constants import APPLE_CLUSTER, APPLE_X, BENCHMARKS_DIR, DATA_DIR, MROZ_X
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset, with_cluster_groups
 from _nonlinear_helpers import (
-    check_margeff,
-    check_predictions,
     load_apple_adoption_dataset,
 )
 from _tolerances import TOLERANCES
@@ -75,37 +72,7 @@ def fixtures() -> dict:
     return load_fixtures_with_cov(FIXTURE_PATH)
 
 
-def _check_result(
-    res, ref: dict, label: str, *, confidence_level: float = 0.95
-) -> None:
-    """全統計量を比べる。`confidence_level`は係数の信頼区間は`fit()`のオプション側で、
-    限界効果の信頼区間は`marginal_effects()`の引数側で指定するため、後者に渡す。"""
-    assert_inference_close(res, ref, label, rtol=RTOL, atol=ATOL)
-    assert_fields_close(
-        res,
-        ref,
-        (
-            "log_likelihood",
-            "log_likelihood_null",
-            "aic",
-            "bic",
-            "lr_statistic",
-            "lr_p_value",
-            "pseudo_r_squared",
-        ),
-        label,
-        rtol=RTOL,
-        atol=ATOL,
-    )
-    check_margeff(
-        res,
-        ref["margeff"],
-        label,
-        rtol=RTOL,
-        atol=ATOL,
-        confidence_level=confidence_level,
-    )
-    check_predictions(res, ref, label, rtol=RTOL, atol=ATOL)
+_check_result = partial(check_crosscheck_result, rtol=RTOL, atol=ATOL)
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ────────────────────────

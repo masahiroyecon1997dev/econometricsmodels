@@ -33,6 +33,7 @@ from _helpers import (
     load_wooldridge_dataset,
     with_cluster_groups,
 )
+from _ols_helpers import parse_formula
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     OLS,
@@ -90,11 +91,6 @@ def _synthetic(scenario: str) -> tuple[pl.DataFrame, list[str]]:
 def _expected_df(p: int) -> int:
     """重複・定数が無いとき、補助回帰の定数以外の列数`p(p+3)/2`。"""
     return p * (p + 3) // 2
-
-
-def _parse_formula(formula: str) -> tuple[str, list[str]]:
-    lhs, rhs = formula.split("~")
-    return lhs.strip(), [t.strip() for t in rhs.split("+")]
 
 
 @pytest.fixture(scope="module")
@@ -532,7 +528,7 @@ def test_wooldridge_matches_statsmodels(reference, case):
     ダミー・多項式・排他的ダミーのように補助回帰の列が重複・定数になるケース
     （`WOOLDRIDGE_EXPECTED_DROPPED`）でも、重複列を除く本実装と一致する。"""
     dataset, formula = WHITE_WOOLDRIDGE_CASES[case]
-    y, x_cols = _parse_formula(formula)
+    y, x_cols = parse_formula(formula)
     fitted = OLS(load_wooldridge_dataset(dataset), y=y, x=x_cols).fit()
 
     _check_against(fitted, reference["wooldridge"][case], case)
@@ -607,7 +603,7 @@ def test_wooldridge_matches_r(crosscheck, case):
     重複をエイリアスとして扱いランクに基づく自由度を使う。本実装が重複・定数列を
     除いて数えた自由度（`aux_terms`の定数以外の数）がそれと一致する。"""
     dataset, formula = WHITE_WOOLDRIDGE_CASES[case]
-    y, x_cols = _parse_formula(formula)
+    y, x_cols = parse_formula(formula)
     fitted = OLS(load_wooldridge_dataset(dataset), y=y, x=x_cols).fit()
 
     _check_against_r(fitted, crosscheck["wooldridge"][case], case)

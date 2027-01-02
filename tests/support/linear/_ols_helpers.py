@@ -36,6 +36,12 @@ def wide_new_data(n_rows: int = 3) -> pl.DataFrame:
     )
 
 
+def parse_formula(formula: str) -> tuple[str, list[str]]:
+    """ベンチマークのケース定義の式（`y ~ x1 + x2`）を、`y`と`x`の列名に分ける。"""
+    lhs, rhs = formula.split("~")
+    return lhs.strip(), [t.strip() for t in rhs.split("+")]
+
+
 def sm_design(df: pl.DataFrame, x: list[str] = NARROW_X) -> np.ndarray:
     """定数列付き設計行列を返す（statsmodelsと同じ列順）。"""
     return sm.add_constant(df.select(x).to_numpy())

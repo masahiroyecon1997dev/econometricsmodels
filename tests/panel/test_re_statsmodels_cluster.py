@@ -37,6 +37,7 @@ from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _panel_helpers import x_columns
+from _re_helpers import fit_re_with_cluster_column
 from _tolerances import TOLERANCES
 from econometricsmodels import RE, REOptions
 
@@ -115,24 +116,11 @@ def test_cluster_matches_statsmodels(reference, scenario):
     )
 
 
-def _fit_with_cluster_column(csv_name: str, x_cols: list[str], groups):
-    df = pl.read_csv(DATA_DIR / csv_name).with_columns(
-        pl.Series("cluster_group", groups)
-    )
-    return RE(
-        df,
-        y="y",
-        x=x_cols,
-        effects=["entity"],
-        options=REOptions(cov_type="cluster", cluster="cluster_group"),
-    ).fit()
-
-
 def test_cluster_imbalanced_matches_statsmodels(reference):
     """クラスター不均衡（サイズ[2,3,5,10,30,50]のタイル、entityとは無関係な
     専用クラスター列、G=12）。自由度はentity数ではなくクラスター数`G-1`。"""
     groups = cluster_imbalanced_groups()
-    res = _fit_with_cluster_column(
+    res = fit_re_with_cluster_column(
         CLUSTER_IMBALANCED_CSV, ["x1", "x2"], groups
     )
 
@@ -169,7 +157,7 @@ def test_cluster_imbalanced_shuffled_rows_matches_statsmodels(reference):
 def test_cluster_g3_boundary_matches_statsmodels(reference):
     """クラスター数の境界の成功パス（k=1、G=3、自由度2）。"""
     groups = cluster_g3_groups()
-    res = _fit_with_cluster_column(K1_CSV, ["x1"], groups)
+    res = fit_re_with_cluster_column(K1_CSV, ["x1"], groups)
 
     _check(
         res,

@@ -76,6 +76,7 @@ from _errors import raises_error
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _panel_helpers import bandwidth_cases, x_columns
+from _re_helpers import fit_re_with_cluster_column
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     RE,
@@ -274,19 +275,6 @@ def test_variance_components_match_plm(crosscheck, scenario):
         )
 
 
-def _fit_with_cluster_column(csv_name: str, x_cols: list[str], groups):
-    df = pl.read_csv(DATA_DIR / csv_name).with_columns(
-        pl.Series("cluster_group", groups)
-    )
-    return RE(
-        df,
-        y="y",
-        x=x_cols,
-        effects=["entity"],
-        options=REOptions(cov_type="cluster", cluster="cluster_group"),
-    ).fit()
-
-
 def test_cluster_imbalanced_matches_plm_based_reference(crosscheck):
     """クラスター不均衡（サイズ[2,3,5,10,30,50]のタイル、entityとは無関係な
     専用クラスター列）。plmはgroup/timeしかクラスターにできないため、参照値は
@@ -295,7 +283,7 @@ def test_cluster_imbalanced_matches_plm_based_reference(crosscheck):
     クラスター数`G-1`になる。バランスパネルのため機械精度で比較する。
     """
     groups = cluster_imbalanced_groups()
-    res = _fit_with_cluster_column(
+    res = fit_re_with_cluster_column(
         CLUSTER_IMBALANCED_CSV, ["x1", "x2"], groups
     )
 
@@ -313,7 +301,7 @@ def test_cluster_g3_boundary_matches_plm_based_reference(crosscheck):
     （`G=2`は`test_hausman_cluster_count_equal_to_auxiliary_slopes_raises`系の
     `ValidationError`）。
     """
-    res = _fit_with_cluster_column(K1_CSV, ["x1"], cluster_g3_groups())
+    res = fit_re_with_cluster_column(K1_CSV, ["x1"], cluster_g3_groups())
 
     _check_result(
         res,

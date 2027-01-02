@@ -59,25 +59,6 @@ def _tolerances(scenario: str) -> dict:
     }
 
 
-def _boundary_tolerances() -> dict:
-    return {
-        "rtol_point": _TOL["rtol_boundary_df0_point"],
-        "rtol_inference": _TOL["rtol_boundary_df0_inference"],
-        "rtol_conf_int": _TOL["rtol_boundary_df0_conf_int"],
-        "atol": _TOL["atol"],
-    }
-
-
-def _solver_tolerances() -> dict:
-    rtol = _TOL["rtol_solver"]
-    return {
-        "rtol_point": rtol,
-        "rtol_inference": rtol,
-        "rtol_conf_int": rtol,
-        "atol": _TOL["atol"],
-    }
-
-
 # ── 凍結フィクスチャとの数値照合（合成データ） ────────────────────────
 
 
@@ -99,7 +80,7 @@ def test_boundary_df0_matches_aer_tobit(fixtures, scenario, cov_type):
     res = _checks.build_fit(scenario, cov_type, ref)
     assert res.df_resid == 0
     _checks.check_result(
-        res, ref, f"{scenario}/{cov_type}", **_boundary_tolerances()
+        res, ref, f"{scenario}/{cov_type}", **_checks.boundary_tolerances(_TOL)
     )
 
 
@@ -134,7 +115,9 @@ def test_no_intercept_matches_aer_tobit(fixtures, cov_type):
 def test_solver_matches_aer_tobit(fixtures, solver):
     ref = fixtures["synthetic"]["solver"][solver]
     res = _checks.build_method_fit(solver, ref)
-    _checks.check_result(res, ref, f"solver/{solver}", **_solver_tolerances())
+    _checks.check_result(
+        res, ref, f"solver/{solver}", **_checks.solver_tolerances(_TOL)
+    )
 
 
 def _combination_tolerances(scenario: str) -> dict:

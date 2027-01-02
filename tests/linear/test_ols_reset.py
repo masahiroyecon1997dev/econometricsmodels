@@ -28,6 +28,7 @@ from _assertions import assert_argument_case_insensitive, assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
 from _helpers import CASE_SPELLINGS, load_wooldridge_dataset
+from _ols_helpers import parse_formula
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     OLS,
@@ -78,14 +79,9 @@ def _fit_synthetic_case(name: str):
     ).fit()
 
 
-def _parse_formula(formula: str) -> tuple[str, list[str]]:
-    lhs, rhs = formula.split("~")
-    return lhs.strip(), [t.strip() for t in rhs.split("+")]
-
-
 def _fit_wooldridge_case(case: str):
     dataset, formula = RESET_WOOLDRIDGE_CASES[case]
-    y, x_cols = _parse_formula(formula)
+    y, x_cols = parse_formula(formula)
     return OLS(load_wooldridge_dataset(dataset), y=y, x=x_cols).fit()
 
 

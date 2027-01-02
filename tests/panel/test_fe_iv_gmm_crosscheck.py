@@ -30,9 +30,9 @@ from _assertions import (
     assert_inference_close,
 )
 from _constants import BENCHMARKS_DIR
-from _fe_iv_gmm_helpers import fit_case, leaf
+from _fe_iv_gmm_helpers import fit_case
 from _fe_iv_helpers import fit_case as fit_two_sls_case
-from _fe_iv_helpers import real_leaf_paths
+from _fe_iv_helpers import leaf, real_leaf_paths
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 

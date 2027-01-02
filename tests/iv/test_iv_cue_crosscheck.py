@@ -24,21 +24,20 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
-from _hac_helpers import ROW_TIME, with_row_time
+from _hac_helpers import with_row_time
 from _helpers import load_wooldridge_dataset, with_cluster_groups
+from _iv_helpers import cue_cases, cue_options, cue_scenario_cases
 from _tolerances import TOLERANCES
-from econometricsmodels import IV, IVOptions
+from econometricsmodels import IV
 
 from benchmark.iv.constants import (
     CARD_INSTRUMENTS,
     CARD_X_ENDOG,
     CARD_X_EXOG,
     CARD_Y,
-    CUE_BASELINE_COV_TYPES,
     CUE_CARD_WEIGHT_COV_TYPES,
     CUE_MOMENTFIT_EXCLUDED_WEIGHTS,
     CUE_MULTI_ENDOG_SCENARIOS,
-    CUE_SCENARIOS,
 )
 from benchmark.iv.datasets import (
     multi_endog_instruments,
@@ -59,21 +58,6 @@ _assert_dict_close = partial(assert_dict_close, rtol=RTOL, atol=ATOL)
 @pytest.fixture(scope="module")
 def fixtures() -> dict:
     return load_fixtures_with_cov(FIXTURE_PATH)
-
-
-def _options(weight_type: str, cov_type: str) -> IVOptions:
-    kwargs: dict = {}
-    if "cluster" in (weight_type, cov_type):
-        kwargs["cluster"] = "cluster_group"
-    if "hac" in (weight_type, cov_type):
-        kwargs["hac_time"] = ROW_TIME
-    return IVOptions(
-        estimator="gmm",
-        gmm_type="cue",
-        gmm_weight_type=weight_type,
-        cov_type=cov_type,
-        **kwargs,
-    )
 
 
 def _check(res, ref: dict, label: str, *, rtol: float = RTOL) -> None:
@@ -99,20 +83,7 @@ def _check(res, ref: dict, label: str, *, rtol: float = RTOL) -> None:
     assert res.df_resid == ref["df_resid"], f"{label}/df_resid"
 
 
-def _cases(weights: dict[str, list[str]]) -> list[tuple[str, str]]:
-    return [
-        (w, c)
-        for w, covs in weights.items()
-        if w not in CUE_MOMENTFIT_EXCLUDED_WEIGHTS
-        for c in covs
-    ]
-
-
-def _scenario_cases() -> list[tuple[str, str, str]]:
-    cases = [("baseline", w, c) for w, c in _cases(CUE_BASELINE_COV_TYPES)]
-    for scenario, weights in CUE_SCENARIOS.items():
-        cases += [(scenario, w, c) for w, c in _cases(weights)]
-    return cases
+_cases = partial(cue_cases, excluded_weights=CUE_MOMENTFIT_EXCLUDED_WEIGHTS)
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ──
@@ -120,7 +91,7 @@ def _scenario_cases() -> list[tuple[str, str, str]]:
 
 @pytest.mark.parametrize(
     ("scenario", "weight_type", "cov_type"),
-    _scenario_cases(),
+    cue_scenario_cases(excluded_weights=CUE_MOMENTFIT_EXCLUDED_WEIGHTS),
     ids=lambda v: str(v),
 )
 def test_matches_momentfit_cue(fixtures, scenario, weight_type, cov_type):
@@ -131,7 +102,7 @@ def test_matches_momentfit_cue(fixtures, scenario, weight_type, cov_type):
         x_exog=scenario_x_exog(scenario),
         x_endog=["endog1"],
         instruments=scenario_instruments(scenario),
-        options=_options(weight_type, cov_type),
+        options=cue_options(weight_type, cov_type),
     ).fit()
     _check(
         res,
@@ -159,7 +130,7 @@ def test_multi_endog_matches_momentfit_cue(
         x_exog=scenario_x_exog(scenario),
         x_endog=["endog1", "endog2"],
         instruments=multi_endog_instruments(scenario),
-        options=_options(weight_type, cov_type),
+        options=cue_options(weight_type, cov_type),
     ).fit()
     _check(
         res,
@@ -181,7 +152,7 @@ def test_card_matches_momentfit_cue(fixtures, weight_type, cov_type):
         x_exog=CARD_X_EXOG,
         x_endog=CARD_X_ENDOG,
         instruments=CARD_INSTRUMENTS,
-        options=_options(weight_type, cov_type),
+        options=cue_options(weight_type, cov_type),
     ).fit()
     _check(
         res,

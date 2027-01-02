@@ -37,6 +37,7 @@ import pytest
 from _assertions import (
     assert_close,
     assert_dict_close,
+    assert_p_value_floored,
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR, WIDE_X
 from _exact_cluster import (
@@ -508,7 +509,13 @@ def test_wide_dataset_per_name_statistics_match_statsmodels(
         _assert_close(res.params[name], sm_res.params[i], f"params/{name}")
         _assert_close(res.std_errors[name], sm_res.bse[i], f"se/{name}")
         _assert_close(res.test_stats[name], sm_res.tvalues[i], f"t/{name}")
-        _assert_close(res.p_values[name], sm_res.pvalues[i], f"p/{name}")
+        assert_p_value_floored(
+            res.p_values[name],
+            sm_res.pvalues[i],
+            f"p/{name}",
+            rtol=RTOL,
+            atol=ATOL,
+        )
         _assert_close(res.conf_int[name][0], sm_ci[i][0], f"ci_lower/{name}")
         _assert_close(res.conf_int[name][1], sm_ci[i][1], f"ci_upper/{name}")
     _assert_close(res.f_statistic, sm_res.fvalue, "f_statistic")

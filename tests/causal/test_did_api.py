@@ -20,7 +20,11 @@ import numpy as np
 import polars as pl
 import pytest
 import statsmodels.api as sm
-from _assertions import assert_close, assert_option_case_insensitive
+from _assertions import (
+    assert_close,
+    assert_option_case_insensitive,
+    assert_p_value_floored,
+)
 from _did_helpers import (
     TIMES,
     fit_panel,
@@ -43,6 +47,7 @@ from benchmark.causal.datasets import load_dataset
 
 _TOL = TOLERANCES["did_api"]
 close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
+close_p = partial(assert_p_value_floored, rtol=_TOL["rtol"], atol=_TOL["atol"])
 
 _TABLES = (
     "group_time_effects",
@@ -339,7 +344,7 @@ def test_every_table_reports_normal_inference_at_the_confidence_level() -> (
             continue
         z = row["effect"] / row["std_error"]
         close(row["test_stat"], z, label="test_stat")
-        close(row["p_value"], 2 * stats.norm.sf(abs(z)), label="p_value")
+        close_p(row["p_value"], 2 * stats.norm.sf(abs(z)), label="p_value")
         half = critical * row["std_error"]
         close(row["conf_lower"], row["effect"] - half, label="conf_lower")
         close(row["conf_upper"], row["effect"] + half, label="conf_upper")
@@ -1271,7 +1276,7 @@ def test_pre_trend_test_returns_the_wald_test_of_the_event_study() -> None:
     wald = float(effects @ np.linalg.solve(cov, effects))
     close(test.statistic, wald, label="statistic")
     p_value = stats.chi2.sf(test.statistic, test.df)
-    close(test.p_value, p_value, label="p_value")
+    close_p(test.p_value, p_value, label="p_value")
 
 
 def test_pre_trend_test_lists_the_left_out_coefficients() -> None:

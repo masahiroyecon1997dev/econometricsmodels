@@ -23,7 +23,11 @@ from functools import partial
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_close, assert_option_case_insensitive
+from _assertions import (
+    assert_close,
+    assert_option_case_insensitive,
+    assert_p_value_floored,
+)
 from _errors import raises_error
 from _helpers import CASE_SPELLINGS
 from _tolerances import TOLERANCES
@@ -32,6 +36,7 @@ from scipy import stats
 
 _TOL = TOLERANCES["fe_iv_gmm_binding"]
 close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
+close_p = partial(assert_p_value_floored, rtol=_TOL["rtol"], atol=_TOL["atol"])
 
 N_ENTITIES = 12
 N_PERIODS = 5
@@ -368,14 +373,14 @@ def test_estimates_match_the_within_gmm(
     z_stats = beta / np.sqrt(np.diag(cov))
     for j, value in enumerate(z_stats):
         close(result.test_stats[j], float(value), f"{label} z[{j}]")
-        close(
+        close_p(
             result.p_values[j],
             float(2 * stats.norm.sf(abs(value))),
             f"{label} p[{j}]",
         )
     wald = float(beta @ np.linalg.solve(cov, beta))
     close(result.wald_statistic, wald, f"{label} wald")
-    close(
+    close_p(
         result.wald_p_value, float(stats.chi2.sf(wald, 2)), f"{label} wald p"
     )
     close(
@@ -387,7 +392,7 @@ def test_estimates_match_the_within_gmm(
     # Hansen J（過剰識別: 操作変数2個・内生変数1個）。`cluster`重み以外は`S`を`n/(n − neffects)`倍する。
     j = within.hansen_j(e, s_used, rescaled=weight != "cluster")
     close(result.overid_statistic, j, f"{label} J")
-    close(result.overid_p_value, float(stats.chi2.sf(j, 1)), f"{label} J p")
+    close_p(result.overid_p_value, float(stats.chi2.sf(j, 1)), f"{label} J p")
     assert result.overid_df == 1
 
 
@@ -684,7 +689,7 @@ def test_c_stat_matches_the_manual_computation(
     close(c.j_without_tested, j_c, f"{label} J_c")
     close(c.statistic, statistic, f"{label} C")
     assert c.df == len(endog) + len(instruments)
-    close(c.p_value, float(stats.chi2.sf(statistic, c.df)), f"{label} p")
+    close_p(c.p_value, float(stats.chi2.sf(statistic, c.df)), f"{label} p")
     assert c.variables == endog
     assert c.instruments == instruments
 

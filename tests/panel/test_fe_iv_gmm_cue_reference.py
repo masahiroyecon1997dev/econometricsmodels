@@ -33,6 +33,8 @@ from _assertions import (
     assert_cov_params_close,
     assert_dict_close,
     assert_inference_close,
+    assert_p_dict_floored,
+    assert_p_value_floored,
 )
 from _constants import BENCHMARKS_DIR
 from _fe_iv_gmm_helpers import fit_case
@@ -84,7 +86,7 @@ def _tail_checks(case) -> dict:
     rtol = _TOL["rtol_real_tail"]
     return {
         "rtol_conf_int": rtol,
-        "p_value_check": partial(assert_dict_close, rtol=rtol, atol=ATOL),
+        "p_value_check": partial(assert_p_dict_floored, rtol=rtol, atol=ATOL),
     }
 
 
@@ -145,7 +147,7 @@ def test_hansen_j_matches_linearmodels_cue(fixtures, case) -> None:
         rtol=_TOL["rtol_j"],
         atol=ATOL,
     )
-    assert_close(
+    assert_p_value_floored(
         res.overid_p_value,
         ref["overid_p_value"],
         f"{label}/hansen_j_p",

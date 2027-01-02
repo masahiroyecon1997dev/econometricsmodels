@@ -39,9 +39,12 @@ import polars as pl
 from _assertions import (
     assert_argument_case_insensitive,
     assert_close,
+    assert_close_by_key,
     assert_cov_params_close,
     assert_dict_close,
     assert_option_case_insensitive,
+    assert_p_dict_floored,
+    assert_p_value_floored,
     assert_same_estimates,
     assert_same_keys,
 )
@@ -234,14 +237,20 @@ def _check_inference(res, ref: dict, label: str, tol: Tolerances) -> None:
     assert_cov_params_close(
         res.cov_params, ref["cov_params"], label, rtol=tol.rtol_se
     )
-    for field in ("test_stats", "p_values"):
-        assert_dict_close(
-            getattr(res, field),
-            ref[field],
-            f"{label}/{field}",
-            rtol=tol.rtol_inference,
-            atol=tol.atol,
-        )
+    assert_dict_close(
+        res.test_stats,
+        ref["test_stats"],
+        f"{label}/test_stats",
+        rtol=tol.rtol_inference,
+        atol=tol.atol,
+    )
+    assert_p_dict_floored(
+        res.p_values,
+        ref["p_values"],
+        f"{label}/p_values",
+        rtol=tol.rtol_inference,
+        atol=tol.atol,
+    )
     assert_same_keys(res.conf_int, ref["conf_int"], f"{label}/conf_int")
     for name, ref_bounds in ref["conf_int"].items():
         for side, ours, theirs in zip(
@@ -283,7 +292,8 @@ def check_result(res, ref: dict, label: str, tol: Tolerances) -> None:
     """推論・適合度・件数・閾値・的中表を参照値と比べる（両リファレンス共通）。"""
     _check_inference(res, ref, label, tol)
     for field in FIT_FIELDS:
-        assert_close(
+        assert_close_by_key(
+            field,
             getattr(res, field),
             ref[field],
             f"{label}/{field}",
@@ -781,9 +791,7 @@ def check_r_margeff(
                     rtol=rtol_se,
                     atol=tol["atol"],
                 )
-            # 係数の p 値と同じく絶対誤差の下限を付ける。R の裾の p 値は 0 に
-            # 潰れることがあり、そこは同じ行の z が守る。
-            assert_close(
+            assert_p_value_floored(
                 ours["p_value"],
                 theirs["p_value"],
                 f"{where}/p_value",

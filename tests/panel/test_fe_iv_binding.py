@@ -25,7 +25,11 @@ from functools import partial
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_close, assert_differs
+from _assertions import (
+    assert_close,
+    assert_differs,
+    assert_p_value_floored,
+)
 from _errors import raises_error
 from _helpers import effects_by_label
 from _tolerances import TOLERANCES
@@ -34,6 +38,7 @@ from scipy import stats
 
 _TOL = TOLERANCES["fe_iv_binding"]
 close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
+close_p = partial(assert_p_value_floored, rtol=_TOL["rtol"], atol=_TOL["atol"])
 
 N_ENTITIES = 10
 N_PERIODS = 4
@@ -481,7 +486,7 @@ def test_estimates_match_the_dummy_variable_2sls(
     for j in range(len(result.params)):
         t = result.params[j] / result.std_errors[j]
         close(result.test_stats[j], t, f"{label} t[{j}]")
-        close(
+        close_p(
             result.p_values[j],
             float(2 * stats.t.sf(abs(t), result.stat_df)),
             f"{label} p[{j}]",
@@ -498,7 +503,7 @@ def test_estimates_match_the_dummy_variable_2sls(
         df = len(roles["instruments"]) - len(roles["x_endog"])
         assert result.overid_df == df
         close(result.overid_statistic, oracle["overid"], f"{label} overid")
-        close(
+        close_p(
             result.overid_p_value,
             float(stats.chi2.sf(oracle["overid"], df)),
             f"{label} overid p",
@@ -549,7 +554,7 @@ def test_joint_test_and_r_squared_follow_the_structural_residuals(
     b = np.asarray(oracle["params"])
     wald = float(b @ np.linalg.solve(oracle["cov"], b)) / 2
     close(result.wald_statistic, wald, "Wald F")
-    close(
+    close_p(
         result.wald_p_value,
         float(stats.f.sf(wald, 2, result.df_resid)),
         "Wald F p-value",

@@ -101,6 +101,8 @@ Standard-error types are covered per method: classical, HC0–HC3, HAC, cluster,
 
 Agreement is checked as `|ours - reference| <= max(rtol · |reference|, atol)`.
 
+p-values compared with the reference values must in addition agree in relative terms, to `rtol · max(1, 2|ln p|)` (capped at `0.5`), so that an absolute floor cannot hide a tail value that is wrong or returned as `0`. The factor `2|ln p|` is how much the relative error of a test statistic is amplified in the p-value. A reference p-value below the smallest normal double (about `2.2e-308`) must be matched by a value that underflows as well. Comparisons with an absolute tolerance only (`rtol = 0`, for numerically integrated p-values) are not affected.
+
 The covariance matrix of the coefficients is compared entry by entry as `|ours - reference| <= rtol · sqrt(V_ii · V_jj)`, with no absolute floor. `V_ii` and `V_jj` are the reference variances of the two coefficients. An off-diagonal covariance can be close to zero, so a relative error of the entry itself would not be meaningful; scaling by both variances keeps every entry at the same precision as the standard errors. The matrix is compared at the tolerance of the other statistics of the same method, given in the tables below. Measured agreement on this scaled measure, against the primary reference and the cross-check:
 
 - OLS, WLS: up to about `1e-11`; the exception is `prminwge` with `hac_kernel="parzen"` or `"qs"` (up to about `6e-10`).
@@ -152,7 +154,7 @@ For the FE and RE cross-checks (coefficient and F-statistic p-values) the absolu
 
 | Method | Tolerance | Looser items and why |
 |---|---|---|
-| OLS | `1e-8` (classical, HC0–HC3, cluster, HAC; measured about `1e-14`) | none. The R reference uses `NeweyWest(prewhite = FALSE, adjust = FALSE)`. With `adjust = TRUE` (the default of `kernHAC()` and `vcovHAC()`, not of `NeweyWest()`) R multiplies the covariance by `n/(n-k)`, which statsmodels and this package do not apply, and that scalar was the whole difference (see [Inference conventions](inference-conventions.md#differences-from-other-packages)). |
+| OLS | `1e-8` (classical, HC0–HC3, cluster, HAC; measured about `1e-14`, and up to about `9e-11` for p-values far in the tail) | none. The R reference uses `NeweyWest(prewhite = FALSE, adjust = FALSE)`. With `adjust = TRUE` (the default of `kernHAC()` and `vcovHAC()`, not of `NeweyWest()`) R multiplies the covariance by `n/(n-k)`, which statsmodels and this package do not apply, and that scalar was the whole difference (see [Inference conventions](inference-conventions.md#differences-from-other-packages)). |
 | WLS | `1e-8` (every `cov_type`, HAC included) | none. Same `adjust = FALSE` as OLS. |
 | OLS White test | `1e-8` (measured about `1e-12`) | Statistics use an absolute floor of `1e-8`; p-values are compared by relative error only, for the same reason as above. The degrees of freedom are compared exactly. |
 | OLS Breusch-Pagan test | `1e-8` (measured about `2e-12`) | Same as the White test. |

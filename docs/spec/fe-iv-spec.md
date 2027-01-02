@@ -336,6 +336,9 @@ GMMの第一段階・弱操作変数診断・Wu-Hausman・固定効果と2SLSの
 `test_fe_iv_c_statistic_2sls.py`は2SLSの`c_stat()`が対応する重みの2段階GMMと一致すること（全`cov_type`・検定の対象・1-way/2-way）、`classical`がダミー変数を明示した`IV`の`c_stat()`に`(n − n_absorbed)/n`を掛けた値と一致すること、`dk`の拒否と検査の順。
 engineの単体テスト（`gmm/fit/tests/first_stage.rs`・`fixed_effects.rs`）は構造6種×`cov_type`×GMM方式で同じ軸を確かめる（変異: `neffects`を0にする・重みの写像を取り違える、で失敗することを確認済み）。
 
+`fit`を通すproperty-basedテストは`two_sls/fit/tests/proptests.rs`・`gmm/fit/tests/proptests.rs`（固定効果の吸収・行の順序と番号の付け替え・`y`の尺度の不変性、
+2SLSはダミー変数を明示した2SLSとの一致、GMMは古典的な重みでのFE-2SLSの係数との一致。生成器は`common/test_support/proptest_case.rs`で共有）。
+
 engineの単体テストの軸（FE-GMM）: FE-2SLSへの還元、ダミー変数を明示した`iv::gmm`との照合（FWL。一致するのは`OneStep`と`Classical`重みの2段階だけで、
 ロバスト・クラスター重みの2段階は重みを作る残差がwithin残差と違い、反復は3回目の推定から一致しない。クラスターはダミー込みだと`G`が足りず`iv::gmm`が弾く）、手計算（素朴な平均除去とダミーへの回帰の残差。1-wayと2-way・不均衡・3次元）、検出力。
 変異（HC2・HC3のダミーのレバレッジを外す、再スケールを外す・全重みに適用する、`S_c`の行の取り違え等）で失敗することを確認してある。

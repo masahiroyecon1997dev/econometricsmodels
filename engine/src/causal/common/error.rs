@@ -199,6 +199,12 @@ pub enum CausalError {
         n_unique: usize,
     },
 
+    /// fuzzyで、第1段階の段差が丸め誤差の範囲で0。
+    #[error("{}", self.catalog_message())]
+    FirstStageJumpZero { column: String },
+    /// fuzzyの帯域幅の自動選択で、片側の窓の処置の変化が足りず、比を線形化できない。
+    #[error("{}", self.catalog_message())]
+    BandwidthSelectionTreatmentVariationInsufficient { column: String, side: &'static str },
     /// 片側の帯域幅（`option`）の窓のクラスターが、当てはめの係数の数以下。
     #[error("{}", self.catalog_message())]
     WindowClusterCountTooSmall {
@@ -372,6 +378,17 @@ impl CausalError {
             } => ErrorReport::new(ErrorCode::PreTrendCovarianceSingular)
                 .param("n_coefficients", *n_coefficients)
                 .param("n_units", *n_units),
+            Self::FirstStageJumpZero { column } => {
+                column_report(ErrorCode::FirstStageJumpZero, column, "treated")
+            }
+            Self::BandwidthSelectionTreatmentVariationInsufficient { column, side } => {
+                column_report(
+                    ErrorCode::BandwidthSelectionTreatmentVariationInsufficient,
+                    column,
+                    "treated",
+                )
+                .param("side", *side)
+            }
             Self::BandwidthNotPositiveFinite { option, value } => {
                 ErrorReport::new(ErrorCode::BandwidthNotPositiveFinite)
                     .param("option", *option)
@@ -838,10 +855,26 @@ mod tests {
                 ErrorCode::BandwidthSelectionClusterCountTooSmall,
                 "the right side of the cutoff has 1 cluster(s)",
             ),
+            (
+                CausalError::FirstStageJumpZero {
+                    column: "enrolled".to_string(),
+                },
+                ErrorCode::FirstStageJumpZero,
+                "from column 'enrolled' (given as treated) in data is the same on both sides",
+            ),
+            (
+                CausalError::BandwidthSelectionTreatmentVariationInsufficient {
+                    column: "enrolled".to_string(),
+                    side: "right",
+                },
+                ErrorCode::BandwidthSelectionTreatmentVariationInsufficient,
+                "does not vary enough near the cutoff on the right side",
+            ),
         ];
         for (error, code, text) in cases {
             let report = error.report();
             assert_eq!(report.code(), code);
+            assert_eq!(report.validate(), Ok(()), "{code:?}");
             assert!(report.message().contains(text), "{}", report.message());
         }
     }

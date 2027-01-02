@@ -1,7 +1,8 @@
-//! 回帰不連続デザイン（sharp）の局所多項式推定。
+//! 回帰不連続デザイン（sharp・fuzzy）の局所多項式推定。
 //!
-//! 閾値の左右を別々に当てはめ、閾値での値の差を効果とする。結果は2行で、`conventional`は通常の
-//! 局所多項式の推定値と標準誤差、`robust`はバイアス補正した推定値とその補正を考慮した標準誤差。
+//! 閾値の左右を別々に当てはめ、閾値での値の差を効果とする。fuzzyは`y`の段差を実際の処置の段差
+//! （第1段階）で割った比を効果とする。結果は2行で、`conventional`は通常の局所多項式の推定値と
+//! 標準誤差、`robust`はバイアス補正した推定値とその補正を考慮した標準誤差。
 
 mod bandwidth;
 mod fit;
@@ -14,7 +15,7 @@ mod variance;
 #[cfg(test)]
 mod test_support;
 
-pub use input::{RddColumnNames, RddInput};
+pub use input::{RddColumnNames, RddInput, RddTreatment};
 pub use options::{
     BandwidthMethod, Bandwidths, BySide, CovType, Kernel, NN_MATCHES, PolynomialOrder, Side,
     TreatedSide,
@@ -32,11 +33,29 @@ pub struct RddRow {
     pub inference: InferenceStat,
 }
 
+/// fuzzyの第1段階（実際の処置の段差）の1行。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RddFirstStageRow {
+    pub estimate: f64,
+    /// 丸め誤差の範囲で0なら0（処置が閾値のどちら側かで完全に決まる場合など）。
+    pub std_error: f64,
+    /// 標準誤差が0なら`None`。
+    pub inference: Option<InferenceStat>,
+}
+
+/// fuzzyの第1段階。行の意味は主な結果と同じ。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RddFirstStage {
+    pub conventional: RddFirstStageRow,
+    pub robust: RddFirstStageRow,
+}
+
 /// RDDの推定結果。
 #[derive(Debug)]
 pub struct RddEstimator {
     conventional: RddRow,
     robust: RddRow,
+    first_stage: Option<RddFirstStage>,
     bandwidths: Bandwidths,
     bandwidth_method: BandwidthMethod,
     n_obs_by_side: BySide<usize>,
@@ -54,7 +73,8 @@ pub struct RddEstimator {
 }
 
 impl RddEstimator {
-    /// 推定する。`bandwidths`が`None`なら、左右で共通の帯域幅を選ぶ（`mserd`）。
+    /// 推定する。`bandwidths`が`None`なら、左右で共通の帯域幅を選ぶ（`mserd`）。`input`に処置の列が
+    /// あればfuzzy。
     ///
     /// # Errors
     /// - `confidence_level`が`(0, 1)`の範囲外
@@ -66,6 +86,8 @@ impl RddEstimator {
     /// - `Cluster`で、ある側の窓のクラスターが当てはめの係数の数以下（自動選択の途中の当てはめは
     ///   2つ未満）
     /// - ある行の残差が両側とも丸め誤差の範囲で0、または標準誤差が丸め誤差の範囲で0
+    /// - fuzzyで、第1段階の通常の段差が丸め誤差の範囲で0
+    /// - fuzzyの自動選択で、閾値の近くの処置の変化が足りず、線形化できない
     pub fn fit(
         input: &RddInput,
         bandwidths: Option<Bandwidths>,
@@ -92,6 +114,11 @@ impl RddEstimator {
     /// バイアス補正した推定値とロバストな標準誤差。推論にはこちらを使う。
     pub fn robust(&self) -> RddRow {
         self.robust
+    }
+
+    /// fuzzyの第1段階。sharpは`None`。
+    pub fn first_stage(&self) -> Option<RddFirstStage> {
+        self.first_stage
     }
 
     /// 使った2つの帯域幅。

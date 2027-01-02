@@ -2,6 +2,7 @@
 
 mod basic;
 mod cluster;
+mod fuzzy;
 mod proptests;
 mod reference;
 mod validation;
@@ -34,6 +35,7 @@ pub(super) fn check(data: &Data, settings: Settings, expected: &Expected) {
     for (i, row) in [result.conventional(), result.robust()].iter().enumerate() {
         assert_close(row.estimate, expected.estimate[i], "estimate");
         assert_close(row.std_error, expected.std_error[i], "std_error");
+        assert_eq!(row.inference.stat, row.estimate / row.std_error);
         assert_close(row.inference.p_value, expected.p_value[i], "p_value");
         assert_close(row.inference.conf_low, expected.conf_low[i], "conf_low");
         assert_close(row.inference.conf_high, expected.conf_high[i], "conf_high");

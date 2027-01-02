@@ -2,7 +2,7 @@
 
 use super::{
     Bandwidths, CovType, Kernel, PolynomialOrder, RddColumnNames, RddEstimator, RddInput,
-    TreatedSide,
+    RddTreatment, TreatedSide,
 };
 use crate::causal::common::CausalError;
 
@@ -147,6 +147,39 @@ pub(super) fn sparse_data(ties: usize) -> Data {
     Data { y, running }
 }
 
+/// fuzzyのデータ。`running`は[`data`]と同じで、`y`の段差は実際の処置が作る。`takes`は`running`と
+/// `[0, 1)`の値`u`から処置を決める。
+pub(super) fn fuzzy_data(takes: impl Fn(f64, f64) -> bool) -> (Data, Vec<f64>) {
+    let running = data().running;
+    let treated: Vec<f64> = (0..)
+        .zip(&running)
+        .map(|(i, &x): (i32, &f64)| {
+            let u = (f64::from(i) * 0.569_840_290_998_053_2).fract();
+            if takes(x, u) { 1.0 } else { 0.0 }
+        })
+        .collect();
+    let y = (0..)
+        .zip(&running)
+        .zip(&treated)
+        .map(|((i, &x), &t): ((i32, &f64), &f64)| {
+            let noise = (f64::from(i) * 0.754_877_666_246_692_7).fract() - 0.5;
+            0.5 + 1.2 * x + 0.8 * x * x - 1.5 * x * x * x + 0.6 * noise * (1.0 + x.abs()) + t
+        })
+        .collect();
+    (Data { y, running }, treated)
+}
+
+/// 閾値0.1で処置の確率が約0.2から約0.8に跳ぶ。
+pub(super) fn partial_compliance() -> (Data, Vec<f64>) {
+    fuzzy_data(|x, u| {
+        u < if x >= 0.1 {
+            0.8 - 0.1 * x
+        } else {
+            0.2 + 0.1 * x
+        }
+    })
+}
+
 /// 推定の指定。既定は閾値0.1・幅0.4と0.6・局所線形・三角カーネル・`nn`。
 #[derive(Clone)]
 pub(super) struct Settings {
@@ -179,6 +212,15 @@ impl Default for Settings {
 }
 
 pub(super) fn fit(data: &Data, settings: Settings) -> Result<RddEstimator, CausalError> {
+    fit_with(data, None, settings)
+}
+
+/// `treated`を渡すとfuzzy（列名は`enrolled`）。
+pub(super) fn fit_with(
+    data: &Data,
+    treated: Option<&[f64]>,
+    settings: Settings,
+) -> Result<RddEstimator, CausalError> {
     let names = RddColumnNames {
         y: "y".to_string(),
         running: "score".to_string(),
@@ -186,6 +228,10 @@ pub(super) fn fit(data: &Data, settings: Settings) -> Result<RddEstimator, Causa
     let input = RddInput::new(
         &data.y,
         &data.running,
+        treated.map(|values| RddTreatment {
+            column: "enrolled",
+            values,
+        }),
         settings.cutoff,
         settings.treated_side,
         names,

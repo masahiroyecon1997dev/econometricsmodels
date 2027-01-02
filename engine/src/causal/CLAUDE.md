@@ -48,5 +48,8 @@
 - **帯域幅の選択の途中の当てはめに、条件数の上限（`new_checked`）を課さない（`PolynomialFit::preliminary`）**: `running`に外れ値があると全体の当てはめが上限を超え、`rdrobust`が値を返すデータでエラーになる。回帰ガード: `an_outlier_in_the_running_variable_matches_rdrobust`。
 - **クラスター数`G`は行ごと・片側ごとの窓で数える（データ全体の数や片側全体の数にしない）**: `rdrobust`と補正が合わない。回帰ガード: `cluster_variances_match_rdrobust`。
 - **クラスターの丸め誤差の尺度は、クラスター内の`|ω|`を足してから2乗する**: `Σω²`では、行が多いと数学的に0の分散をすり抜け、p値0を黙って返す。回帰ガード: `clusters_that_repeat_the_same_observations_give_no_inference`。
+- **fuzzyの帯域幅の線形化を、段差（`τ_Y`・`τ_T`）にそろえない（各側の当てはめの係数を使う）**: 推定の分散は段差で線形化するが、帯域幅の選択は片側の係数で、`h`は`y`の原点に依る。そろえると参照と値がずれる。回帰ガード: `the_selected_bandwidth_depends_on_the_level_of_the_outcome_as_in_rdrobust`。
+- **線形化した値の丸め誤差の尺度は、`y`と`ratio t`が打ち消し合う前の大きさにする**: 打ち消した後の大きさでは、`y`が処置で決まるデータの丸め誤差を本物の分散と扱い、p値0を黙って返す。回帰ガード: `an_outcome_determined_by_the_treatment_is_a_perfect_fit`。
+- **処置の段差・係数が0かは絶対値で判定する（標準誤差の丸め尺度`is_rounding_noise`を使わない）**: 重みから作る尺度は観測数とともに小さくなり、丸め誤差は増えるので、大きいデータで数学的に0の段差を割り算する。回帰ガード: `a_jump_that_is_zero_is_rejected_with_many_observations`。
 - **選んだ幅の窓が足りないときは、手動指定の窓のエラーにしない**: `hint`の「幅を広げる」に従うと、片方だけの指定で別のエラーになる。回帰ガード: `a_selected_bandwidth_narrower_than_a_gap_is_a_selection_failure`。
 

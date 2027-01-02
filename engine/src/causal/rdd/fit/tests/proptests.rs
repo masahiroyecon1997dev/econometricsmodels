@@ -2,7 +2,7 @@
 
 use proptest::prelude::*;
 
-use crate::causal::rdd::test_support::{Data, Settings, fit};
+use crate::causal::rdd::test_support::{Data, Settings, fit, fit_with};
 use crate::causal::rdd::{CovType, RddEstimator};
 use crate::shared::group_codes::GroupCodes;
 
@@ -124,5 +124,44 @@ proptest! {
         prop_assume!(original.is_ok());
         let other = fit(&moved, settings(cov_type, automatic)).unwrap();
         assert_same(&original.unwrap(), &other, scale)?;
+    }
+
+    /// fuzzyは、行の順序と`y`の単位（原点は変えない）に依らない。帯域幅の指定があれば、原点にも
+    /// 依らない。
+    #[test]
+    fn a_fuzzy_estimate_follows_the_units_of_the_outcome(
+        (data, order, cov_type, automatic) in case(),
+        draws in prop::collection::vec(0.0f64..1.0, 81),
+        scale in prop::sample::select(vec![1e-6, 3.0, 1e6]),
+        shift in -1e3f64..1e3,
+    ) {
+        let treated: Vec<f64> = data
+            .running
+            .iter()
+            .zip(&draws)
+            .map(|(&x, &u)| f64::from(u8::from(u < if x >= 0.0 { 0.8 } else { 0.2 })))
+            .collect();
+        let shift = if automatic { 0.0 } else { shift };
+        let moved = Data {
+            y: order.iter().map(|&i| scale * (data.y[i] + shift)).collect(),
+            running: order.iter().map(|&i| data.running[i]).collect(),
+        };
+        let moved_treated: Vec<f64> = order.iter().map(|&i| treated[i]).collect();
+        let moved_cov_type = match &cov_type {
+            CovType::Cluster { .. } => clusters(order.iter().copied()),
+            other => other.clone(),
+        };
+        let original = fit_with(&data, Some(&treated), settings(cov_type, automatic));
+        prop_assume!(original.is_ok());
+        let original = original.unwrap();
+        let other = fit_with(&moved, Some(&moved_treated), settings(moved_cov_type, automatic));
+        let other = other.unwrap();
+        assert_same(&original, &other, scale)?;
+        let (a, b) = (original.first_stage().unwrap(), other.first_stage().unwrap());
+        for (a, b) in [(a.conventional, b.conventional), (a.robust, b.robust)] {
+            let tolerance = 1e-6 * a.std_error.max(a.estimate.abs());
+            prop_assert!((b.estimate - a.estimate).abs() <= tolerance);
+            prop_assert!((b.std_error - a.std_error).abs() <= tolerance);
+        }
     }
 }

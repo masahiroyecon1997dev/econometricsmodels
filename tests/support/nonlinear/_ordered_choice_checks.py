@@ -39,9 +39,12 @@ import polars as pl
 from _assertions import (
     assert_argument_case_insensitive,
     assert_close,
+    assert_close_by_key,
     assert_cov_params_close,
     assert_dict_close,
     assert_option_case_insensitive,
+    assert_p_dict_floored,
+    assert_p_value_floored,
     assert_same_estimates,
     assert_same_keys,
 )
@@ -234,14 +237,20 @@ def _check_inference(res, ref: dict, label: str, tol: Tolerances) -> None:
     assert_cov_params_close(
         res.cov_params, ref["cov_params"], label, rtol=tol.rtol_se
     )
-    for field in ("test_stats", "p_values"):
-        assert_dict_close(
-            getattr(res, field),
-            ref[field],
-            f"{label}/{field}",
-            rtol=tol.rtol_inference,
-            atol=tol.atol,
-        )
+    assert_dict_close(
+        res.test_stats,
+        ref["test_stats"],
+        f"{label}/test_stats",
+        rtol=tol.rtol_inference,
+        atol=tol.atol,
+    )
+    assert_p_dict_floored(
+        res.p_values,
+        ref["p_values"],
+        f"{label}/p_values",
+        rtol=tol.rtol_inference,
+        atol=tol.atol,
+    )
     assert_same_keys(res.conf_int, ref["conf_int"], f"{label}/conf_int")
     for name, ref_bounds in ref["conf_int"].items():
         for side, ours, theirs in zip(
@@ -283,7 +292,8 @@ def check_result(res, ref: dict, label: str, tol: Tolerances) -> None:
     """推論・適合度・件数・閾値・的中表を参照値と比べる（両リファレンス共通）。"""
     _check_inference(res, ref, label, tol)
     for field in FIT_FIELDS:
-        assert_close(
+        assert_close_by_key(
+            field,
             getattr(res, field),
             ref[field],
             f"{label}/{field}",
@@ -710,13 +720,9 @@ def crosscheck_tolerances(model: OrderedChoiceModel) -> Tolerances:
     )
 
 
-# marginaleffects の数値微分のヤコビアンが不安定な（シナリオ, at）。`large_means`は平均の大きい列で
-# 刻みが相対的に小さくなり、`near_separation`の代表点は効果の勾配が急。実測は
-# `_tolerances_nonlinear.py`の`ordered_<link>_crosscheck`。
+# marginaleffects の数値微分のヤコビアンが不安定な（シナリオ, at）。`near_separation`の代表点は
+# 効果の勾配が急。実測は`_tolerances_nonlinear.py`の`ordered_<link>_crosscheck`。
 MARGEFF_UNSTABLE = {
-    ("large_means", "overall"),
-    ("large_means", "mean"),
-    ("large_means", "median"),
     ("near_separation", "mean"),
     ("near_separation", "median"),
 }
@@ -724,10 +730,6 @@ MARGEFF_UNSTABLE = {
 # 実データ（Wooldridge）のシナリオ。限界効果の効果は polr の点推定の誤差をそのまま受けるので、
 # 実データ用の許容誤差で比べる（`rtol_margeff_effect_real_data`）。
 MARGEFF_REAL_DATA_SCENARIOS = {"happiness", "beauty"}
-
-# erer::ocME は`vcov.polr`（ginv）を使うので、`large_means`では SE が本実装と最大50%ずれる
-# （`run_polr_crosscheck.R`の`solve`を使う理由と同じ）。比べない。
-ERER_EXCLUDED_SCENARIOS = {"large_means"}
 
 
 def _margeff_rows(res, at: str, confidence_level: float) -> dict:
@@ -789,9 +791,7 @@ def check_r_margeff(
                     rtol=rtol_se,
                     atol=tol["atol"],
                 )
-            # 係数の p 値と同じく絶対誤差の下限を付ける。R の裾の p 値は 0 に
-            # 潰れることがあり、そこは同じ行の z が守る。
-            assert_close(
+            assert_p_value_floored(
                 ours["p_value"],
                 theirs["p_value"],
                 f"{where}/p_value",
@@ -807,15 +807,13 @@ def check_r_margeff(
                     rtol=rtol_inference,
                     atol=rtol_inference * scale,
                 )
-    # erer::ocME は vcov.polr しか使えず、説明変数1つでは失敗するので、フィクスチャは
+    # erer::ocME は説明変数1つでは失敗し、共分散は vcov.polr を自分で呼ぶので、フィクスチャは
     # classical かつ説明変数2つ以上のときだけ`margeff_erer`を持つ。欠けたフィクスチャを
     # 黙ってスキップしないよう、有無をここで決める。
     if res.cov_type == "classical" and len(ref["margeff"]["overall"]) >= 2:
         assert ref["margeff_erer"] is not None, f"{label}/margeff_erer"
     else:
         assert ref["margeff_erer"] is None, f"{label}/margeff_erer"
-        return
-    if scenario in ERER_EXCLUDED_SCENARIOS:
         return
     got = _margeff_rows(res, "mean", confidence_level)
     for name, by_code in ref["margeff_erer"].items():

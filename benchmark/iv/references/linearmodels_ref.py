@@ -763,7 +763,7 @@ def run_gmm(
     z_crit = float(scipy_stats.norm.ppf(1 - alpha / 2))
     test_stats = {k: coef[k] / se[k] for k in coef}
     p_values = {
-        k: float(2 * (1 - scipy_stats.norm.cdf(abs(v))))
+        k: float(2 * scipy_stats.norm.sf(abs(v)))
         for k, v in test_stats.items()
     }
     conf_int = {
@@ -783,7 +783,7 @@ def run_gmm(
     cov_slopes = res.cov.to_numpy()[np.ix_(slope_idx, slope_idx)]
     q = len(slope_idx)
     f_statistic = float(beta_slopes @ np.linalg.inv(cov_slopes) @ beta_slopes)
-    f_p_value = float(1 - scipy_stats.chi2.cdf(f_statistic, q))
+    f_p_value = float(scipy_stats.chi2.sf(f_statistic, q))
 
     result: dict = {
         "params": coef,

@@ -29,7 +29,11 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
-from _assertions import assert_close, assert_cov_params_close
+from _assertions import (
+    assert_close,
+    assert_cov_params_close,
+    assert_p_value_floored,
+)
 from _constants import BENCHMARKS_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
@@ -69,10 +73,9 @@ def _fit(dataset: str, spec: str, name: str):
 
 def _check_dict(ours: dict, ref: dict, label: str) -> None:
     assert set(ours) == set(ref), label
+    compare = assert_p_value_floored if label == "p_values" else assert_close
     for name, value in ref.items():
-        assert_close(
-            ours[name], value, f"{label}[{name}]", rtol=RTOL, atol=ATOL
-        )
+        compare(ours[name], value, f"{label}[{name}]", rtol=RTOL, atol=ATOL)
 
 
 def _r_names(entry: dict, include_intercept: bool) -> dict[str, str]:
@@ -127,7 +130,7 @@ def test_matches_linearmodels(dataset: str, spec: str, name: str) -> None:
         atol=ATOL,
     )
     assert result.wald_p_value is not None
-    assert_close(
+    assert_p_value_floored(
         result.wald_p_value, lm["f_p_value"], "wald p", rtol=RTOL, atol=ATOL
     )
     assert result.df_resid == lm["df_resid"]

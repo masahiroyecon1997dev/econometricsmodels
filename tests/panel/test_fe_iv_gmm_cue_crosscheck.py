@@ -19,6 +19,7 @@ from _assertions import (
     assert_close,
     assert_cov_params_close,
     assert_inference_close,
+    assert_p_value_floored,
 )
 from _constants import BENCHMARKS_DIR
 from _fe_iv_gmm_helpers import fit_case
@@ -92,7 +93,7 @@ def test_hansen_j_matches_momentfit_cue(fixtures, case) -> None:
         rtol=_TOL["rtol_j"],
         atol=ATOL,
     )
-    assert_close(
+    assert_p_value_floored(
         res.overid_p_value,
         ref["overid_p_value"],
         f"{label}/hansen_j_p",

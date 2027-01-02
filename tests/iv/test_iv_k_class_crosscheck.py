@@ -15,6 +15,7 @@ from _assertions import (
     assert_cov_params_close,
     assert_dict_close,
     assert_p_value_close,
+    assert_p_value_floored,
 )
 from _constants import BENCHMARKS_DIR
 from _fixture_cov import load_fixtures_with_cov
@@ -96,7 +97,13 @@ def test_matches_ivreg2r(fixtures, name, estimator, cov_type):
         _assert_close(
             res.wald_statistic, ref["f_statistic"], f"{label}/f_statistic"
         )
-        _assert_close(res.wald_p_value, ref["f_p_value"], f"{label}/f_p_value")
+        assert_p_value_floored(
+            res.wald_p_value,
+            ref["f_p_value"],
+            f"{label}/f_p_value",
+            rtol=RTOL,
+            atol=ATOL,
+        )
 
     if ref["overid_statistic"] is None:
         assert res.overid_statistic is None, f"{label}/overid_statistic"

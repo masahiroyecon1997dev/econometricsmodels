@@ -9,6 +9,9 @@
   `_assert_dict_close`として使う（`_assert_close`はスカラー版、
   `_assert_dict_close`は辞書版で統一）。位置で対応づける値の並び（残差等）は
   `indexed`で辞書にして比べる。
+- `assert_p_value_close`/`assert_p_value_floored`/`assert_p_dict_floored`: p値の比較。
+  参照値との照合に絶対誤差の下限が要るときは`_floored`を使う（`assert_close`で下限を
+  付けて比べると裾が検証されない）。
 - `assert_differs`/`assert_dict_differs`: オプション・データの違いが結果を変えて
   いること（相対差が下限`min_rel`より大きいこと）の確認。
 - `assert_inference_close`: 推論の5ブロック（`params`・`std_errors`・`test_stats`・
@@ -29,6 +32,8 @@
 
 from __future__ import annotations
 
+import math
+import sys
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
@@ -64,6 +69,76 @@ def assert_p_value_close(
     )
 
 
+# `assert_p_value_floored`の裾の検査で許す相対誤差の上限。p値が非常に小さく`rtol`が緩いとき
+# でも、0や桁の違う値は通さない。
+_P_VALUE_MAX_RTOL = 0.5
+
+
+def assert_p_value_floored(
+    ours: float, ref: float, label: str, *, rtol: float, atol: float
+) -> None:
+    """絶対誤差の下限つきでp値を比べ、裾は相対誤差でも確かめる。
+
+    次の両方を満たすこと。
+    - `assert_close`と同じ`|ours - ref| <= max(rtol * ref, atol)`。
+    - 相対誤差が`rtol * max(1, 2|ln ref|)`以内。下限より小さいp値が`0`や桁の違う値でも
+      通らないようにする。倍率`2|ln p|`は、検定統計量の相対誤差がp値で拡大される分
+      （z検定なら`dln p / dln z ≈ -z² ≈ 2 ln p`）で、`rtol`で比べた統計量から出るp値は通る。
+
+    `rtol=0`（数値積分のp値のように絶対精度だけで比べる比較）は下限の検査だけにする。
+    参照値が倍精度の正規化数より小さいときは、本実装も同じくアンダーフローしていること。
+    """
+    assert_close(ours, ref, label, rtol=rtol, atol=atol)
+    if rtol == 0.0:
+        return
+    tiny = sys.float_info.min
+    if ref < tiny:
+        assert 0.0 <= ours < tiny, (
+            f"{label}: ref={ref!r} underflows but ours={ours!r}"
+        )
+        return
+    assert ours > 0.0, f"{label}: ours={ours!r}, ref={ref!r} (p-value tail)"
+    amplification = max(1.0, 2.0 * abs(math.log(ref)))
+    allowed = max(rtol, min(rtol * amplification, _P_VALUE_MAX_RTOL))
+    relative = abs(ours - ref) / ref
+    assert relative <= allowed, (
+        f"{label}: ours={ours!r}, ref={ref!r}, relative diff={relative!r} > "
+        f"tol={allowed!r} (p-value tail)"
+    )
+
+
+def assert_close_by_key(
+    key: str,
+    ours: float,
+    ref: float,
+    label: str,
+    *,
+    rtol: float,
+    atol: float,
+) -> None:
+    """統計量の名前`key`で比較を選ぶ。p値（名前が`p_value`で終わる）は裾も確かめる。"""
+    compare = (
+        assert_p_value_floored if key.endswith("p_value") else assert_close
+    )
+    compare(ours, ref, label, rtol=rtol, atol=atol)
+
+
+def assert_p_dict_floored(
+    ours: dict[str, float],
+    ref: dict[str, float],
+    label: str,
+    *,
+    rtol: float,
+    atol: float,
+) -> None:
+    """係数名キーのp値の辞書を`assert_p_value_floored`で比べる。キー集合の一致も確かめる。"""
+    assert_same_keys(ours, ref, label)
+    for name, ref_val in ref.items():
+        assert_p_value_floored(
+            ours[name], ref_val, f"{label}/{name}", rtol=rtol, atol=atol
+        )
+
+
 def assert_inference_close(
     res,
     ref: dict,
@@ -97,7 +172,7 @@ def assert_inference_close(
             atol=atol,
         )
     if p_value_check is None:
-        assert_dict_close(
+        assert_p_dict_floored(
             res.p_values,
             ref["p_values"],
             f"{label}/p_values",
@@ -179,7 +254,8 @@ def assert_fields_close(
     )
     for field in fields:
         attr, key = (field, field) if isinstance(field, str) else field
-        assert_close(
+        assert_close_by_key(
+            key,
             getattr(res, attr),
             ref[key],
             f"{label}/{key}",

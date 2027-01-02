@@ -12,6 +12,7 @@ from _assertions import (
     assert_dict_close,
     assert_fields_close,
     assert_inference_close,
+    assert_p_dict_floored,
 )
 from _helpers import with_cluster_groups
 
@@ -83,7 +84,7 @@ def assert_fit_stats_close(
         rtol=rtol,
         atol=atol,
     )
-    assert_dict_close(
+    assert_p_dict_floored(
         res.p_values,
         ref["p_values"],
         f"{label}/p_values",

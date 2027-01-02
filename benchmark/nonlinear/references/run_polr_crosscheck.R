@@ -16,15 +16,19 @@
 # - polr の最適化は BFGS 固定で、`reltol` を締めても点推定が 1e-7〜1e-6 で止まる。`start` に前回の
 #   推定値を渡す再 fit を、係数の最大相対変化が `refit_rel_change_tol` を下回るか `max_refit` 回まで
 #   繰り返す（Logit/Probit の `run_glm_crosscheck.R` と同じ考え方）。止まらなかった分は許容誤差で吸収する。
-# - 共分散は `vcov.polr` と同じヤコビアン（log 増分 → 直接の τ）で `A H^{-1} A'` を作るが、`ginv` の代わりに
-#   `solve` を使う。`ginv` は特異値を `sqrt(.Machine$double.eps)` の相対閾値で落とすので、平均の大きい列
-#   （large_means）で Hessian の条件数が大きいと SE が壊れる。式は vcov.polr の本体と同じ 5 行で、
-#   違いは逆行列の取り方だけ。
+# - **説明変数は平均を引いてから polr に渡し、結果を元の尺度に戻す**。共分散は `vcov()`（vcov.polr）を
+#   そのまま使う。vcov.polr は `ginv` で特異値を `sqrt(.Machine$double.eps)` の相対閾値で落とすので、
+#   平均の大きい列（large_means）をそのまま渡すと Hessian の条件数が大きくなり SE が壊れる。中心化は
+#   公開 API だけでできる前処理で、傾きは変わらず、閾値は `τ = τ_c + x̄'β`（`τ_c` は中心化したモデルの
+#   閾値）。推定値と共分散はこの線形写像 `T` で `T·θ_c`・`T V_c T'` に戻す。対数尤度・予測確率・限界効果
+#   は説明変数の平行移動で変わらない。
+#   本実装も推定の内部で説明変数を中心化するので、この点の処理は参照と共通になる。中心化しない独立な
+#   参照は、classical・hc0・cluster が statsmodels（主リファレンス）にあり、hc1・opg と限界効果は R だけ。
 #
 # cov_type ごとの共分散（本実装の定義に揃える。docs/methods/ordered-logit 参照）:
-# - classical: 上記の A H^{-1} A'（観測情報行列の逆）。
+# - classical: vcov(polr)（観測情報行列の逆）。
 # - hc0 / hc1: sandwich(bread. = n·classical, meat. = meat(adjust = FALSE/TRUE))。
-#   `bread.polr` は vcov.polr（ginv）を使うので、bread は上の classical から渡す。
+#   bread は上の classical から渡す（中心化したモデルで作り、`T` で戻す）。
 #   hc1 の補正 n/(n-k) の k は estfun の列数（傾き + 閾値の総数）で本実装と同じ。
 # - opg: vcovOPG（estfun.polr の解析スコアの外積の逆。Hessian を使わない）。
 # - cluster: sandwich(bread. = n·classical, meat. = meatCL(type = "HC1", cadjust = TRUE))
@@ -38,19 +42,17 @@
 # 限界効果（margeff、主リファレンス）: marginaleffects の avg_slopes（overall）・slopes（mean/median、
 # datagrid の FUN_numeric・FUN_integer・FUN_binary を全て指定する。既定では整数の列を丸め、0/1 の列を
 # 最頻値にするので、mean の代表点が他の列の効果ごとずれる）に type = "probs" と
-# 上の vc を渡す。行は（説明変数, カテゴリ）で、`group` がカテゴリのコード。
+# 中心化したモデルとその尺度の vc を渡す。行は（説明変数, カテゴリ）で、`group` がカテゴリのコード。
 # - **vc には名前を付けて渡す**: marginaleffects は polr の係数を（閾値, 傾き）の順に並べるので、名前の無い
 #   行列は（傾き, 閾値）の順の vc とずれ、警告だけで誤った SE になる。
-# - **0/1 の列は +1 ずらしたモデルで評価する**: marginaleffects は値が 0/1 の列を、無効にする引数なしに
-#   離散差分（1 - 0）で計算する（本実装は全列を微分する）。0/1 の列を +1 ずらすと連続の列として扱われ、
-#   傾きは同じで閾値が `τ' = τ + Σβ_m`（ずらした列の和）になる。`T` をこの線形写像として、推定値 `T·θ` を
-#   start に `maxit = 0` で polr を作り（再最適化しないので推定値は厳密に一致する）、共分散は `T vc T'`。
-#   微分は列の平行移動で変わらず、mean・median の代表点もずれた分だけ動くので、効果と SE は元のモデルと同じ。
+# - **0/1 の列**: marginaleffects は値が 0/1 の列を、無効にする引数なしに離散差分（1 - 0）で計算する
+#   （本実装は全列を微分する）。中心化した列は 0/1 ではなくなるので、連続の列として微分される。
+#   微分は列の平行移動で変わらず、mean・median の代表点も同じだけ動くので、効果と SE は元のモデルと同じ。
 # - 数値微分の刻み: 効果は変数ごとに `eps = margeff_eps_sd_factor·sd(x)`、デルタ法のヤコビアンは
 #   `numderiv = list("fdcenter", eps = margeff_numderiv_eps)`。run_glm_crosscheck.R の設定（1e-5·sd・既定の
-#   numderiv）では SE の相対誤差が 4e-3〜0.12（30 カテゴリでは 3.3）になる。
+#   numderiv）では、classical の SE の本実装との最大相対差が、合成シナリオと at の組で 6e-4〜約 40 になる。
 # 限界効果（margeff_erer、クロスチェック）: erer::ocME（解析的なデルタ法）。代表点は平均だけで、共分散は
-# vcov(polr)（ginv）を自分で呼ぶので classical のときだけ出す。rev.dum = FALSE（既定は 0/1 の列を離散差分に
+# vcov(polr)（中心化したモデル）を自分で呼ぶので classical のときだけ出す。rev.dum = FALSE（既定は 0/1 の列を離散差分に
 # 置き換える）、digits は丸めないよう大きくする。p 値は t 分布なので出さない。説明変数が 1 つだとエラーに
 # なるので、そのときは null。
 
@@ -103,6 +105,11 @@ q <- length(codes) - 1L
 k <- length(x_cols)
 p <- k + q
 
+# 中心化したデータ（ファイル冒頭のコメント参照）。
+x_means <- colMeans(d[x_cols])
+d_centered <- d
+d_centered[x_cols] <- sweep(d[x_cols], 2, x_means)
+
 ctrl <- list(
   reltol = polr_settings$reltol,
   maxit = polr_settings$maxit,
@@ -110,10 +117,11 @@ ctrl <- list(
 )
 fit_polr <- function(start = NULL) {
   if (is.null(start)) {
-    polr(formula, data = d, Hess = TRUE, method = polr_method, control = ctrl)
+    polr(formula, data = d_centered, Hess = TRUE, method = polr_method,
+         control = ctrl)
   } else {
-    polr(formula, data = d, Hess = TRUE, method = polr_method, control = ctrl,
-         start = start)
+    polr(formula, data = d_centered, Hess = TRUE, method = polr_method,
+         control = ctrl, start = start)
   }
 }
 
@@ -129,25 +137,19 @@ for (r in seq_len(polr_settings$max_refit)) {
   if (refit_max_rel_change < polr_settings$refit_rel_change_tol) break
 }
 
-est <- c(coef(model), model$zeta)
+est_centered <- c(coef(model), model$zeta)
 param_names <- c(names(coef(model)), names(model$zeta))
 n <- nrow(d)
 
-log_increment_jacobian <- function(theta) {
-  m <- length(theta)
-  e <- exp(theta)
-  mat <- matrix(0, m, m)
-  mat[, 1L] <- 1
-  if (m >= 2L) for (i in 2L:m) mat[i:m, i] <- e[i]
-  mat
-}
-theta <- c(model$zeta[1L], log(diff(model$zeta)))
-A <- diag(p)
-A[k + seq_len(q), k + seq_len(q)] <- log_increment_jacobian(theta)
-vc_classical <- A %*% solve(model$Hessian) %*% t(A)
+# 中心化したモデルの（傾き, 閾値）から元の尺度への線形写像: 閾値に x̄'β を足す。
+to_original <- diag(p)
+to_original[k + seq_len(q), seq_len(k)] <- matrix(x_means, q, k, byrow = TRUE)
+est <- drop(to_original %*% est_centered)
+
+vc_classical <- unname(vcov(model))
 bread_obs <- n * vc_classical
 
-vc <- switch(
+vc_centered <- switch(
   cov_type,
   classical = vc_classical,
   hc0 = sandwich(model, bread. = bread_obs, meat. = meat(model, adjust = FALSE)),
@@ -161,7 +163,8 @@ vc <- switch(
   ),
   stop(paste("unknown cov_type:", cov_type))
 )
-vc <- unname(as.matrix(vc))
+vc_centered <- unname(as.matrix(vc_centered))
+vc <- to_original %*% vc_centered %*% t(to_original)
 se <- sqrt(diag(vc))
 z <- est / se
 crit <- qnorm(1 - (1 - confidence_level) / 2)
@@ -199,34 +202,18 @@ means <- sapply(d[x_cols], mean)
 sds <- sapply(d[x_cols], sd)
 new_x <- as.data.frame(rbind(means - sds, means, means + sds))
 names(new_x) <- x_cols
-probs_new <- predict(model, newdata = new_x, type = "probs")
+probs_new <- predict(model, newdata = sweep(new_x, 2, x_means), type = "probs")
 
 # 限界効果（ファイル冒頭のコメント参照）。
-binary_cols <- x_cols[vapply(x_cols, function(v) all(d[[v]] %in% c(0, 1)), logical(1))]
-shift_map <- diag(p)
-for (v in binary_cols) shift_map[k + seq_len(q), match(v, x_cols)] <- 1
-model_me <- model
-if (length(binary_cols)) {
-  d_me <- d
-  d_me[binary_cols] <- d_me[binary_cols] + 1
-  est_me <- drop(shift_map %*% est)
-  model_me <- suppressWarnings(polr(
-    formula, data = d_me, method = polr_method, start = est_me,
-    control = list(maxit = 0L)
-  ))
-  # 閾値は polr の内部で log 増分を往復するので、丸め誤差だけ許す。
-  start_gap <- max(abs(c(coef(model_me), model_me$zeta) - est_me) / pmax(abs(est_me), 1))
-  if (start_gap > 1e-13) stop(paste("polr(maxit = 0) moved the estimates:", start_gap))
-}
-vc_named <- shift_map %*% vc %*% t(shift_map)
+vc_named <- vc_centered
 dimnames(vc_named) <- list(param_names, param_names)
 margeff_args <- function(v) {
   list(
-    model_me,
+    model,
     variables = v,
     vcov = vc_named,
     type = "probs",
-    eps = polr_settings$margeff_eps_sd_factor * sd(d[[v]]),
+    eps = polr_settings$margeff_eps_sd_factor * sd(d_centered[[v]]),
     numderiv = list("fdcenter", eps = polr_settings$margeff_numderiv_eps),
     conf_level = confidence_level
   )
@@ -253,7 +240,7 @@ margeff_by_var <- function(call_fun) {
 at_point <- function(fun) {
   function(v) {
     do.call(slopes, c(margeff_args(v), list(
-      newdata = datagrid(model = model_me, FUN_numeric = fun, FUN_integer = fun,
+      newdata = datagrid(model = model, FUN_numeric = fun, FUN_integer = fun,
                          FUN_binary = fun)
     )))
   }

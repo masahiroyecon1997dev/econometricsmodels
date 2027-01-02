@@ -35,6 +35,7 @@ wald_f_test <- function(model, vc, df_inference) {
   v_slopes <- vc[slope_idx, slope_idx, drop = FALSE]
   wald <- as.numeric(t(beta_slopes) %*% solve(v_slopes) %*% beta_slopes)
   f_statistic <- wald / df_model
-  f_p_value <- 1 - pf(f_statistic, df_model, df_inference)
+  # 裾のp値は`1 - pf()`だと0に桁落ちするので、上側確率を直接計算する。
+  f_p_value <- pf(f_statistic, df_model, df_inference, lower.tail = FALSE)
   list(f_statistic = f_statistic, f_p_value = f_p_value)
 }

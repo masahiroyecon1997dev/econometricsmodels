@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import numpy as np
 import polars as pl
-from _assertions import assert_close
+from _assertions import (
+    assert_close,
+    assert_p_value_floored,
+)
 from _constants import MARGEFF_AT
 from _heckman_data import heckman_dataset
 from scipy.stats import norm
@@ -332,7 +335,7 @@ def check_margeff(
                 rtol=rtol,
                 atol=atol,
             )
-            assert_close(
+            assert_p_value_floored(
                 row["p_value"],
                 ref_stats["p_value"],
                 f"{label}/{at}/{name}/p_value",

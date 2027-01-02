@@ -27,8 +27,10 @@ from pathlib import Path
 import polars as pl
 from _assertions import (
     assert_close,
+    assert_close_by_key,
     assert_fields_close,
     assert_inference_close,
+    assert_p_value_floored,
 )
 from _constants import DATA_DIR, MARGEFF_AT
 from _fixture_cov import load_fixtures_with_cov
@@ -237,7 +239,8 @@ def _check_margeff(
                     "conf_lower",
                     "conf_upper",
                 ):
-                    assert_close(
+                    assert_close_by_key(
+                        key,
                         row[key],
                         ref_stats[key],
                         f"{lbl}/{key}",
@@ -428,7 +431,7 @@ def check_result(
             rtol=rtol_inference,
             atol=atol,
         )
-        assert_close(
+        assert_p_value_floored(
             res.wald_p_value,
             ref["wald_p_value"],
             f"{label}/wald_p_value",

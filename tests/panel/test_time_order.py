@@ -19,7 +19,12 @@ from functools import partial
 
 import polars as pl
 import pytest
-from _assertions import assert_close, assert_dict_close, indexed
+from _assertions import (
+    assert_close,
+    assert_dict_close,
+    assert_p_dict_floored,
+    indexed,
+)
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _helpers import effects_by_label
 from _tolerances import TOLERANCES
@@ -111,7 +116,13 @@ def test_fe_dk_matches_fixest_for_any_labels_in_time_order(
         res.std_errors, ref["std_errors"], f"{relabeling}/std_errors"
     )
     _assert_dict_close(res.test_stats, ref["test_stats"], f"{relabeling}/t")
-    _assert_dict_close(res.p_values, ref["p_values"], f"{relabeling}/p")
+    assert_p_dict_floored(
+        res.p_values,
+        ref["p_values"],
+        f"{relabeling}/p",
+        rtol=RTOL,
+        atol=ATOL,
+    )
 
 
 @pytest.mark.parametrize("relabeling", list(RELABELINGS))

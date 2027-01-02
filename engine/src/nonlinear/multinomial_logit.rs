@@ -106,7 +106,8 @@ impl MultinomialLogitEstimator {
     /// - クラスターの指定が無い、クラスター数が2未満または傾きの数`(J-1)(k - k_constant)`以下
     /// - `y`が定数: `CommonError::OutcomeConstant`
     /// - 設計行列がランク落ち: `MleError::SingularDesignMatrix`
-    /// - 最適化の失敗（`NonConvergence`・`SingularHessian`・`LineSearchFailed`等）
+    /// - 最適化の失敗（`NonConvergence`・`StoppedShortOfMaximum`・`SingularHessian`・
+    ///   `LineSearchFailed`等。前の2つは`raise_on_non_convergence=false`ならエラーにしない）
     /// - 完全分離・準完全分離（`SeparationDetected`）、判定が数値的に完了しない
     ///   （`SeparationCheckFailed`）。どちらも`raise_on_non_convergence=false`ならエラーにせず
     ///   `converged=false`

@@ -79,8 +79,9 @@ pub struct MleFitOptions {
     pub max_iter: i64,
     /// 勾配ノルムの収束判定閾値。
     pub tol: f64,
-    /// `true`（既定）なら`max_iter`回で未収束のとき`MleError::NonConvergence`を返す。
-    /// `false`なら打ち切り点の結果をそのまま返す（`converged=false`）。
+    /// `true`（既定）なら未収束でエラーを返す（`max_iter`回で停止基準を満たさなければ
+    /// `MleError::NonConvergence`、満たしても最尤解から遠ければ`MleError::StoppedShortOfMaximum`）。
+    /// `false`なら停止点の結果をそのまま返す（`converged=false`）。
     pub raise_on_non_convergence: bool,
     /// 標準誤差（係数分散共分散行列）の種別。
     pub cov_type: CovType,

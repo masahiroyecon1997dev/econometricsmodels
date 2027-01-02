@@ -24,13 +24,23 @@ with score \(s_i = (y_i - p_i)\,x_i\) and Hessian \(H = -X'WX\), where \(p_i = \
 
 `solver` selects the algorithm: `"newton"` (default, Newton-Raphson), `"bfgs"` or `"lbfgs"`. All three target the same maximum-likelihood estimate; they differ in the cost of an iteration and in how they behave on ill-conditioned problems. The optimization is run on standardized columns and the results are transformed back, so the scale of the regressors does not affect convergence.
 
-`tol` is a threshold on the gradient norm. The gradient is that of the log-likelihood with respect to the coefficients of the standardized columns (with an intercept, each column is centered and divided by its standard deviation). For `"newton"` it applies to the total gradient; for `"bfgs"` and `"lbfgs"` it applies to the total gradient divided by `n`. The default depends on the solver (`1e-6` for `"newton"`, `1e-8` for the others), and an explicit `tol` is used as given. When the solver has not converged after `max_iter` iterations, `fit()` raises an error unless `raise_on_non_convergence=False`, in which case the last iterate is returned with `converged=False`. `n_iter` is the number of iterations used.
+`tol` is a threshold on the gradient norm. The gradient is that of the log-likelihood with respect to the coefficients of the standardized columns (with an intercept, each column is centered and divided by its standard deviation). For `"newton"` it applies to the total gradient; for `"bfgs"` and `"lbfgs"` it applies to the total gradient divided by `n`. The default depends on the solver (`1e-6` for `"newton"`, `1e-8` for the others), and an explicit `tol` is used as given. When the solver has not converged after `max_iter` iterations, `fit()` raises an error unless `raise_on_non_convergence=False`, in which case the last iterate is returned with `converged=False`. A stop that meets `tol` but is far from the maximum also counts as not converged (see "Distance to the maximum" below). `n_iter` is the number of iterations used.
 
 **How close the solvers stop to the exact maximum.** Every solver stops at a convergence criterion, so none of them returns the exact maximum. `"newton"` converges quadratically, so its gradient is usually far below `tol` when it stops, but on ill-conditioned problems (for example near separation) its default `tol` can still leave it off by about `1e-6` in relative terms.
 
 `"bfgs"` and `"lbfgs"` stop when the gradient criterion is met, when the line search can make no further progress near the target, or when the log-likelihood no longer changes within floating-point precision. Their estimate is then off by about the Newton step \(H^{-1}g\) at the stopping point, where \(g\) and \(H\) are the gradient and the Hessian of the log-likelihood in the standardized parameterization.
 
 In the [verification scenarios](../guide/verification.md) their coefficients and standard errors agree with those of `"newton"` to about `2e-7` in relative terms (about `2e-6` near separation), which is far smaller than the standard error of a typical coefficient. A smaller `tol` often brings them closer, but not always, because of the last stopping rule; use `"newton"`, with a smaller `tol` on ill-conditioned problems, when the closest agreement is needed.
+
+**Distance to the maximum.** The same `tol` can leave the estimate close to the maximum or far from it, depending on the number of observations and the curvature of the log-likelihood. Therefore, after a solver stops by one of the rules above, `fit()` also computes the Newton decrement at the stopping point,
+
+\[
+d = \sqrt{g' (-H)^{-1} g},
+\]
+
+where \(g\) and \(H\) are the gradient and the Hessian of the log-likelihood. \(d\) is measured in classical standard errors, whatever `cov_type` is: near the maximum, each coefficient differs from its maximum-likelihood estimate by at most \(d\) times its classical standard error (robust or cluster standard errors can be smaller, and in their units the difference can be larger). Because the unit is a standard error, the limit on \(d\) has the same meaning whatever the number of observations and the `solver`, and rescaling a column does not change \(d\).
+
+If \(d > 0.01\), the fit counts as not converged: `fit()` raises an error (`OPTIMIZER_STOPPED_SHORT_OF_MAXIMUM`), or returns `converged=False` with `raise_on_non_convergence=False`. If you get this error, pass a smaller `tol` or leave it at the default; increasing `max_iter` does not help. If \(-H\) is not positive definite in floating-point arithmetic, or \(d > 0.01\) and \(H\) is numerically singular, \(d\) is not meaningful, and the error is that of a singular matrix (`MATRIX_NEAR_SINGULAR`) instead. The check runs after the [separation](#separation) check, so separated data are still reported as separated. With the default `tol`, \(d\) is normally far below the limit.
 
 ### Separation
 

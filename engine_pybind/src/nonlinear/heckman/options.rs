@@ -68,12 +68,15 @@ pub struct HeckmanOptions {
     /// Convergence tolerance, interpreted as in
     /// `ProbitOptions.tol`: the default depends on `solver` (`1e-6` for `"newton"`,
     /// `1e-8` for `"bfgs"` and `"lbfgs"`) and is resolved once, when the options
-    /// object is created.
+    /// object is created. As there, a stop more than `0.01` standard errors
+    /// from the maximum counts as not converged
+    /// (`OPTIMIZER_STOPPED_SHORT_OF_MAXIMUM`); pass a smaller `tol` then.
     #[pyo3(get)]
     pub tol: f64,
 
     /// If true (default), raise `ComputationError` when the optimizer fails to
-    /// converge, when the selection equation is separated or, with
+    /// converge (including a stop too far from the maximum, see `tol`), when
+    /// the selection equation is separated or, with
     /// `estimator="mle"`, when the estimate of `rho` runs to -1 or 1
     /// (`SELECTION_CORRELATION_AT_BOUND`). If false, continue with the final
     /// iterate and return a result with `converged=False`. An error is still

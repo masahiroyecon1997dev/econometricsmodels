@@ -78,7 +78,9 @@ pub(crate) use mills::{
 pub use normal::{U_CLAMP, clamped_pdf_cdf};
 pub(crate) use numerics::{compensated_sum, cost_hessian_is_positive_definite};
 pub(crate) use optimizer::FeasibleRegion;
-pub use optimizer::{SolverOutput, run_solver, run_solver_keeping_problem};
+pub use optimizer::{
+    MAX_DISTANCE_TO_MAXIMUM, SolverOutput, run_solver, run_solver_keeping_problem,
+};
 pub(crate) use optimizer::{
     run_solver_keeping_problem_avoiding_saddles, run_solver_keeping_problem_in_region,
 };

@@ -123,6 +123,7 @@ pub(super) fn fit_probit(
         output.converged,
         raise_on_non_convergence,
     )?;
+    let converged = output.require_near_maximum(converged, raise_on_non_convergence)?;
     let score_rows = kept_problem.as_ref().map(|problem| ProbitScoreRows {
         problem,
         params: &output.params,

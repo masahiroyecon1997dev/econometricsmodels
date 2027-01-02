@@ -115,6 +115,8 @@ impl OrderedProbitEstimator {
     /// - `x`に（丸め誤差の範囲で）定数の列: `MleError::RegressorConstantWithCutpoints`（該当列を全て）
     /// - `x`に暗黙の切片を加えた設計がランク落ち: `MleError::SingularDesignMatrix`
     /// - `raise_on_non_convergence=true`かつ`max_iter`回で未収束: `MleError::NonConvergence`
+    /// - `raise_on_non_convergence=true`で、停止点が最尤解から遠い: `MleError::StoppedShortOfMaximum`
+    ///   （距離を推定できないほどHessianが特異なら`MleError::SingularHessian`）
     /// - 収束後に完全分離・準完全分離を検出（`raise_on_non_convergence=true`）: `MleError::SeparationDetected`。
     ///   分離の判定が数値的に完了しない: `MleError::SeparationCheckFailed`
     /// - 収束点のHessian・OPG行列が特異: `MleError::SingularHessian`・`SingularOpgMatrix`

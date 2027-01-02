@@ -61,7 +61,7 @@ The log-likelihood is globally concave, and strictly concave when the columns of
 - The optimization is run on standardized columns (centered and scaled with an intercept, only scaled without one), in the same way for every category, and the results are transformed back. `tol` applies to the gradient of the log-likelihood with respect to the coefficients of the standardized columns.
 - The starting values are zero slopes and, with an intercept, the intercepts \(\ln(n_j / n_b)\) of the model without regressors, where \(n_j\) is the number of observations in category \(c_j\).
 
-In the [verification scenarios](../guide/verification.md) the coefficients and standard errors from `"bfgs"` and `"lbfgs"` agree with those of `"newton"` to about `4e-6` in relative terms. With strongly correlated regressors or many coefficients, `"newton"` with its default `tol` can stop slightly short of the maximum; a smaller `tol` brings it closer.
+In the [verification scenarios](../guide/verification.md) the coefficients and standard errors from `"bfgs"` and `"lbfgs"` agree with those of `"newton"` to about `4e-6` in relative terms. With strongly correlated regressors or many coefficients, `"newton"` with its default `tol` can leave the estimate slightly off the maximum while still counting as converged; a smaller `tol` brings it closer.
 
 ### Separation
 

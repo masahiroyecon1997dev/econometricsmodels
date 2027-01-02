@@ -4,6 +4,8 @@ use argmin::core::{
     CostFunction, Error as OptimizerError, Executor, Gradient, Hessian, Problem, State,
     TerminationReason,
 };
+use faer::linalg::solvers::Solve;
+use faer::{Mat, Side};
 use std::cell::Cell;
 use std::collections::VecDeque;
 
@@ -13,7 +15,18 @@ use super::line_search::{FeasibleRegion, convert_optimizer_error, wolfe_line_sea
 use super::newton::{FaerNewton, IndefiniteStep};
 use crate::nonlinear::common::MleError;
 use crate::nonlinear::common::SolverType;
-use crate::shared::error::CommonError;
+use crate::shared::error::{CommonError, MatrixKind};
+use crate::shared::linear_algebra::ensure_well_conditioned_symmetric_matrix;
+
+/// 収束とみなす停止点の、最尤解までの推定距離（Newton減少量`√(gᵀ(-H)⁻¹g)`、`g`はスコア、`H`は
+/// 対数尤度のHessian）の上限。単位は古典的な標準誤差で、2次近似の範囲では全係数のずれを上から抑える。
+///
+/// 勾配ノルムの閾値（`tol`）は、緩い指定や大標本の`bfgs`/`lbfgs`で、推定値が標準誤差の何倍も離れた
+/// 点を収束とする。この量は標準誤差の単位なので、閾値の意味は観測数・`solver`によらず、値は
+/// パラメータの線形変換（列の尺度）で変わらない。値は、正常な収束が高々約`1e-3`（平らな尤度・
+/// 小標本）、緩い`tol`で問題になる停止点が`0.2`以上であることから決めた
+/// （`docs/spec/nonlinear-common.md`1.3節）。
+pub const MAX_DISTANCE_TO_MAXIMUM: f64 = 0.01;
 
 /// `run_solver`の出力。
 #[derive(Debug, Clone)]
@@ -27,10 +40,72 @@ pub struct SolverOutput {
     /// 返す契約になっており、ここに格納する値は`run_solver`内部で1回符号反転したもの
     /// （`docs/spec/nonlinear-common.md`1.2節「Hessianトレイトの符号規約」参照）。
     pub hessian: Vec<Vec<f64>>,
-    /// 収束したかどうか。
+    /// ソルバーの停止基準を満たしたかどうか。最尤解に近いことは[`SolverOutput::distance_to_maximum`]で
+    /// 別に確かめる。
     pub converged: bool,
     /// 実際の反復回数。
     pub n_iter: usize,
+    /// 停止点から最尤解までの推定距離（Newton減少量、[`MAX_DISTANCE_TO_MAXIMUM`]参照）。
+    /// 距離を推定できないときは`None`: コストHessianが正定値でない、または距離が上限を超えていて
+    /// Hessianが数値的に特異（共分散の計算と同じ判定）。`converged=false`では計算せず`None`。
+    pub distance_to_maximum: Option<f64>,
+}
+
+impl SolverOutput {
+    /// 停止点が最尤解から遠いときは収束としない。`converged`はそれまでの判定（ソルバーの停止基準と
+    /// 分離検出）で、偽ならそのまま返す。
+    ///
+    /// **分離検出の後で呼ぶ**: 分離データは勾配が小さくなっても距離が上限を超えうるので、先に呼ぶと
+    /// 分離のエラーが`StoppedShortOfMaximum`に置き換わる。
+    ///
+    /// # Errors
+    /// `raise_on_non_convergence=true`で、停止点が遠い（`StoppedShortOfMaximum`）、または距離を
+    /// 推定できない（`SingularHessian`）。
+    pub(crate) fn require_near_maximum(
+        &self,
+        converged: bool,
+        raise_on_non_convergence: bool,
+    ) -> Result<bool, MleError> {
+        if !converged {
+            return Ok(false);
+        }
+        let error = match self.distance_to_maximum {
+            Some(distance) if distance <= MAX_DISTANCE_TO_MAXIMUM => return Ok(true),
+            Some(distance) => MleError::StoppedShortOfMaximum {
+                n_iter: self.n_iter,
+                distance,
+            },
+            None => MleError::SingularHessian,
+        };
+        if raise_on_non_convergence {
+            return Err(error);
+        }
+        Ok(false)
+    }
+}
+
+/// コスト関数の勾配`g`とHessian`H`のNewton減少量`√(gᵀH⁻¹g)`。`H`が正定値でない、または値が
+/// 有限でないときは`None`。
+fn newton_decrement(gradient: &[f64], cost_hessian: &Mat<f64>) -> Option<f64> {
+    let k = gradient.len();
+    let cholesky = cost_hessian.llt(Side::Lower).ok()?;
+    let g = Mat::from_fn(k, 1, |i, _| gradient[i]);
+    let step = cholesky.solve(&g);
+    let squared: f64 = (0..k).map(|i| gradient[i] * *step.get(i, 0)).sum();
+    // `f64::max`は`NaN`を無視するので、先に有限性を確かめる。
+    squared.is_finite().then(|| squared.max(0.0).sqrt())
+}
+
+/// [`SolverOutput::distance_to_maximum`]の値。距離が上限を超えるときだけ、共分散の計算と同じ判定で
+/// Hessianの特異性を確かめる。特異な点の距離は意味を持たず、`tol`を締めても直らないので、
+/// `StoppedShortOfMaximum`ではなく`SingularHessian`にするため。上限内の点は判定せず、共分散の段に任せる。
+fn distance_to_maximum(gradient: &[f64], cost_hessian: &[Vec<f64>]) -> Option<f64> {
+    let k = gradient.len();
+    let hessian = Mat::from_fn(k, k, |i, j| cost_hessian[i][j]);
+    newton_decrement(gradient, &hessian).filter(|&distance| {
+        distance <= MAX_DISTANCE_TO_MAXIMUM
+            || ensure_well_conditioned_symmetric_matrix(&hessian, k, MatrixKind::Hessian).is_ok()
+    })
 }
 
 /// [`run_solver`]が`problem`に許す目的関数・勾配・Hessian評価の総回数を、外側の
@@ -417,6 +492,14 @@ where
     let cost_hessian = model
         .hessian(&params)
         .map_err(|e| CommonError::internal(e.to_string()))?;
+    let distance_to_maximum = if converged {
+        let gradient = model
+            .gradient(&params)
+            .map_err(|e| CommonError::internal(e.to_string()))?;
+        distance_to_maximum(&gradient, &cost_hessian)
+    } else {
+        None
+    };
     let hessian: Vec<Vec<f64>> = cost_hessian
         .iter()
         .map(|row| row.iter().map(|v| -v).collect())
@@ -428,6 +511,7 @@ where
             hessian,
             converged,
             n_iter,
+            distance_to_maximum,
         },
         model,
     ))
@@ -869,6 +953,94 @@ mod tests {
 
         assert_eq!(small_n_obs.n_iter, large_n_obs.n_iter);
         assert_eq!(small_n_obs.params, large_n_obs.params);
+    }
+
+    /// 緩い`tol`は初期点で停止基準を満たすが、距離が上限を超えるので収束にしない。
+    /// 2次関数`½·Σaᵢ(θᵢ-tᵢ)²`（`a=(2,5)`・`t=(3,-2)`）の原点の距離は`√(2·3² + 5·2²) = √38`。
+    #[test]
+    fn a_loose_stop_far_from_the_maximum_is_not_accepted_with_any_solver() {
+        for solver in [SolverType::Newton, SolverType::Bfgs, SolverType::Lbfgs] {
+            let fit = |tol| {
+                run_solver(
+                    quadratic_problem(),
+                    solver,
+                    vec![0.0, 0.0],
+                    35,
+                    tol,
+                    1,
+                    true,
+                )
+                .unwrap()
+            };
+            let loose = fit(1e3);
+            assert!(loose.converged, "{solver:?}");
+            assert_eq!(loose.n_iter, 0, "{solver:?}");
+            let distance = loose.distance_to_maximum.unwrap();
+            assert!((distance - 38f64.sqrt()).abs() < 1e-12, "{distance}");
+            assert_eq!(
+                loose.require_near_maximum(true, true),
+                Err(MleError::StoppedShortOfMaximum {
+                    n_iter: 0,
+                    distance
+                })
+            );
+            assert_eq!(loose.require_near_maximum(true, false), Ok(false));
+            // それまでの判定が偽なら、距離によらず偽のまま（エラーにしない）。
+            assert_eq!(loose.require_near_maximum(false, true), Ok(false));
+
+            let tight = fit(1e-10);
+            assert!(tight.distance_to_maximum.unwrap() < 1e-8, "{solver:?}");
+            assert_eq!(tight.require_near_maximum(true, true), Ok(true));
+        }
+    }
+
+    #[test]
+    fn newton_decrement_is_the_distance_in_the_metric_of_the_hessian() {
+        let matrix = |v: [[f64; 2]; 2]| Mat::from_fn(2, 2, |i, j| v[i][j]);
+        let identity = matrix([[1.0, 0.0], [0.0, 1.0]]);
+        assert_eq!(newton_decrement(&[3.0, 4.0], &identity), Some(5.0));
+        // 鞍点・平らな点・非有限の勾配では、距離を推定できない。
+        let indefinite = matrix([[1.0, 0.0], [0.0, -1.0]]);
+        assert_eq!(newton_decrement(&[0.0, 0.0], &indefinite), None);
+        let flat = matrix([[0.0, 0.0], [0.0, 0.0]]);
+        assert_eq!(newton_decrement(&[0.0, 0.0], &flat), None);
+        assert_eq!(newton_decrement(&[f64::NAN, 0.0], &identity), None);
+    }
+
+    /// コレスキー分解は通るが数値的に特異なHessian（固有値の比`1e-18`）は、距離が上限内なら
+    /// そのまま返し（共分散の段が特異性を扱う）、超えるなら推定できないとする。
+    #[test]
+    fn a_far_distance_from_a_numerically_singular_hessian_is_not_reported() {
+        let hessian = vec![vec![1e12, 0.0], vec![0.0, 1e-6]];
+        assert_eq!(distance_to_maximum(&[0.0, 0.0], &hessian), Some(0.0));
+        assert_eq!(distance_to_maximum(&[0.0, 1.0], &hessian), None);
+    }
+
+    /// 上限ちょうどは収束、超えれば収束にしない。距離を推定できない点は特異行列のエラー。
+    #[test]
+    fn require_near_maximum_accepts_up_to_the_limit() {
+        let output = |distance_to_maximum| SolverOutput {
+            params: vec![0.0],
+            hessian: vec![vec![-1.0]],
+            converged: true,
+            n_iter: 7,
+            distance_to_maximum,
+        };
+        let at_limit = output(Some(MAX_DISTANCE_TO_MAXIMUM));
+        assert_eq!(at_limit.require_near_maximum(true, true), Ok(true));
+        let distance = MAX_DISTANCE_TO_MAXIMUM * 1.01;
+        assert_eq!(
+            output(Some(distance)).require_near_maximum(true, true),
+            Err(MleError::StoppedShortOfMaximum {
+                n_iter: 7,
+                distance
+            })
+        );
+        assert_eq!(
+            output(None).require_near_maximum(true, true),
+            Err(MleError::SingularHessian)
+        );
+        assert_eq!(output(None).require_near_maximum(true, false), Ok(false));
     }
 
     // `max_iter=0`: 初期逆Hessianが厳密なため、二次関数は`max_iter=1`でも1反復で収束する。

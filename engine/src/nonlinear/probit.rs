@@ -224,6 +224,8 @@ impl ProbitEstimator {
     /// - 設計行列がランク落ち（完全な多重共線性等）: `MleError::SingularDesignMatrix`
     ///   （最適化前の列ピボットQRランクチェックで`solver`によらず検出）
     /// - `raise_on_non_convergence=true`かつ`max_iter`回で未収束: `MleError::NonConvergence`
+    /// - `raise_on_non_convergence=true`で、停止点が最尤解から遠い: `MleError::StoppedShortOfMaximum`
+    ///   （距離を推定できないほどHessianが特異なら`MleError::SingularHessian`）
     /// - 収束点（または`raise_on_non_convergence=false`時の打ち切り点）のHessianが特異:
     ///   `MleError::SingularHessian`（ランク落ちは前段で`SingularDesignMatrix`として弾くため、
     ///   ここに至るのは丸め誤差境界での不定符号Hessian等）

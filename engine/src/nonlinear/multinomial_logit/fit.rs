@@ -106,6 +106,7 @@ pub(super) fn fit_multinomial_logit(
         output.converged,
         raise_on_non_convergence,
     )?;
+    let converged = output.require_near_maximum(converged, raise_on_non_convergence)?;
 
     let params: Vec<f64> = output
         .params

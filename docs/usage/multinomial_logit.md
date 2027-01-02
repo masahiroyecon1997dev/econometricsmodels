@@ -108,7 +108,7 @@ print(result.converged, result.n_iter)  # convergence of the default solver
 
 For `"cluster"` there must be more clusters than slope coefficients, counted over all categories: here 2 columns in `x` times 2 categories other than the base category, so at least 5 clusters.
 
-All three solvers, `"newton"` (the default), `"bfgs"` and `"lbfgs"`, target the same estimate; in the verification scenarios `"bfgs"` and `"lbfgs"` agree with `"newton"` to about `4e-6` in relative terms. With strongly correlated regressors or many coefficients, `"newton"` with the default `tol` can stop slightly short of the maximum; use a smaller `tol` (for example `1e-8`) when you need the estimate as close to the maximum as possible.
+All three solvers, `"newton"` (the default), `"bfgs"` and `"lbfgs"`, target the same estimate; in the verification scenarios `"bfgs"` and `"lbfgs"` agree with `"newton"` to about `4e-6` in relative terms. With strongly correlated regressors or many coefficients, `"newton"` with the default `tol` can leave the estimate slightly off the maximum while still counting as converged; use a smaller `tol` (for example `1e-8`) when you need the estimate as close to the maximum as possible.
 
 ## Separation
 

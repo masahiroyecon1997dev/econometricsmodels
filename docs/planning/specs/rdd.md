@@ -159,7 +159,9 @@ R `rdrobust` 4.1.4・`RDHonest` 1.0.3・Python `rdrobust` 2.1.4を、マニュ�
 
 - `rdrobust`の`cluster`指定時は`cr1`〜`cr3`だけで、`nn`・`hc0`を渡すと`cr1`に置き換わる。
 - Python版は、sharp・fuzzy・各カーネル・`p=2`・各分散・同じ値のあるデータでR版と相対1e-10以内で一致した。
-  `plotnine`・`matplotlib`が依存に入る。性能比較は他の手法と同じ`test`グループに置く。
+- Python版は、依存の追加を性能比較を作るときに行う。依存に`plotnine`・`matplotlib`（`pillow`を含む）が入る。
+  追加するときは、版の照合テスト（`tests/cross_method/test_reference_versions.py`）が名前だけで照合するので、
+  R版と版が違っても通るように直す。また、`pip-audit`が依存の脆弱性で失敗しないことを確かめる。
 
 ## 11. 実装時に確認する項目
 

@@ -102,9 +102,6 @@ test = [
     # パネル、`diff-diff`は反復クロスセクションの照合に使う。
     "differences==0.3.0",
     "diff-diff==4.2.0",
-    # RDDの性能比較の相手（Python版）。GPL-3.0なので比較に使うだけで、配布するwheelには
-    # 入らない。依存としてplotnine・matplotlibも入る。
-    "rdrobust==2.1.4",
 ]
 dev = [
     "maturin==1.16.0",

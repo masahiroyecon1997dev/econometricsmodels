@@ -109,8 +109,8 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
   （`FeEstimator`を保持しない。辞書は個体数に比例する小さなもの）。残るのは内生変数ごとの残差（8nバイト）とスカラー・係数類だけで、第一段階側でも
   `fixed_effects`が使える。`FeEstimator`から`FEResult`を作る変換は`engine_pybind`内の`pub(crate)`関数で、Pythonから見える面は増えない。
 - `fixed_effects`は`α_i = ȳ_i − x̄_i'β̂`（`β̂`は構造の係数、`X`は実際の内生変数）。`fixest`の`fixef`は`mean(y − Xβ̂)`と中心化の差を除いて一致する。
-  基準化はFEと同じ（連結成分ごと）。GMMでは`β̂`がGMMの係数になるだけで同じ復元（`fixed_effects_of`）を呼ぶ。2SLSの推定量は構造式の`y`・`X`の`FeInput`を保持するが、
-  GMMは保持せず、呼び出し時に`structural_fe_input`で`input`から組み立てる（`fixed_effects`は再推定を伴うので追加のコストは小さく、`fit()`後に`n(1+k)`個の複製を持たない）。
+  基準化はFEと同じ（連結成分ごと）。GMMでは`β̂`がGMMの係数になるだけで同じ復元（`fixed_effects_of`）を呼ぶ。どちらの推定量も構造式の`y`・`X`の`FeInput`は保持せず、
+  呼び出し時に`structural_fe_input`で`input`から組み立てる（`fixed_effects`は再推定を伴うので追加のコストは小さく、`fit()`後に`n(1+k)`個の複製を持たない）。
   交互射影が引いた効果（`absorbed`）だけ保持する。
 
 ### 2.7 pickle

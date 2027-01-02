@@ -2,6 +2,7 @@ use crate::shared::design_matrix::{design_matrix_element, new_data_linear_predic
 use crate::shared::error::CommonError;
 use crate::shared::inference;
 use crate::shared::large_df::StudentT;
+use crate::shared::validation::validate_confidence_level;
 
 /// 予測値の標準誤差に足す、新規観測の誤差分散（`docs/spec/ols-spec.md`「区間（`interval`）」）。
 ///
@@ -99,9 +100,7 @@ pub fn predict_intervals(
     debug_assert_eq!(meat.len(), k, "meat must be k x k");
     debug_assert!(meat.iter().all(|row| row.len() == k));
 
-    if !(confidence_level > 0.0 && confidence_level < 1.0) {
-        return Err(CommonError::InvalidConfidenceLevel { confidence_level });
-    }
+    validate_confidence_level(confidence_level)?;
     if !extra_variance.is_valid() {
         return Err(CommonError::internal(
             "extra variance of a new observation must be non-negative and not NaN",

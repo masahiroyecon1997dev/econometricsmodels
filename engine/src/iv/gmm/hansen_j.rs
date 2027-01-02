@@ -4,13 +4,7 @@ use faer::Mat;
 
 use crate::iv::common::{IvError, IvInput};
 use crate::shared::gmm::GmmSolution;
-
-/// [`hansen_j_test`]の戻り値。
-pub(super) struct HansenJTest {
-    pub(super) statistic: f64,
-    pub(super) p_value: f64,
-    pub(super) df: usize,
-}
+use crate::shared::overid_kind::{OverIdKind, OverIdTest};
 
 /// Hansen J過剰識別検定（docs/spec/iv-spec.md 3.5節）。
 /// `J = (Z'ê)'S⁻¹(Z'ê)`（`n`で割らない、`gmm.rs`のモジュールdoc
@@ -27,7 +21,7 @@ pub(super) fn hansen_j_test(
     input: &IvInput,
     solution: &GmmSolution,
     residuals: &Mat<f64>,
-) -> Result<Option<HansenJTest>, IvError> {
+) -> Result<Option<OverIdTest>, IvError> {
     let q = input.k_instruments();
     let k_endog = input.k_endog();
     if q == k_endog {
@@ -35,7 +29,8 @@ pub(super) fn hansen_j_test(
     }
     let df = q - k_endog;
     let test = solution.hansen_j_test(residuals, 1.0, df)?;
-    Ok(Some(HansenJTest {
+    Ok(Some(OverIdTest {
+        kind: OverIdKind::HansenJ,
         statistic: test.statistic,
         p_value: test.p_value,
         df,

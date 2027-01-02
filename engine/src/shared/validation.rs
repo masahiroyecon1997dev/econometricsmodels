@@ -85,6 +85,15 @@ pub fn validate_cluster_count_covers_slopes(g: usize, q: usize) -> Result<(), Co
     Ok(())
 }
 
+/// 信頼水準`confidence_level`が`(0, 1)`の範囲内（NaNは範囲外）であることを検証する。全系統が同じ条件を
+/// 使い、系統のエラー型への包み方は呼び出し側が決める。
+pub(crate) fn validate_confidence_level(confidence_level: f64) -> Result<(), CommonError> {
+    if !(confidence_level > 0.0 && confidence_level < 1.0) {
+        return Err(CommonError::InvalidConfidenceLevel { confidence_level });
+    }
+    Ok(())
+}
+
 /// 設計行列の列数`k`（定数項を含む）が0（`include_intercept=false`かつ説明変数も無い、
 /// 病的な入力）でないことを検証する。
 ///
@@ -175,6 +184,25 @@ pub(crate) fn has_no_variation(values: &[f64]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_confidence_level_must_be_inside_the_open_unit_interval() {
+        for valid in [f64::MIN_POSITIVE, 0.5, 0.95, 1.0 - f64::EPSILON] {
+            assert_eq!(validate_confidence_level(valid), Ok(()));
+        }
+        for invalid in [0.0, 1.0, -0.1, 1.1, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                validate_confidence_level(invalid),
+                Err(CommonError::InvalidConfidenceLevel {
+                    confidence_level: invalid
+                })
+            );
+        }
+        assert!(matches!(
+            validate_confidence_level(f64::NAN),
+            Err(CommonError::InvalidConfidenceLevel { .. })
+        ));
+    }
 
     #[test]
     fn has_no_variation_is_judged_relative_to_the_scale_of_the_values() {

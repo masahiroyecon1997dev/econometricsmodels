@@ -455,7 +455,7 @@ fn fixed_effects_match_the_dummy_coefficients() {
                     }
                     expected.push(map);
                 }
-                match estimator.fixed_effects() {
+                match estimator.fixed_effects().unwrap() {
                     FixedEffects::TwoWay { entity, time } => {
                         for (key, value) in &entity {
                             assert_close(*value, expected[0][key], &format!("entity {key}"));

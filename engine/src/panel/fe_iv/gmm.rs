@@ -70,7 +70,7 @@ use crate::shared::cov_rank::CovRankBound;
 use crate::shared::effective_f::EffectiveF;
 use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::KleibergenPaap;
-use crate::shared::overid_kind::OverIdKind;
+use crate::shared::overid_kind::{OverIdKind, OverIdTest};
 use crate::shared::weak_instruments::CraggDonald;
 
 mod c_statistic;
@@ -121,7 +121,7 @@ pub struct FeGmmEstimator {
     r_squared_between: f64,
     r_squared_overall: f64,
     /// Hansen J過剰識別検定。丁度識別、または内生変数が無いときは`None`。
-    hansen_j: Option<hansen_j::FeHansenJ>,
+    hansen_j: Option<OverIdTest>,
     /// 弱操作変数診断が使う、第一段階のwithin変換済みの行列。内生変数が無ければ`None`。第一段階の
     /// 推定量そのものは持たない（`fit_with_first_stages`が呼び出し側へ渡して手放す）。
     first_stage_within: Option<FirstStageWithin>,
@@ -474,7 +474,7 @@ impl FeGmmEstimator {
     /// 過剰識別検定の種類。GMMは常に`HansenJ`（古典重み・1段階でSargan統計量と値が一致しても式はHansen J）。
     /// `hansen_j_statistic()`が`None`のときだけ`None`。
     pub fn hansen_j_kind(&self) -> Option<OverIdKind> {
-        self.hansen_j.map(|_| OverIdKind::HansenJ)
+        self.hansen_j.map(|test| test.kind)
     }
 
     /// Hansen J検定のp値（`χ²(df)`の上側確率）。丁度識別・内生変数なしは`None`。

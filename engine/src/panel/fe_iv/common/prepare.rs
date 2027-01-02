@@ -13,7 +13,9 @@ use crate::panel::common::{
     ColumnRole, DummyLeverageCache, PanelError, absorbed_parameters, ensure_no_constant_columns,
     ensure_no_singleton_groups, ensure_no_zero_variance_columns, validate_confidence_level,
 };
-use crate::panel::fe::{FeAbsorption, FeEffects, FeInput, WithinColumns, within_transform_columns};
+use crate::panel::fe::{
+    FeAbsorption, FeCovType, FeEffects, FeInput, WithinColumns, within_transform_columns,
+};
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::error_catalog::Stage;
 use crate::shared::goodness_of_fit::is_perfect_fit;
@@ -29,6 +31,29 @@ pub(in crate::panel::fe_iv) fn in_first_stage(err: PanelError, endog_name: &str)
         })
     } else {
         err
+    }
+}
+
+/// 前段を呼ぶ推定の種類。HC2・HC3のレバレッジの次元を射影の前に調べるかと、操作変数の自由度の不足
+/// （`n <= l + neffects`）を第一段階の失敗（`stage=FIRST_STAGE`つき）にするかが決まる。
+#[derive(Debug, Clone, Copy)]
+pub(in crate::panel::fe_iv) enum PrepareFor<'a> {
+    /// FE-2SLS。自由度の不足は第一段階の失敗。
+    TwoSls(&'a FeCovType),
+    /// 固定効果つきGMM。自由度の不足は段階の無いエラー。
+    Gmm(&'a FeCovType),
+    /// C統計量。係数の共分散を作らないので、レバレッジの次元は調べない。
+    CStatistic,
+}
+
+impl PrepareFor<'_> {
+    fn needs_leverage(self) -> bool {
+        match self {
+            Self::TwoSls(cov_type) | Self::Gmm(cov_type) => {
+                matches!(cov_type, FeCovType::Hc2 | FeCovType::Hc3)
+            }
+            Self::CStatistic => false,
+        }
     }
 }
 
@@ -57,27 +82,25 @@ pub(in crate::panel::fe_iv) struct WithinPrepared<'a> {
 
 /// [`WithinPrepared`]を作る（[`check_before_within`]の後に[`transform_and_check`]）。
 ///
-/// `confidence_level`は`Some`のとき、`absorption`の検証の前に`(0, 1)`かを調べる（推論をしない
-/// 推定量は`None`）。`first_stage`は、操作変数の自由度の不足（`n <= l + neffects`）を第一段階の
-/// 失敗（`stage=FIRST_STAGE`つき）として返すか（FE-2SLS）、段階の無いエラーとして返すか（GMM）。
-///
 /// # Errors
 /// `two_sls.rs`の`FeTwoSlsEstimator::fit`のdocのうち、第一段階・構造式の推定より前の検査と同じ。
 pub(in crate::panel::fe_iv) fn prepare_within<'a>(
     input: &'a FeIvInput,
     effects: FeEffects,
     absorption: &FeAbsorption,
-    confidence_level: Option<f64>,
-    leverage_needed: bool,
-    first_stage: bool,
+    confidence_level: f64,
+    purpose: PrepareFor<'_>,
 ) -> Result<WithinPrepared<'a>, PanelError> {
-    let levels = check_before_within(input, effects, absorption, confidence_level)?;
-    transform_and_check(input, levels, absorption, leverage_needed, first_stage)
+    let levels = check_before_within(input, effects, absorption, Some(confidence_level))?;
+    transform_and_check(input, levels, absorption, purpose)
 }
 
 /// 重いwithin変換より前にできる検査（設定値・操作変数の数・singleton・生の定数列）を行い、吸収する
 /// 次元（`effects`の順）を返す。`prepare_within`の前半。C統計量の`target`の検査のように、変換より前で
 /// 軽い検査を挟みたい呼び出し側が、後半の[`transform_and_check`]との間で行う。
+///
+/// `confidence_level`は`Some`のとき、`absorption`の検証の前に`(0, 1)`かを調べる（推論をしないC統計量は
+/// `None`）。
 ///
 /// # Errors
 /// [`prepare_within`]のエラーのうち、変換より前のもの。
@@ -140,8 +163,7 @@ pub(in crate::panel::fe_iv) fn transform_and_check<'a>(
     input: &'a FeIvInput,
     levels: Vec<&'a GroupCodes>,
     absorption: &FeAbsorption,
-    leverage_needed: bool,
-    first_stage: bool,
+    purpose: PrepareFor<'_>,
 ) -> Result<WithinPrepared<'a>, PanelError> {
     let n = input.nobs();
     let (k_exog, k_endog, k_instruments) = (input.k_exog(), input.k_endog(), input.k_instruments());
@@ -159,7 +181,7 @@ pub(in crate::panel::fe_iv) fn transform_and_check<'a>(
         absorbed,
         noise,
         ..
-    } = within_transform_columns(&levels, &columns, absorption, leverage_needed)?;
+    } = within_transform_columns(&levels, &columns, absorption, purpose.needs_leverage())?;
     let (exog_range, endog_range, instrument_range) = (
         1..1 + k_exog,
         1 + k_exog..1 + k,
@@ -184,7 +206,7 @@ pub(in crate::panel::fe_iv) fn transform_and_check<'a>(
             n_groups,
             k: l,
         };
-        return Err(if first_stage {
+        return Err(if matches!(purpose, PrepareFor::TwoSls(_)) {
             let first_name = input.x_endog_names().first().map_or("", String::as_str);
             in_first_stage(err, first_name)
         } else {
@@ -247,10 +269,9 @@ pub(in crate::panel::fe_iv) fn structural_fe_input(
     param_names: &[String],
 ) -> Result<FeInput, PanelError> {
     let structural_x: Vec<Vec<f64>> = input
-        .x_exog()
-        .iter()
-        .chain(input.x_endog())
-        .cloned()
+        .structural_columns()
+        .into_iter()
+        .map(<[f64]>::to_vec)
         .collect();
     Ok(FeInput::from_effect_groups_owned(
         input.y().to_vec(),

@@ -6,8 +6,9 @@ use super::KClassEstimator;
 use super::kappa::liml_kappa;
 use super::solve::{KClassSolution, solve_k_class};
 use crate::iv::common::{
-    IvError, IvInput, KClassSpec, SecondStageData, hcat, residuals_on_original_scale,
-    second_stage_data, structural_total_sum_of_squares, validate_iv_fit_inputs, wu_hausman_test,
+    IvError, IvInput, KClassSpec, SecondStageData, hcat, overall_slope_test,
+    residuals_on_original_scale, second_stage_data, structural_total_sum_of_squares,
+    validate_iv_fit_inputs, wu_hausman_test,
 };
 use crate::iv::two_sls::{CovStage, covariance_stage, overid_test};
 use crate::linear::common::LeastSquaresError;
@@ -124,19 +125,16 @@ pub(super) fn fit_k_class(
     let df_model = k - k_constant;
     // `b̃ = Rβ̂`と`R V R' = cov_coordinates`。`R⁻¹`が上三角なので、末尾の傾きの検定は直交座標の
     // 末尾ブロックだけで決まる。
-    let (wald_statistic, wald_p_value) = if df_model == 0 {
-        (None, None)
-    } else {
-        let (statistic, p_value) = wald_f_test(
+    let (wald_statistic, wald_p_value) = overall_slope_test(df_model, || {
+        wald_f_test(
             &coordinates,
             &cov_coordinates,
             k_constant,
             df_model,
             df_inference,
         )
-        .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))?;
-        (Some(statistic), Some(p_value))
-    };
+        .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))
+    })?;
     drop(design);
 
     let t_dist =

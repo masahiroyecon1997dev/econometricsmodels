@@ -132,7 +132,7 @@ fn one_way_fixed_effects_are_the_entity_means_of_the_structural_residual_without
             let estimator = one_way_fit();
             let input = one_way_input();
             let (b1, b2) = (*estimator.params().get(0, 0), *estimator.params().get(1, 0));
-            let FixedEffects::OneWay(effects) = estimator.fixed_effects() else {
+            let FixedEffects::OneWay(effects) = estimator.fixed_effects().unwrap() else {
                 panic!("a 1-way fit gives one-way effects");
             };
             assert_eq!(effects.len(), 10);

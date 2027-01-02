@@ -15,12 +15,13 @@ mod weak_instruments;
 mod wu_hausman;
 
 pub(in crate::panel::fe_iv) use first_stage::{
-    FirstStageArgs, FirstStageWithin, FirstStages, effect_names, pick_absorbed, run_first_stages,
+    FirstStageArgs, FirstStageSummary, FirstStageWithin, FirstStages, effect_names, pick_absorbed,
+    run_first_stages,
 };
 pub use input::{FeIvInput, RoleColumns};
 pub(in crate::panel::fe_iv) use prepare::{
-    WithinPrepared, check_before_within, mat_from_columns, prepare_within, structural_fe_input,
-    structural_fit_is_perfect, transform_and_check,
+    PrepareFor, WithinPrepared, check_before_within, mat_from_columns, prepare_within,
+    structural_fe_input, structural_fit_is_perfect, transform_and_check,
 };
 pub(in crate::panel::fe_iv) use weak_instruments::WeakInstrumentView;
 pub(in crate::panel::fe_iv) use wu_hausman::{

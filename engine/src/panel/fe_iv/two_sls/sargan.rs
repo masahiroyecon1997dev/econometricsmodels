@@ -2,10 +2,9 @@
 
 use faer::Mat;
 
-use super::overid::FeOverIdTest;
 use crate::shared::error::CommonError;
 use crate::shared::instrumental_variables::sargan_test;
-use crate::shared::overid_kind::OverIdKind;
+use crate::shared::overid_kind::{OverIdKind, OverIdTest};
 
 /// within変換後のデータのSargan過剰識別検定。構造残差`e`を、変換後の全操作変数
 /// `Z̃ = [x̃_exog, z̃]`に回帰した`e'Z̃(Z̃'Z̃)⁻¹Z̃'e / σ̂²`を`χ²(df)`と比べる。
@@ -36,11 +35,11 @@ pub(super) fn fe_sargan_test(
     ssr: f64,
     n_absorbed: usize,
     df: usize,
-) -> Result<FeOverIdTest, CommonError> {
+) -> Result<OverIdTest, CommonError> {
     debug_assert!(z_tilde.nrows() > n_absorbed);
     let sigma2 = ssr / (z_tilde.nrows() - n_absorbed) as f64;
     let test = sargan_test(z_tilde.clone(), residuals, sigma2, df)?;
-    Ok(FeOverIdTest {
+    Ok(OverIdTest {
         kind: OverIdKind::Sargan,
         statistic: test.statistic,
         p_value: test.p_value,

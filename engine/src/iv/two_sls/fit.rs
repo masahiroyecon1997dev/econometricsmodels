@@ -6,8 +6,8 @@ use super::TwoSlsEstimator;
 use super::cov::{CovStage, covariance_stage};
 use super::overid::overid_test;
 use crate::iv::common::{
-    IvError, IvInput, SecondStageData, hcat, residuals_on_original_scale, second_stage_data,
-    structural_total_sum_of_squares, validate_iv_fit_inputs, wu_hausman_test,
+    IvError, IvInput, SecondStageData, hcat, overall_slope_test, residuals_on_original_scale,
+    second_stage_data, structural_total_sum_of_squares, validate_iv_fit_inputs, wu_hausman_test,
 };
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::CovType;
@@ -113,16 +113,10 @@ pub(super) fn fit_two_sls(
     // `Q`を手放す前に試す（成功する推定はレバレッジを求めない）。
     let k_constant = usize::from(input.has_intercept());
     let df_model = k - k_constant;
-    let (wald_statistic, wald_p_value) = if df_model == 0 {
-        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため`None`
-        // （バインディングは`x_endog`の空を拒否するので、Pythonからは届かない）。
-        (None, None)
-    } else {
-        let (statistic, p_value) =
-            wald_f_test(&coordinates, &meat, k_constant, df_model, df_inference)
-                .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))?;
-        (Some(statistic), Some(p_value))
-    };
+    let (wald_statistic, wald_p_value) = overall_slope_test(df_model, || {
+        wald_f_test(&coordinates, &meat, k_constant, df_model, df_inference)
+            .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))
+    })?;
     drop(design);
     let t_dist =
         StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;

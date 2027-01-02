@@ -158,25 +158,23 @@ pub(crate) fn gmm_initial_step(
 /// 2回目の推定まで、反復は収束するか`max_iter`回に達するまで回す（`gmm.rs`のモジュールdoc
 /// 「`GmmType`と点推定への影響」「収束条件」参照）。`s_used`はHansen J検定に使う重み行列で、
 /// ループが1度も回らない場合は常に`classical_s`（σ̂²₀・Z'Z）を使う。
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn gmm_iterate(
     gmm_type: &GmmType,
-    weight_type: Option<&WeightType>,
     weight_cluster_codes: Option<&GroupCodes>,
     z: &Mat<f64>,
     x: &Mat<f64>,
     y: &Mat<f64>,
-    ztz: &Mat<f64>,
-    solution0: GmmSolution,
-    beta0: Mat<f64>,
-    residuals0: Mat<f64>,
-    classical_s: Mat<f64>,
+    initial: GmmInitialStep,
 ) -> Result<GmmIteration, CommonError> {
     let n = z.nrows();
-    let mut solution = solution0;
-    let mut beta = beta0;
-    let mut residuals = residuals0;
-    let mut s_used = classical_s;
+    let GmmInitialStep {
+        ztz,
+        mut solution,
+        mut beta,
+        mut residuals,
+        classical_s: mut s_used,
+    } = initial;
+    let weight_type = gmm_type.weight_type();
     let mut n_iter: i64 = 1;
     // `Iterated`以外は収束判定自体を行わないため常にtrue。`Iterated`は
     // ループ内で実際に収束条件を満たした場合のみtrueに更新する（`max_iter>=3`のため
@@ -217,7 +215,7 @@ pub(crate) fn gmm_iterate(
                 z,
                 x,
                 y,
-                ztz,
+                &ztz,
                 &residuals,
             )?;
             let beta_next = solution_next.beta().clone();
@@ -248,7 +246,7 @@ pub(crate) fn gmm_iterate(
                 z,
                 x,
                 y,
-                ztz,
+                ztz: &ztz,
             };
             let two_step = GmmIteration {
                 beta,

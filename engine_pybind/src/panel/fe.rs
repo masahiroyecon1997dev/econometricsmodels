@@ -128,11 +128,11 @@ pub struct FEOptions {
     /// of unique time periods). It may be given as an `int` or a `float` and is stored as a
     /// `float`. "bartlett" and "parzen" take a whole number only (2 and 2.0 are accepted, 2.5
     /// raises `ValidationError`); "qs" takes any value in the range. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))`,
-    /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
-    /// off the lags, and 0 uses lag 0 only. A "qs" bandwidth must be below `1.2 * t / q` (`q` slope
-    /// coefficients), or `fit()` raises `ValidationError`; this can reject the default when `t`
-    /// is small. Specifying it with any other `cov_type` raises `ValidationError`.
+    /// automatically via `floor(4*(t/100)^(2/9))`, whatever `dk_kernel` is. For
+    /// `dk_kernel="qs"` it scales the weights instead of cutting off the lags, and 0 uses lag 0
+    /// only. A "qs" bandwidth must be below `1.2 * t / q` (`q` slope coefficients), or `fit()`
+    /// raises `ValidationError`; this can reject the default when `t` is small. Specifying it
+    /// with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub dk_bandwidth: Option<f64>,
 
@@ -144,21 +144,19 @@ pub struct FEOptions {
     #[pyo3(get)]
     pub dk_kernel: Option<String>,
 
-    /// Convergence tolerance of the alternating projections that remove the fixed
-    /// effects of a two-way model on an **unbalanced** panel, or of a model with three or
-    /// more effects (a balanced two-way panel and a one-way model are computed in closed
-    /// form, so they ignore it). A pass stops
-    /// when the largest group mean it subtracts is at most `tol` times the size of the
-    /// column, so the tolerance is relative to the within-group variation. Must be a
-    /// positive finite number. Defaults to 1e-12. A loose `tol` also coarsens the
-    /// detection of regressors that are collinear with the fixed effects.
+    /// Convergence tolerance of the alternating projections that remove the fixed effects of a
+    /// two-way model on an **unbalanced** panel, or of a model with three or more effects (a
+    /// balanced two-way panel and a one-way model are computed in closed form, so they ignore
+    /// it). A pass stops when the largest group mean it subtracts is at most `tol` times the
+    /// size of the column, so the tolerance is relative to the within-group variation. Must be
+    /// a positive finite number. Defaults to 1e-12. A loose `tol` also coarsens the detection
+    /// of regressors that are collinear with the fixed effects.
     #[pyo3(get)]
     pub tol: f64,
 
-    /// Maximum number of passes of the alternating projections (see `tol`), from 1 to
-    /// 10,000. Defaults to `10000`. A panel whose groups are only thinly connected needs
-    /// many passes; if the limit is reached, `ComputationError` is
-    /// raised.
+    /// Maximum number of passes of the alternating projections (see `tol`), from 1 to 10,000.
+    /// Defaults to `10000`. A panel whose groups are only thinly connected needs many passes;
+    /// if the limit is reached, `ComputationError` is raised.
     #[pyo3(get)]
     pub max_iter: i64,
 }

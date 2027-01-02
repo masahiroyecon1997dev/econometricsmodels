@@ -7,6 +7,7 @@
 //! - `first_stage.rs`: 第一段階・弱操作変数診断・Wu-Hausman（FE-2SLSと共有する計算。同じデータ・`cov_type`ならFE-2SLSと一致）
 //! - `fixed_effects.rs`: 固定効果自体の復元（`fixed_effects()`。正規方程式の残差、FE-2SLSへの還元）
 //! - `hansen_j.rs`: Hansen J過剰識別検定（FE-2SLSのSarganへの還元、ダミー変数を明示したGMM、手計算、`None`の条件）
+//! - `proptests.rs`: 固定効果・行の順序・`y`の尺度についての不変性、古典的な重みとFE-2SLSの一致
 //! - `reference.rs`: FE-2SLSへの還元、ダミー変数を明示したGMM（FWL）、クラスター重みの手計算との照合
 //! - `validation.rs`: 入力検証・エラー返却・検証順序・クラスター数の境界
 //! - `windmeijer.rs`: Windmeijer補正（丸識別・推論だけが変わる・平均を引いた`iv::gmm`との照合・適用できる組み合わせ）
@@ -25,6 +26,7 @@ mod cue;
 mod first_stage;
 mod fixed_effects;
 mod hansen_j;
+mod proptests;
 mod reference;
 mod validation;
 mod windmeijer;

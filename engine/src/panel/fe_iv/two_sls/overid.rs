@@ -17,16 +17,7 @@ use crate::panel::fe_iv::gmm::FeWeightType;
 use crate::shared::error::CommonError;
 use crate::shared::gmm_overid::{ReweightedHansenJ, reweighted_hansen_j};
 use crate::shared::gmm_weight::WeightType;
-use crate::shared::overid_kind::OverIdKind;
-
-/// 過剰識別検定の統計量。`df`はχ²分布の自由度。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct FeOverIdTest {
-    pub(super) kind: OverIdKind,
-    pub(super) statistic: f64,
-    pub(super) p_value: f64,
-    pub(super) df: usize,
-}
+use crate::shared::overid_kind::{OverIdKind, OverIdTest};
 
 /// [`fe_overid_test`]の入力。
 pub(super) struct FeOverIdInput<'a> {
@@ -54,9 +45,7 @@ pub(super) struct FeOverIdInput<'a> {
 ///
 /// # Errors
 /// 上の`None`にする条件以外の失敗（到達不能な内部の不整合）。
-pub(super) fn fe_overid_test(
-    input: &FeOverIdInput<'_>,
-) -> Result<Option<FeOverIdTest>, PanelError> {
+pub(super) fn fe_overid_test(input: &FeOverIdInput<'_>) -> Result<Option<OverIdTest>, PanelError> {
     let FeOverIdInput {
         cov_type,
         first_stage,
@@ -121,7 +110,7 @@ pub(super) fn fe_overid_test(
             df,
         },
     )?;
-    Ok(test.map(|test| FeOverIdTest {
+    Ok(test.map(|test| OverIdTest {
         kind: OverIdKind::HansenJ,
         statistic: test.statistic,
         p_value: test.p_value,

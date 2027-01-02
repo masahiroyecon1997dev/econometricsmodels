@@ -1,4 +1,4 @@
-//! 過剰識別検定の種類（`overid_statistic`がどの検定の値か）。
+//! 過剰識別検定の種類（`overid_statistic`がどの検定の値か）と、検定の結果。IV・FEIVの2SLSとGMMが共有する。
 //!
 //! 種類は推定量・`cov_type`・重みで決まり、統計量を計算する分岐（`Classical`はSargan、それ以外は
 //! Hansen J）と同じ場所で決める。GMMは古典重みや1段階で値がSarganと一致しても、式はHansen Jなので
@@ -21,6 +21,15 @@ impl OverIdKind {
             Self::HansenJ => "hansen_j",
         }
     }
+}
+
+/// 過剰識別検定の結果。`df`はχ²分布の自由度。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct OverIdTest {
+    pub(crate) kind: OverIdKind,
+    pub(crate) statistic: f64,
+    pub(crate) p_value: f64,
+    pub(crate) df: usize,
 }
 
 #[cfg(test)]

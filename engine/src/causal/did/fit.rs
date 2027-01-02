@@ -12,14 +12,11 @@ use crate::shared::group_codes::GroupCodes;
 use crate::shared::inference::critical_value;
 use crate::shared::normal::StandardNormal;
 use crate::shared::parallelism::ensure_serial;
-use crate::shared::validation::validate_cluster_groups;
+use crate::shared::validation::{validate_cluster_groups, validate_confidence_level};
 
 /// [`DidEstimator::check_confidence_level`]の本体。
 pub(super) fn check_confidence_level(confidence_level: f64) -> Result<(), CausalError> {
-    if !(confidence_level > 0.0 && confidence_level < 1.0) {
-        return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
-    }
-    Ok(())
+    Ok(validate_confidence_level(confidence_level)?)
 }
 
 /// [`DidEstimator::fit`]の本体。

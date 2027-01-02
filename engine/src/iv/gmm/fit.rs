@@ -8,12 +8,12 @@ use super::hansen_j::hansen_j_test;
 use super::sandwich::{GmmCovariance, sandwich_covariance};
 use super::windmeijer::{check_applicable, windmeijer_covariance};
 use crate::iv::common::{
-    IvError, IvInput, compute_first_stage_with, hcat, mat_column_to_vec, validate_iv_fit_inputs,
-    wu_hausman_test,
+    IvError, IvInput, compute_first_stage_with, hcat, mat_column_to_vec, overall_slope_test,
+    validate_iv_fit_inputs, wu_hausman_test,
 };
 use crate::linear::ols::CovType;
 use crate::shared::error::CommonError;
-use crate::shared::gmm_iteration::{GmmInitialStep, GmmIteration, gmm_initial_step, gmm_iterate};
+use crate::shared::gmm_iteration::{GmmIteration, gmm_initial_step, gmm_iterate};
 use crate::shared::gmm_weight::validate_weight_type;
 use crate::shared::goodness_of_fit::{is_perfect_fit, total_sum_of_squares};
 use crate::shared::inference::{InferenceTable, inference_table};
@@ -84,24 +84,18 @@ pub(super) fn fit_gmm(
     // weight_type=ClassicalのHansen J検定専用の重み行列`σ̂²₀・Z'Z`（`gmm.rs`のモジュールdoc
     // 「Hansen J過剰識別検定」参照。`σ̂²`によるスケーリングは点推定には不要だがHansen Jには必須。
     // `OneStep`ではstep-0残差＝最終残差のため、この一箇所の計算で両方のケースをカバーできる）。
-    let GmmInitialStep {
-        ztz,
-        solution: solution0,
-        beta: beta0,
-        residuals: residuals0,
-        classical_s,
-    } = gmm_initial_step(&z, &x, y)?;
+    let initial = gmm_initial_step(&z, &x, y)?;
 
     // 初期推定の残差が丸め誤差の範囲で0なら完全フィット。重み行列`S`が0になって後段の逆行列が
     // 特異になる前に、原因が分かるエラーで止める（`TwoSlsEstimator::fit`と同じ判定）。
     let sst = total_sum_of_squares(&mat_column_to_vec(y, 0), None, input.has_intercept());
-    let ssr0: f64 = (0..n).map(|i| (*residuals0.get(i, 0)).powi(2)).sum();
+    let ssr0: f64 = (0..n).map(|i| (*initial.residuals.get(i, 0)).powi(2)).sum();
     if is_perfect_fit(ssr0, sst, k) {
         return Err(CommonError::PerfectFit.into());
     }
 
-    // Windmeijer補正は`S`を作った1段階目の残差`ê₁`を使う（`gmm_iterate`は`residuals0`を手放す）。
-    let first_residuals = windmeijer.then(|| residuals0.clone());
+    // Windmeijer補正は`S`を作った1段階目の残差`ê₁`を使う（`gmm_iterate`は初期推定の残差を手放す）。
+    let first_residuals = windmeijer.then(|| initial.residuals.clone());
 
     // 方式（`gmm_type`）に応じた回数の再推定（詳細は`gmm_iterate`のdocコメント）。
     let GmmIteration {
@@ -112,19 +106,7 @@ pub(super) fn fit_gmm(
         n_iter,
         converged,
         hac_used,
-    } = gmm_iterate(
-        &gmm_type,
-        weight_type,
-        weight_cluster_codes,
-        &z,
-        &x,
-        y,
-        &ztz,
-        solution0,
-        beta0,
-        residuals0,
-        classical_s,
-    )?;
+    } = gmm_iterate(&gmm_type, weight_cluster_codes, &z, &x, y, initial)?;
 
     if !converged && raise_on_non_convergence {
         return Err(CommonError::GmmNonConvergence {
@@ -189,15 +171,9 @@ pub(super) fn fit_gmm(
     let r_squared = 1.0 - ssr / sst;
     let adj_r_squared = 1.0 - ((n - k_constant) as f64 / df_resid as f64) * (1.0 - r_squared);
 
-    let (wald_statistic, wald_p_value) = if df_model == 0 {
-        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため`None`
-        // （バインディングは`x_endog`の空を拒否するので、Pythonからは届かない）。
-        (None, None)
-    } else {
-        let (statistic, p_value) =
-            wald_chi2_test(&wald.coordinates, &wald.meat, k_constant, df_model)?;
-        (Some(statistic), Some(p_value))
-    };
+    let (wald_statistic, wald_p_value) = overall_slope_test(df_model, || {
+        wald_chi2_test(&wald.coordinates, &wald.meat, k_constant, df_model)
+    })?;
 
     // Wu-Hausman内生性検定（`common/wu_hausman.rs`。2SLSと共有）。補助回帰は第一段階の残差を足した最小二乗で、
     // 点推定・重み・共分散を使わないので、構造式のエラーを先に返してから回す。点推定に使った行列と重みは

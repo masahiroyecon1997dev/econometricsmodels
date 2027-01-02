@@ -6,6 +6,7 @@ use super::input::{FeIvInput, RoleColumns};
 use crate::shared::group_codes::GroupCodes;
 
 pub(super) mod data;
+pub(in crate::panel::fe_iv) mod proptest_case;
 
 pub(in crate::panel::fe_iv) const N_ENTITIES: usize = 10;
 pub(in crate::panel::fe_iv) const N_PERIODS: usize = 4;

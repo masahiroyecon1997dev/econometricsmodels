@@ -19,7 +19,7 @@ use crate::shared::goodness_of_fit::{
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::least_squares::residual_sum_of_squares;
 use crate::shared::orthonormal::{OrthonormalDesign, WaldCoordinates};
-use crate::shared::validation::validate_has_regressors;
+use crate::shared::validation::{validate_confidence_level, validate_has_regressors};
 use crate::shared::wald::{name_unit_leverage_cause, wald_f_test};
 
 /// QR分解より前に、入力だけから判定できる検査を行う（信頼水準・回帰変数の有無・観測数・クラスター数・
@@ -42,9 +42,7 @@ pub(super) fn preflight(
     crate::shared::parallelism::ensure_serial();
 
     // 設定値（`confidence_level`）の検査は、データの大きさに依る検査（回帰変数の有無・観測数）より先に行う。
-    if !(confidence_level > 0.0 && confidence_level < 1.0) {
-        return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
-    }
+    validate_confidence_level(confidence_level)?;
 
     validate_has_regressors(input.nobs(), input.k())?;
 

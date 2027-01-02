@@ -629,25 +629,10 @@ mod tests {
         y: &Mat<f64>,
         max_iter: i64,
     ) -> (GmmIteration, GmmIteration) {
-        let step = gmm_initial_step(z, x, y).unwrap();
         let go = |gmm_type: &GmmType| {
             let step = gmm_initial_step(z, x, y).unwrap();
-            gmm_iterate(
-                gmm_type,
-                Some(weight),
-                cluster,
-                z,
-                x,
-                y,
-                &step.ztz,
-                step.solution,
-                step.beta,
-                step.residuals,
-                step.classical_s,
-            )
-            .unwrap()
+            gmm_iterate(gmm_type, cluster, z, x, y, step).unwrap()
         };
-        drop(step);
         let two = go(&GmmType::TwoStep {
             weight: weight.clone(),
         });
@@ -739,24 +724,12 @@ mod tests {
         let tol = 5e-3;
         let run_with = |max_iter: i64| {
             let step = gmm_initial_step(&z, &x, &y).unwrap();
-            gmm_iterate(
-                &GmmType::Cue {
-                    weight: WeightType::Robust,
-                    max_iter,
-                    tol,
-                },
-                Some(&WeightType::Robust),
-                None,
-                &z,
-                &x,
-                &y,
-                &step.ztz,
-                step.solution,
-                step.beta,
-                step.residuals,
-                step.classical_s,
-            )
-            .unwrap()
+            let gmm_type = GmmType::Cue {
+                weight: WeightType::Robust,
+                max_iter,
+                tol,
+            };
+            gmm_iterate(&gmm_type, None, &z, &x, &y, step).unwrap()
         };
         let limited = run_with(3);
         assert_eq!(limited.n_iter, 3);

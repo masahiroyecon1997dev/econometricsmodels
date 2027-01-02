@@ -23,8 +23,8 @@ use super::FeWeightType;
 use crate::panel::common::PanelError;
 use crate::panel::fe::{FeAbsorption, FeEffects};
 use crate::panel::fe_iv::common::{
-    FeIvInput, WithinPrepared, check_before_within, mat_from_columns, structural_fit_is_perfect,
-    transform_and_check,
+    FeIvInput, PrepareFor, WithinPrepared, check_before_within, mat_from_columns,
+    structural_fit_is_perfect, transform_and_check,
 };
 use crate::shared::gmm_c_statistic::{
     CStatistic, CStatisticMatrices, CStatisticSettings, CStatisticTarget, CueSettings,
@@ -70,7 +70,7 @@ pub fn fe_gmm_c_statistic(
     } = {
         let levels = check_before_within(input, effects, absorption, None)?;
         validate_c_statistic_target(target, input.k_endog(), input.k_instruments())?;
-        transform_and_check(input, levels, absorption, false, false)?
+        transform_and_check(input, levels, absorption, PrepareFor::CStatistic)?
     };
 
     let column = |range: &std::ops::Range<usize>| -> Mat<f64> {

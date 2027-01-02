@@ -176,6 +176,24 @@ impl FeIvInput {
     pub fn k(&self) -> usize {
         self.k_exog() + self.k_endog()
     }
+
+    /// 構造方程式の列`X = [x_exog, x_endog]`（変換前）の借用。
+    pub(in crate::panel::fe_iv) fn structural_columns(&self) -> Vec<&[f64]> {
+        self.x_exog
+            .iter()
+            .chain(&self.x_endog)
+            .map(Vec::as_slice)
+            .collect()
+    }
+
+    /// 構造方程式の係数名（`x_exog`、`x_endog`の順）。
+    pub(in crate::panel::fe_iv) fn structural_param_names(&self) -> Vec<String> {
+        self.x_exog_names
+            .iter()
+            .chain(&self.x_endog_names)
+            .cloned()
+            .collect()
+    }
 }
 
 #[cfg(test)]

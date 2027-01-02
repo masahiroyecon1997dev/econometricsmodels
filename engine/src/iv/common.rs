@@ -39,7 +39,7 @@ pub(crate) use input::{
 };
 pub use k_class_spec::KClassSpec;
 pub(crate) use second_stage::{
-    SecondStageData, residuals_on_original_scale, second_stage_data,
+    SecondStageData, overall_slope_test, residuals_on_original_scale, second_stage_data,
     structural_total_sum_of_squares,
 };
 pub use validation::validate_iv_fit_inputs;

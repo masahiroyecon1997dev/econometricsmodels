@@ -763,3 +763,68 @@ fn a_first_stage_collinearity_is_reported_before_the_weight_matrix() {
     ));
     assert_eq!(err.report().code(), ErrorCode::DesignMatrixSingular);
 }
+
+/// 組合せが欠ける2-wayで、水準数の少ない方の効果が3001水準（HC2・HC3の密な行列の上限3000を超える）の
+/// 入力。時点は個体の番号の置換なので、singletonは無い。
+fn oversized_two_way_input() -> FeIvInput {
+    const LEVELS: usize = 3001;
+    let (mut entities, mut times) = (Vec::new(), Vec::new());
+    for step in [1, 7, 13] {
+        for i in 0..LEVELS {
+            entities.push(format!("e{i}"));
+            times.push(format!("t{}", (i * step) % LEVELS));
+        }
+    }
+    let n = entities.len();
+    let column = |rate: f64| -> Vec<f64> { (0..n).map(|r| (r as f64 * rate).sin()).collect() };
+    let (x_exog, x_endog, instruments) = (vec![column(0.7)], vec![column(1.3)], vec![column(2.9)]);
+    FeIvInput::from_group_codes(
+        &column(0.4),
+        "y".to_string(),
+        RoleColumns {
+            names: vec!["x".to_string()],
+            columns: &x_exog,
+        },
+        RoleColumns {
+            names: vec!["d".to_string()],
+            columns: &x_endog,
+        },
+        RoleColumns {
+            names: vec!["z".to_string()],
+            columns: &instruments,
+        },
+        vec![
+            GroupCodes::from_labels(&entities),
+            GroupCodes::from_labels(&times),
+        ],
+    )
+    .unwrap()
+}
+
+/// HC2・HC3の次元の上限は、重い射影より先に調べる（FE・FE-2SLSと同じ）。射影を1回で打ち切っても、
+/// 収束の失敗ではなく次元の上限が報告される。
+#[test]
+fn the_leverage_dimension_is_checked_before_the_projection() {
+    let absorption = FeAbsorption {
+        max_iter: 1,
+        ..FeAbsorption::default()
+    };
+    for cov_type in [FeCovType::Hc2, FeCovType::Hc3] {
+        let err = error_of(FeGmmEstimator::fit_with_absorption(
+            oversized_two_way_input(),
+            FeEffects::TwoWay,
+            two_step(FeWeightType::Classical),
+            true,
+            cov_type,
+            0.95,
+            &absorption,
+        ));
+        assert_eq!(
+            err,
+            PanelError::LeverageDimensionTooLarge {
+                n_levels: 3001,
+                max_levels: 3000
+            }
+        );
+    }
+}

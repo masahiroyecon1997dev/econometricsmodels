@@ -10,7 +10,7 @@
   （statsmodels の`HC1`は補正の無い`HC0`と同じ値で、`opg`は無いので、`hc1`・`opg`は R が
   主リファレンス）。
 - `build_polr_fixtures`: クロスチェック R `MASS::polr` + `sandwich`（`hc1`・`opg`は主リファレンス）。
-  `polr`の設定（Hessianの差分幅・再fit・`ginv`の代わりの`solve`）と理由は
+  `polr`の設定（Hessianの差分幅・再fit・説明変数の中心化）と理由は
   `benchmark/nonlinear/references/run_polr_crosscheck.R`の冒頭。
 
 ケース（両者で同じ木）:
@@ -116,8 +116,9 @@ _STATSMODELS_NOTE = (
 
 _POLR_NOTE = (
     "polrのHessianはoptim(hessian=TRUE)がlog増分のパラメータでpolrの解析勾配を"
-    "差分したもの（ndepsを1e-5に締めた）。共分散はvcov.polrと同じヤコビアンで、"
-    "ginvの代わりにsolveを使った（large_meansでginvが小さな特異値を落とすため）。"
+    "差分したもの（ndepsを1e-5に締めた）。説明変数は平均を引いてからpolrに渡し、"
+    "共分散はvcov(polr)をそのまま使って、閾値にx̄'βを足す線形写像で元の尺度に戻した"
+    "（平均の大きい列をそのまま渡すと、vcov.polrのginvが小さな特異値を落とすため）。"
     "polrの最適化はBFGS固定で、startに前回の推定値を渡す再fitを繰り返しても点推定は"
     "1e-7〜1e-6程度までしか締まらない（refit_count・refit_max_rel_changeに記録）。"
     "hc0・hc1はsandwich(bread.=n·classical, meat.=meat(adjust=FALSE/TRUE))、opgは"

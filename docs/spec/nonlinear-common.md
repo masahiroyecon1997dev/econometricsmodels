@@ -759,22 +759,22 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 - **statsmodelsの閾値は位置で対応づける**（直接の`τ`へ戻し、共分散はデルタ法で変換する）。SEの許容誤差が
   点推定より緩いのは、statsmodels・`polr`のHessianが数値微分のため。statsmodelsの収束フラグは、締めた`tol`では
   値が安定していても偽になるので照合しない。
-- **R側の設定**（`run_polr_crosscheck.R`）: `ndeps=1e-5`・`reltol=1e-15`・再fit。共分散は`ginv`ではなく`solve`を
-  使う（`ginv`は悪条件なHessianの小さい特異値を落とし、平均の大きい列のSEが壊れる）。
+- **R側の設定**（`run_polr_crosscheck.R`）: `ndeps=1e-5`・`reltol=1e-15`・再fit。説明変数を中心化して`polr`に
+  渡し、共分散は`vcov()`をそのまま使って、推定値と共分散を閾値に`x̄'β`を足す線形写像で戻す（`vcov.polr`の`ginv`は
+  悪条件なHessianの小さい特異値を落とし、平均の大きい列を中心化せずに渡すとSEが壊れる）。
 - **限界効果はstatsmodelsに無いので、Rの葉だけと比べる**。主リファレンスはR`marginaleffects`（全`at`・全
   `cov_type`、上の共分散を渡す）、クロスチェックはR`erer::ocME`（解析的なデルタ法。平均点と`vcov.polr`だけ
-  なので`classical`の`at="mean"`、説明変数2つ以上。`large_means`は`ginv`のため比べない）。加えてカテゴリ方向の
+  なので`classical`の`at="mean"`、説明変数2つ以上）。加えてカテゴリ方向の
   和が0の不変条件（Rと比べる全fit）と、engineの数値微分のテスト。marginaleffectsの罠:
   - **共分散に名前を付けて渡す**: marginaleffectsは`polr`の係数を（閾値, 傾き）の順に並べ、`vcov()`は（傾き,
     閾値）の順なので、名前の無い行列は警告だけでずれる。
-  - **0/1の列は+1ずらしたモデルで評価する**: 0/1の列を無効にする引数なしに離散差分（1-0）で計算する。
-    閾値を`τ + Σβ_m`にした推定値を`start`に`maxit=0`で`polr`を作り（推定値は変わらない）、共分散は線形写像で
-    変換する。
+  - **0/1の列は0/1でない形で渡す**: 0/1の列を無効にする引数なしに離散差分（1-0）で計算する。中心化した
+    モデルを渡すので、連続の列として微分される。
   - **`datagrid`は`FUN_numeric`・`FUN_integer`・`FUN_binary`を全て指定する**: 既定は整数の列を丸め、0/1の列を
     最頻値にするので、`mean`の代表点が他の列ごとずれる。
   - **刻みは変数ごとに`1e-4·sd(x)`、デルタ法は`numderiv=fdcenter`（`eps=1e-4`）**: Logit/Probitの設定
-    （`1e-5·sd`・既定の`numderiv`）ではSEの相対誤差が`4e-3`〜`0.12`（30カテゴリで3.3）。それでも
-    `large_means`と`near_separation`の代表点はSEが`1e-3`級でずれるので、許容誤差を分ける
+    （`1e-5·sd`・既定の`numderiv`）ではclassicalのSEの最大相対差がシナリオと`at`の組で`6e-4`〜約40。締めた
+    設定でも`near_separation`の代表点はSEがずれる（probitで`5e-4`級）ので、許容誤差を分ける
     （`_ordered_choice_checks.py`の`MARGEFF_UNSTABLE`）。
 - **`scale_variance`**は両リファレンスの数値Hessianが壊れるので、列の尺度を戻したデータで回して係数と共分散を
   元の尺度へ変換する（列の尺度に対するMLEの変換不変性で厳密）。

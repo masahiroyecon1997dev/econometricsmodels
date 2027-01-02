@@ -710,13 +710,9 @@ def crosscheck_tolerances(model: OrderedChoiceModel) -> Tolerances:
     )
 
 
-# marginaleffects の数値微分のヤコビアンが不安定な（シナリオ, at）。`large_means`は平均の大きい列で
-# 刻みが相対的に小さくなり、`near_separation`の代表点は効果の勾配が急。実測は
-# `_tolerances_nonlinear.py`の`ordered_<link>_crosscheck`。
+# marginaleffects の数値微分のヤコビアンが不安定な（シナリオ, at）。`near_separation`の代表点は
+# 効果の勾配が急。実測は`_tolerances_nonlinear.py`の`ordered_<link>_crosscheck`。
 MARGEFF_UNSTABLE = {
-    ("large_means", "overall"),
-    ("large_means", "mean"),
-    ("large_means", "median"),
     ("near_separation", "mean"),
     ("near_separation", "median"),
 }
@@ -724,10 +720,6 @@ MARGEFF_UNSTABLE = {
 # 実データ（Wooldridge）のシナリオ。限界効果の効果は polr の点推定の誤差をそのまま受けるので、
 # 実データ用の許容誤差で比べる（`rtol_margeff_effect_real_data`）。
 MARGEFF_REAL_DATA_SCENARIOS = {"happiness", "beauty"}
-
-# erer::ocME は`vcov.polr`（ginv）を使うので、`large_means`では SE が本実装と最大50%ずれる
-# （`run_polr_crosscheck.R`の`solve`を使う理由と同じ）。比べない。
-ERER_EXCLUDED_SCENARIOS = {"large_means"}
 
 
 def _margeff_rows(res, at: str, confidence_level: float) -> dict:
@@ -807,15 +799,13 @@ def check_r_margeff(
                     rtol=rtol_inference,
                     atol=rtol_inference * scale,
                 )
-    # erer::ocME は vcov.polr しか使えず、説明変数1つでは失敗するので、フィクスチャは
+    # erer::ocME は説明変数1つでは失敗し、共分散は vcov.polr を自分で呼ぶので、フィクスチャは
     # classical かつ説明変数2つ以上のときだけ`margeff_erer`を持つ。欠けたフィクスチャを
     # 黙ってスキップしないよう、有無をここで決める。
     if res.cov_type == "classical" and len(ref["margeff"]["overall"]) >= 2:
         assert ref["margeff_erer"] is not None, f"{label}/margeff_erer"
     else:
         assert ref["margeff_erer"] is None, f"{label}/margeff_erer"
-        return
-    if scenario in ERER_EXCLUDED_SCENARIOS:
         return
     got = _margeff_rows(res, "mean", confidence_level)
     for name, by_code in ref["margeff_erer"].items():

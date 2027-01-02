@@ -63,7 +63,7 @@ SYNTHETIC_CASES: dict[str, tuple[str, list[str]]] = {
 }
 
 # 手作りの小パネル（`re_two_way_small.csv`、6エンティティ×4時点）。構造・API・
-# バリデーションのテスト（`test_re_two_way.py`）が使う小さなデータで、全`cov_type`の
+# バリデーションのテスト（`test_re_two_way_{api,validation}.py`）が使う小さなデータで、全`cov_type`の
 # plmの値を持つ。
 SMALL_PANEL_CSV = f"{RE_TWO_WAY_SMALL_NAME}.csv"
 

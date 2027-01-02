@@ -512,7 +512,7 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     # 余裕として`1e-12`を下限にする。それより大きい実測には約10倍のマージンを置く。
     # `min_rel_*`は一致の許容誤差ではなく、オプション・データの違いが結果を変えていることの
     # 検出の下限（`assert_differs`）。実測の最小の相対差の約1/10にし、効果が弱まったら気づけるようにする。
-    # 2-way RE（`tests/panel/test_re_two_way.py`）。`re_two_way`は`test_re_two_way_reference.py`が使う。
+    # 2-way RE（`tests/panel/test_re_two_way_{api,validation}.py`）。`re_two_way`は`test_re_two_way_reference.py`が使う。
     "re_two_way_api": {
         # 仕様どおりの手計算（`_re_oracle.py`のハウスマン検定・between回帰・残差と、密な`Ω`の
         # 厳密なGLS。numpyで本実装と別のアルゴリズムで計算する）との比較。p値も同じ値で比べる。

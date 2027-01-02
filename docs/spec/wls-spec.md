@@ -247,7 +247,7 @@ OLSの区間（`ols-spec.md`「区間（`interval`）」）の判断をそのま
   `baseline_extreme_weight`〔`10^(3 sin(0.7 i))`の専用凍結データ〕、切片なし）と`401ksubs`・`401ksubs_polynomial`
   （式は`nettfa ~ inc + age + male + e401k`と、多項式項を含む`nettfa ~ inc + incsq + age + agesq + male + e401k`、重み`1/inc`。横断面なので、Breusch-Godfrey・Durbin-Watsonは行順を
   時間順とみなした数値の照合に留まる）。重みあり`IV`の第一段階の`WLSResults`の診断は、直接の`WLS`と
-  `tests/iv/test_iv_weighted.py`で照合する。
+  `tests/iv/test_iv_weighted_api.py`で照合する。
 - **ほぼ従属な補助回帰の項**: Whiteの補助回帰が多項式項（`inc`と`incsq`等）でほぼ従属になるモデルは、OLSと同じく
   従属な項を列順で除いて続行する（`docs/spec/ols-spec.md`3.9節）。実データは`401ksubs_polynomial`（式は
   `nettfa ~ inc + incsq + age + agesq + male + e401k`）で、statsmodelsの照合は`het_white`ではなく除いた項の補助回帰、

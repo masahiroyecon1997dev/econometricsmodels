@@ -7,7 +7,8 @@ Kleibergen-Paap・有効Fの未定義）を持つ。境界の失敗側のテス�
 同じ見出しに置く。
 
 役割分担:
-    - 入力の検証・エラーの`code`と`params`: このファイル
+    - 入力の検証・エラーの`code`と`params`: このファイル。推定量に依らないもの（`estimator`を引数に
+      取るテスト）は、2SLSとGMMの両方で確かめる。GMM固有のものは`test_fe_iv_gmm_validation.py`
     - 横断的な検査（列の型・欠損値・列の順序）: `tests/cross_method/`
     - `_lib`の配線・オプション・pickle・コピー: `test_fe_iv_binding.py`
 """
@@ -64,6 +65,12 @@ def df() -> pl.DataFrame:
     )
 
 
+@pytest.fixture(params=["2sls", "gmm"])
+def estimator(request: pytest.FixtureRequest) -> str:
+    """推定量に依らない検証（`estimator`を引数に取るテスト）は、両方の推定量で確かめる。"""
+    return request.param
+
+
 def _fit(
     data: pl.DataFrame,
     *,
@@ -111,9 +118,9 @@ def _panel(n_entities: int, n_periods: int, seed: int = 9) -> pl.DataFrame:
 
 
 @pytest.mark.parametrize("role", ["x_endog", "instruments"])
-def test_empty_x_endog_or_instruments_raises(df, role):
+def test_empty_x_endog_or_instruments_raises(df, estimator, role):
     with raises_error(ErrorCode.ROLE_EMPTY, argument=role):
-        _fit(df, **{role: []})
+        _fit(df, **{role: []}, estimator=estimator)
 
 
 def test_x_exog_may_be_empty(df):
@@ -130,14 +137,14 @@ def test_too_few_instruments_raises_and_equal_count_is_accepted(df):
     )
 
 
-def test_a_column_in_two_roles_raises(df):
+def test_a_column_in_two_roles_raises(df, estimator):
     with raises_error(ErrorCode.ROLE_COLUMN_OVERLAP):
-        _fit(df, instruments=["z1", "x1"])
+        _fit(df, instruments=["z1", "x1"], estimator=estimator)
 
 
-def test_duplicate_column_within_a_role_raises(df):
+def test_duplicate_column_within_a_role_raises(df, estimator):
     with raises_error(ErrorCode.ROLE_DUPLICATE_COLUMN):
-        _fit(df, instruments=["z1", "z1"])
+        _fit(df, instruments=["z1", "z1"], estimator=estimator)
 
 
 def test_effects_limit_names_the_model():
@@ -192,30 +199,34 @@ def test_effects_column_named_effect_raises():
         "effects_third",
     ],
 )
-def test_a_missing_column_names_its_role(df, argument, kwargs):
+def test_a_missing_column_names_its_role(df, estimator, argument, kwargs):
     with raises_error(
         ErrorCode.COLUMN_NOT_FOUND, column="nope", argument=argument
     ):
-        _fit(df, **kwargs)
+        _fit(df, **kwargs, estimator=estimator)
 
 
-def test_missing_cluster_and_dk_time_columns_raise(df):
+def test_missing_cluster_and_dk_time_columns_raise(df, estimator):
     with raises_error(
         ErrorCode.COLUMN_NOT_FOUND, column="nope", argument="cluster"
     ):
-        _fit(df, cov_type="cluster", cluster="nope")
+        _fit(df, cov_type="cluster", cluster="nope", estimator=estimator)
     with raises_error(
         ErrorCode.COLUMN_NOT_FOUND, column="nope", argument="dk_time"
     ):
-        _fit(df, cov_type="dk", dk_time="nope")
+        _fit(df, cov_type="dk", dk_time="nope", estimator=estimator)
 
 
-def test_a_null_in_a_later_effect_column_raises(df):
+def test_a_null_in_a_later_effect_column_raises(df, estimator):
     third = pl.Series("sector", ["s"] * N).scatter(0, None)
     with raises_error(
         ErrorCode.COLUMN_CONTAINS_NULL, column="sector", argument="effects"
     ):
-        _fit(df.with_columns(third), effects=["entity", "time", "sector"])
+        _fit(
+            df.with_columns(third),
+            effects=["entity", "time", "sector"],
+            estimator=estimator,
+        )
 
 
 # ── ValidationError（入力データ: 定数の列・固定効果を除くと一定の列） ────
@@ -230,7 +241,7 @@ _WITH_EXTRA_COLUMN = {
 
 
 @pytest.mark.parametrize("role", list(_WITH_EXTRA_COLUMN))
-def test_a_column_with_one_value_in_every_row_raises(df, role):
+def test_a_column_with_one_value_in_every_row_raises(df, estimator, role):
     """生の値が全て同じ列は、固定効果を除く前に`REGRESSOR_CONSTANT`（`argument`付き）。"""
     with raises_error(
         ErrorCode.REGRESSOR_CONSTANT,
@@ -238,11 +249,15 @@ def test_a_column_with_one_value_in_every_row_raises(df, role):
         data_argument="data",
         columns=["extra"],
     ):
-        _fit(df.with_columns(extra=pl.lit(1.5)), **_WITH_EXTRA_COLUMN[role])
+        _fit(
+            df.with_columns(extra=pl.lit(1.5)),
+            **_WITH_EXTRA_COLUMN[role],
+            estimator=estimator,
+        )
 
 
 @pytest.mark.parametrize("role", list(_WITH_EXTRA_COLUMN))
-def test_a_column_constant_within_entities_raises(df, role):
+def test_a_column_constant_within_entities_raises(df, estimator, role):
     """個体ごとに一定の列は、固定効果を除くと分散が無いため`REGRESSOR_NO_WITHIN_VARIATION`。"""
     level = np.random.default_rng(2).normal(size=N_ENTITIES)
     data = df.with_columns(extra=pl.Series(np.repeat(level, N_PERIODS)))
@@ -252,7 +267,7 @@ def test_a_column_constant_within_entities_raises(df, role):
         data_argument="data",
         columns=["extra"],
     ):
-        _fit(data, **_WITH_EXTRA_COLUMN[role])
+        _fit(data, **_WITH_EXTRA_COLUMN[role], estimator=estimator)
 
 
 # 同じロールに、名前の昇順にならない2列（`extra2`が先）を入れた引数。並び順が引数どおり
@@ -279,7 +294,7 @@ def _with_extra_columns(data: pl.DataFrame) -> pl.DataFrame:
 
 
 @pytest.mark.parametrize("role", list(_WITH_TWO_EXTRA_COLUMNS))
-def test_every_constant_column_of_a_role_is_reported(df, role):
+def test_every_constant_column_of_a_role_is_reported(df, estimator, role):
     """同じロールの定数列は、最初の1列で止めず全て、引数の並び順で報告する。"""
     with raises_error(
         ErrorCode.REGRESSOR_CONSTANT,
@@ -287,11 +302,17 @@ def test_every_constant_column_of_a_role_is_reported(df, role):
         data_argument="data",
         columns=["extra2", "extra"],
     ):
-        _fit(_with_extra_columns(df), **_WITH_TWO_EXTRA_COLUMNS[role])
+        _fit(
+            _with_extra_columns(df),
+            **_WITH_TWO_EXTRA_COLUMNS[role],
+            estimator=estimator,
+        )
 
 
 @pytest.mark.parametrize("role", list(_WITH_TWO_EXTRA_COLUMNS))
-def test_every_column_constant_within_entities_is_reported(df, role):
+def test_every_column_constant_within_entities_is_reported(
+    df, estimator, role
+):
     """個体ごとに一定の列も、同じロールの全てを引数の並び順で報告する。"""
     data = _with_extra_columns(df).with_columns(
         extra=pl.col("inv"), extra2=pl.col("inv2")
@@ -302,10 +323,12 @@ def test_every_column_constant_within_entities_is_reported(df, role):
         data_argument="data",
         columns=["extra2", "extra"],
     ):
-        _fit(data, **_WITH_TWO_EXTRA_COLUMNS[role])
+        _fit(data, **_WITH_TWO_EXTRA_COLUMNS[role], estimator=estimator)
 
 
-def test_the_constant_columns_are_only_those_with_one_value_in_every_row(df):
+def test_the_constant_columns_are_only_those_with_one_value_in_every_row(
+    df, estimator
+):
     """個体ごとに一定の列は、生の値が定数ではないので`REGRESSOR_CONSTANT`の列に入らない。"""
     with raises_error(
         ErrorCode.REGRESSOR_CONSTANT,
@@ -313,10 +336,14 @@ def test_the_constant_columns_are_only_those_with_one_value_in_every_row(df):
         data_argument="data",
         columns=["extra"],
     ):
-        _fit(_with_extra_columns(df), x_exog=["inv", "extra", "x1"])
+        _fit(
+            _with_extra_columns(df),
+            x_exog=["inv", "extra", "x1"],
+            estimator=estimator,
+        )
 
 
-def test_every_regressor_of_a_role_can_be_reported(df):
+def test_every_regressor_of_a_role_can_be_reported(df, estimator):
     """ロールの全ての列が該当するときは、全列を報告する。"""
     with raises_error(
         ErrorCode.REGRESSOR_CONSTANT,
@@ -324,7 +351,11 @@ def test_every_regressor_of_a_role_can_be_reported(df):
         data_argument="data",
         columns=["extra2", "extra"],
     ):
-        _fit(_with_extra_columns(df), x_exog=["extra2", "extra"])
+        _fit(
+            _with_extra_columns(df),
+            x_exog=["extra2", "extra"],
+            estimator=estimator,
+        )
 
 
 # 役割は`x_exog`、`x_endog`、`instruments`の順に調べ、該当列のある最初の役割だけを報告する。
@@ -364,39 +395,46 @@ _FIRST_ROLE_CASES = [
 
 @pytest.mark.parametrize(("kwargs", "expected"), _FIRST_ROLE_CASES)
 def test_only_the_first_role_with_an_offending_column_is_reported(
-    df, kwargs, expected
+    df, estimator, kwargs, expected
 ):
     code, role, columns = expected
     with raises_error(
         code, argument=role, data_argument="data", columns=columns
     ):
-        _fit(_with_extra_columns(df), **kwargs)
+        _fit(_with_extra_columns(df), **kwargs, estimator=estimator)
 
 
-def test_a_time_invariant_column_is_accepted_with_a_time_only_effect(df):
+def test_a_time_invariant_column_is_accepted_with_a_time_only_effect(
+    df, estimator
+):
     """時点の固定効果だけを入れても、個体ごとに一定の列は個体内の変動が残らないが、
     時点を除いた後の変動は残る（個体の効果を入れた1-wayとは別）。"""
     level = np.random.default_rng(2).normal(size=N_ENTITIES)
     data = df.with_columns(extra=pl.Series(np.repeat(level, N_PERIODS)))
-    res = _fit(data, x_exog=["x1", "extra"], effects=["time"])
+    res = _fit(
+        data, x_exog=["x1", "extra"], effects=["time"], estimator=estimator
+    )
     assert "extra" in res.params
 
 
-def test_a_constant_outcome_raises(df):
+def test_a_constant_outcome_raises(df, estimator):
     with raises_error(ErrorCode.OUTCOME_CONSTANT):
-        _fit(df.with_columns(y=pl.lit(2.0)))
+        _fit(df.with_columns(y=pl.lit(2.0)), estimator=estimator)
 
 
-def test_an_outcome_constant_within_entities_raises(df):
+def test_an_outcome_constant_within_entities_raises(df, estimator):
     level = np.random.default_rng(3).normal(size=N_ENTITIES)
     with raises_error(ErrorCode.OUTCOME_CONSTANT_WITHIN_ENTITY):
-        _fit(df.with_columns(y=pl.Series(np.repeat(level, N_PERIODS))))
+        _fit(
+            df.with_columns(y=pl.Series(np.repeat(level, N_PERIODS))),
+            estimator=estimator,
+        )
 
 
 # ── ValidationError（入力データ: singleton・自由度） ────────────────────
 
 
-def test_a_singleton_entity_raises(df):
+def test_a_singleton_entity_raises(df, estimator):
     data = df.filter((pl.col("entity") != 0) | (pl.col("time") == 0))
     with raises_error(
         ErrorCode.SINGLETON_GROUP,
@@ -404,7 +442,7 @@ def test_a_singleton_entity_raises(df):
         data_argument="data",
         column="entity",
     ):
-        _fit(data)
+        _fit(data, estimator=estimator)
 
 
 def test_insufficient_degrees_of_freedom_names_the_first_stage_and_boundary():
@@ -522,7 +560,7 @@ def test_dk_periods_at_most_slopes_raises_and_one_more_is_accepted(df):
     assert _fit(df.filter(pl.col("time") < 4), **kwargs).dk_bandwidth_used == 0
 
 
-def test_dk_bandwidth_must_be_below_the_number_of_periods(df):
+def test_dk_bandwidth_must_be_below_the_number_of_periods(df, estimator):
     """バンド幅は`0..T-1`（`T=5`なら4まで）。範囲外は`ValidationError`、上限ちょうどは成功する。"""
     for value in (-1, N_PERIODS):
         with raises_error(
@@ -531,8 +569,20 @@ def test_dk_bandwidth_must_be_below_the_number_of_periods(df):
             n_periods=N_PERIODS,
             max=N_PERIODS - 1,
         ):
-            _fit(df, cov_type="dk", dk_time="dkt", dk_bandwidth=value)
-    res = _fit(df, cov_type="dk", dk_time="dkt", dk_bandwidth=N_PERIODS - 1)
+            _fit(
+                df,
+                cov_type="dk",
+                dk_time="dkt",
+                dk_bandwidth=value,
+                estimator=estimator,
+            )
+    res = _fit(
+        df,
+        cov_type="dk",
+        dk_time="dkt",
+        dk_bandwidth=N_PERIODS - 1,
+        estimator=estimator,
+    )
     assert res.dk_bandwidth_used == N_PERIODS - 1
 
 

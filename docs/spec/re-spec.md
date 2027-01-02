@@ -700,7 +700,7 @@ pyerr`、FE/RE共有）を使う。RE固有の追加バリアントは`EffectGro
   許容誤差は`re_two_way_unbalanced`（機械精度。実測最大`1.3e-9`、`wagepan`の時点の重みは`7.4e-9`で`1e-7`、
   絶対年は`1.5e-8`で`1e-7`）。依存の独立性の限界: 密な逆平方根（`dense_two_way.py`）は`plm`用データの準備と手計算が共有する。
   バリデーション（`tol`・`max_iter`・次元の上限・非収束・`amemiya`の拒否・負の`σ_ε²`・モーメントの特異・不均衡での共線・完全適合・
-  自由度・クラスター数・DK時点数）は`tests/panel/test_re_two_way.py`。
+  自由度・クラスター数・DK時点数）は`tests/panel/test_re_two_way_validation.py`。
 - `aic`/`bic`は`estimator()`（内部`OlsEstimator`）からそのまま取得するため、FEのような
   Rクロスチェック限定の例外は無く`linearmodels`と直接比較できる。
 

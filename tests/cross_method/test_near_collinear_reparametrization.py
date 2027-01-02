@@ -26,6 +26,13 @@ import numpy as np
 import polars as pl
 import pytest
 from _assertions import assert_close
+from _near_collinear_data import (
+    N_ENTITIES,
+    N_PERIODS,
+    iv_data,
+    ols_data,
+    panel_data,
+)
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
@@ -40,13 +47,6 @@ from econometricsmodels import (
     OLSOptions,
     REOptions,
     WLSOptions,
-)
-from test_near_collinear_exact import (
-    N_ENTITIES,
-    N_PERIODS,
-    _iv_data,
-    _ols_data,
-    _panel_data,
 )
 
 from benchmark.panel.constants import (
@@ -114,7 +114,7 @@ def test_ols_overall_f_is_invariant_to_reparametrization(cov_type, eps):
         res = OLS(df, "y", ["x1", "x2"], options=options).fit()
         return {"f_statistic": res.f_statistic}
 
-    df = _with_time(_ols_data(eps))
+    df = _with_time(ols_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x2", eps), f"OLS {cov_type}")
 
 
@@ -131,7 +131,7 @@ def test_wls_overall_f_is_invariant_to_reparametrization(cov_type, eps):
         res = WLS(df, "y", ["x1", "x2"], "w", options=options).fit()
         return {"f_statistic": res.f_statistic}
 
-    df = _with_time(_ols_data(eps))
+    df = _with_time(ols_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x2", eps), f"WLS {cov_type}")
 
 
@@ -165,7 +165,7 @@ def test_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
             statistics["overid"] = res.overid_statistic
         return statistics
 
-    df = _with_time(_iv_data(eps))
+    df = _with_time(iv_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x2", eps), f"IV {cov_type}")
 
 
@@ -225,7 +225,7 @@ def test_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
             "hansen_j": res.overid_statistic,
         }
 
-    df = _with_time(_iv_data(eps))
+    df = _with_time(iv_data(eps))
     _check(
         fit,
         df,
@@ -252,7 +252,7 @@ def test_fe_overall_f_is_invariant_to_reparametrization(cov_type, eps):
         ).fit()
         return {"f_statistic": res.f_statistic}
 
-    df = _with_time(_panel_data(eps))
+    df = _with_time(panel_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x3", eps), f"FE {cov_type}")
 
 
@@ -286,7 +286,7 @@ def test_fe_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
             statistics["overid"] = res.overid_statistic
         return statistics
 
-    df = _with_time(_panel_data(eps))
+    df = _with_time(panel_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x3", eps), f"FE-IV {cov_type}")
 
 
@@ -335,7 +335,7 @@ def test_fe_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
             "hansen_j": res.overid_statistic,
         }
 
-    df = _with_time(_panel_data(eps))
+    df = _with_time(panel_data(eps))
     _check(
         fit,
         df,
@@ -376,7 +376,7 @@ def test_re_overall_f_and_hausman_are_invariant_to_reparametrization(
             "hausman": res.hausman_statistic,
         }
 
-    df = _with_time(_panel_data(eps))
+    df = _with_time(panel_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x3", eps), f"RE {cov_type}")
 
 
@@ -389,7 +389,7 @@ def test_re_drops_a_nearly_aliased_column_from_the_hausman_regression(
     `hausman_df`が2から1に減り、再パラメータ化した設計（別名にならない）とは統計量が変わる。
     相関ランダム効果のための設計で、受け入れ範囲（条件数のガード）とは別の判定。"""
     options = _re_options(cov_type)
-    df = _panel_data(1e-7)
+    df = panel_data(1e-7)
     inside_window = RE(
         df, y="y", x=["x1", "x3"], effects=["entity"], options=options
     ).fit()
@@ -410,7 +410,7 @@ def test_re_returns_finite_statistics_inside_the_alias_window(cov_type, eps):
     """別名の窓の中（`eps = 1e-7`・`6e-8`。条件数のガードの内側）でも、全`cov_type`で全体Fと
     Hausman統計量が有限で返る（有理数の厳密値は`test_near_collinear_exact.py`）。"""
     res = RE(
-        _with_time(_panel_data(eps)),
+        _with_time(panel_data(eps)),
         y="y",
         x=["x1", "x3"],
         effects=["entity"],

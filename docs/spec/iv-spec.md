@@ -810,7 +810,7 @@ error.rs`）:
 - **テスト**: `tests/iv/test_iv_weighted_crosscheck.py`（linearmodels `IV2SLS(weights=)`と`ivreg2r::ivreg2(weights=)`。
   フィクスチャ`iv_weighted_crosscheck.json`は広い重み・整数の重み・60群の集計データ×内生変数1個・2個×設定9通り
   （classical・hc0・hc1・cluster（重みがクラスター内で変動／一定）・hac、切片なしのclassical・hc0・hc1）。係数・標準誤差・共分散行列・
-  t値・p値・信頼区間・R²・調整済みR²・全体F・Sargan/Hansen J・Wu-Hausman・部分F・CD・KP rk LM・rk Wald F。linearmodelsのrobustのLMはhc0、Fはhc1に対応するので、もう一方では比べない）、`tests/iv/test_iv_weighted.py`（重み1の一致・定数倍の不変・手で`sqrt(w)`倍したデータとの一致（事後診断を含む）・
+  t値・p値・信頼区間・R²・調整済みR²・全体F・Sargan/Hansen J・Wu-Hausman・部分F・CD・KP rk LM・rk Wald F。linearmodelsのrobustのLMはhc0、Fはhc1に対応するので、もう一方では比べない）、`tests/iv/test_iv_weighted_{api,validation}.py`（重み1の一致・定数倍の不変・手で`sqrt(w)`倍したデータとの一致（事後診断を含む）・
   元の尺度の残差・第一段階がWLSと一致（全体Fを含む）・極端な定数倍と重みの幅・null/inf/文字列の重み・最小標本・pickle・検証）、engineの`two_sls/fit/tests/weighted.rs`（切片列を`1.0`に戻す変異で落ちることを確認済み）と`proptests.rs`（定数倍・並べ替えの不変、整数の重み＝行の複製。操作変数を`sqrt(w)`倍しない変異で失敗することを確認済み）。
   参照が無い: 有効F・MOP・Stock-Yogoの臨界値（linearmodelsに有効Fは無く、臨界値は重みに依らない）。KP rk Wald Fはlinearmodelsだけが参照（`ivreg2r`はrobustでもCDを返す）。linearmodelsのWooldridge回帰ベース検定はχ²形式で、
   本実装のF形式（内生変数の数で割った値）と比べるときに自由度を掛ける。
@@ -869,7 +869,7 @@ error.rs`）:
 
 - **第一段階の結果が元のデータを保持すること**: `tests/iv/test_iv_first_stage.py`の後半が、`augment()`と事後診断6種を、
   同じ列を`OLS`に直接渡した結果と比べる（推定量・`cov_type`（`cluster`・`hac`の列を含む）・切片の有無・シナリオ別。
-  診断は`cov_type`に依らないので`OLS`には渡さない）。重みありの`WLSResults`は`tests/iv/test_iv_weighted.py`で`WLS`の直接の
+  診断は`cov_type`に依らないので`OLS`には渡さない）。重みありの`WLSResults`は`tests/iv/test_iv_weighted_api.py`で`WLS`の直接の
   `augment()`と比べる。pickle・`copy`は`tests/cross_method/test_pickle.py`（往復後の診断、DataFrameが1回だけ入ること、
   `IVResults`との同一性）。結果の`source_data`が`None`の状態は`retain_source`の付け忘れでしか起きず、Pythonから構成できない
   ので`INTERNAL_ERROR`の経路は直接テストしない（付け忘れは上のテストが落ちる）。

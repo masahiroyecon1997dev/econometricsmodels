@@ -17,7 +17,8 @@
 ラッパーになる。
 
 `test_logit_crosscheck.py`/`test_probit_crosscheck.py`はProbit固有の観測情報
-行列の説明等、実質的な差分があるため対象外。
+行列の説明等、実質的な差分があるため、テスト本体は各ファイルに置き、比較の関数
+（`check_crosscheck_result`）だけをここに置く。
 
 順序モデルとも共通のバリデーションの検査は`_choice_validation_checks.py`に置く。
 """
@@ -53,6 +54,7 @@ from _helpers import (
 )
 from _nonlinear_helpers import (
     check_margeff,
+    check_predictions,
     load_apple_adoption_dataset,
     mixed_scale_binary_dataset,
     multi_dummy_separation_dataset,
@@ -1489,3 +1491,51 @@ def check_predict_with_include_intercept_false_and_x_named_const(
         rtol=rtol,
         atol=0.0,
     )
+
+
+# ── test_<手法>_crosscheck.py: 独立実装（R）との数値照合 ─────────────
+
+
+def check_crosscheck_result(
+    res,
+    ref: dict,
+    label: str,
+    *,
+    rtol: float,
+    atol: float,
+    confidence_level: float = 0.95,
+) -> None:
+    """全統計量を比べる。`confidence_level`は係数の信頼区間は`fit()`のオプション側で、
+    限界効果の信頼区間は`marginal_effects()`の引数側で指定するため、後者に渡す。"""
+    assert_inference_close(
+        res,
+        ref,
+        label,
+        rtol=rtol,
+        atol=atol,
+    )
+    assert_fields_close(
+        res,
+        ref,
+        (
+            "log_likelihood",
+            "log_likelihood_null",
+            "aic",
+            "bic",
+            "lr_statistic",
+            "lr_p_value",
+            "pseudo_r_squared",
+        ),
+        label,
+        rtol=rtol,
+        atol=atol,
+    )
+    check_margeff(
+        res,
+        ref["margeff"],
+        label,
+        rtol=rtol,
+        atol=atol,
+        confidence_level=confidence_level,
+    )
+    check_predictions(res, ref, label, rtol=rtol, atol=atol)

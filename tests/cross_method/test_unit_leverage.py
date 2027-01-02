@@ -23,6 +23,13 @@ import polars as pl
 import pytest
 from _cross_method_helpers import IV_ESTIMATOR_OPTIONS
 from _errors import raises_error
+from _unit_row_data import (
+    DUMMY_ROW,
+    SHORT_ENTITY_PERIODS,
+    N,
+    panel_data,
+    single_equation_data,
+)
 from econometricsmodels import (
     FE,
     FEIV,
@@ -39,62 +46,8 @@ from econometricsmodels import (
     WLSOptions,
 )
 
-N = 30
-DUMMY_ROW = 5
-N_ENTITIES = 10
-SHORT_ENTITY_PERIODS = 2
-PERIODS = 5
 UNITS = [1.0, 0.1, 3.0, 10.0, 1e3]
 HC_ROBUST = ["hc2", "hc3"]
-
-
-def _single_equation_data(unit: float) -> pl.DataFrame:
-    """`d`が`DUMMY_ROW`だけで非ゼロの単一方程式データ（`unit`は`d`の単位）。"""
-    rng = np.random.default_rng(0)
-    z = rng.normal(size=N)
-    e = rng.normal(size=N)
-    endog = z + 0.5 * e + rng.normal(size=N)
-    d = np.zeros(N)
-    d[DUMMY_ROW] = unit
-    return pl.DataFrame(
-        {
-            "y": endog + e,
-            "x1": rng.normal(size=N),
-            "d": d,
-            "endog": endog,
-            "z": z,
-            "w": rng.uniform(0.5, 2.0, size=N),
-            "t": np.arange(N),
-            "g": np.arange(N) % 6,
-        }
-    )
-
-
-def _panel_data(unit: float) -> pl.DataFrame:
-    """個体0だけが2期間で、`x2`はその個体の最初の期間だけ非ゼロのパネル。"""
-    rng = np.random.default_rng(0)
-    ids, time, x2 = [], [], []
-    for i in range(N_ENTITIES):
-        periods = SHORT_ENTITY_PERIODS if i == 0 else PERIODS
-        for t in range(periods):
-            ids.append(i)
-            time.append(t)
-            x2.append(unit if (i == 0 and t == 0) else 0.0)
-    n = len(ids)
-    z = rng.normal(size=n)
-    e = rng.normal(size=n)
-    endog = z + 0.5 * e + rng.normal(size=n)
-    return pl.DataFrame(
-        {
-            "id": ids,
-            "y": endog + e,
-            "x1": rng.normal(size=n),
-            "x2": x2,
-            "endog": endog,
-            "z": z,
-            "time": time,
-        }
-    )
 
 
 SINGLE_OPTIONS = {
@@ -107,7 +60,7 @@ PANEL_OPTIONS = {"dk": {"dk_time": "time"}}
 def _fit(model: str, cov_type: str, unit: float) -> object:
     if model == "OLS":
         return OLS(
-            _single_equation_data(unit),
+            single_equation_data(unit),
             y="y",
             x=["x1", "d"],
             options=OLSOptions(
@@ -116,7 +69,7 @@ def _fit(model: str, cov_type: str, unit: float) -> object:
         ).fit()
     if model == "WLS":
         return WLS(
-            _single_equation_data(unit),
+            single_equation_data(unit),
             y="y",
             x=["x1", "d"],
             weight="w",
@@ -126,7 +79,7 @@ def _fit(model: str, cov_type: str, unit: float) -> object:
         ).fit()
     if model.startswith("IV-"):
         return IV(
-            _single_equation_data(unit),
+            single_equation_data(unit),
             y="y",
             x_exog=["x1", "d"],
             x_endog=["endog"],
@@ -137,7 +90,7 @@ def _fit(model: str, cov_type: str, unit: float) -> object:
                 **SINGLE_OPTIONS.get(cov_type, {}),
             ),
         ).fit()
-    panel = _panel_data(unit)
+    panel = panel_data(unit)
     if model == "FE":
         return FE(
             panel,
@@ -270,7 +223,7 @@ def test_several_unit_leverage_rows_are_counted_and_the_first_is_reported() -> (
     d[9] = 1.0
     d2 = np.zeros(N)
     d2[13] = 1.0
-    df = _single_equation_data(1.0).with_columns(
+    df = single_equation_data(1.0).with_columns(
         d=pl.Series(d), d2=pl.Series(d2)
     )
     with raises_error(
@@ -286,7 +239,7 @@ def test_several_unit_leverage_rows_are_counted_and_the_first_is_reported() -> (
 
 def test_the_first_row_follows_the_row_order_of_the_data() -> None:
     """行番号は、データの行順（入れ替えた後の位置）で数える。"""
-    panel = _panel_data(1.0).sample(fraction=1.0, shuffle=True, seed=7)
+    panel = panel_data(1.0).sample(fraction=1.0, shuffle=True, seed=7)
     rows = panel.with_row_index("row").filter(pl.col("id") == 0)["row"]
     with raises_error(
         ErrorCode.UNIT_LEVERAGE_OBSERVATION,

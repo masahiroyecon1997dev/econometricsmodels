@@ -19,6 +19,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close
 from _errors import raises_error, raises_one_of_errors
+from _near_collinear_data import iv_data
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
@@ -506,8 +507,6 @@ def test_the_cluster_weight_has_its_own_limit_through_its_score_matrix():
     条件数が大きくなる（8クラスター・操作変数6本で、`eps = 1e-7`の設計行列の条件数2.8e7に対し、
     `A`は列を揃えて約5.6e7）。受け入れる範囲の内側でも`GMM_WEIGHT`で止まる。変更前の`S`の
     Cholesky分解も同じ`S`の条件数（約3e15）で失敗しており、退行ではない。"""
-    from test_near_collinear_exact import _iv_data
-
     options = IVOptions(
         estimator="gmm",
         gmm_type="two_step",
@@ -517,7 +516,7 @@ def test_the_cluster_weight_has_its_own_limit_through_its_score_matrix():
 
     def fit(eps: float) -> object:
         return IV(
-            _iv_data(eps),
+            iv_data(eps),
             "y",
             ["x1", "x2"],
             ["endog"],

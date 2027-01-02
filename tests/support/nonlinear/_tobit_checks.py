@@ -96,6 +96,27 @@ _CLUSTER_GROUP_BUILDERS = {
 }
 
 
+def boundary_tolerances(tol: dict) -> dict:
+    """`check_result`に渡す、自由度0の境界ケースの許容誤差（`tol`は`TOLERANCES`の1キー）。"""
+    return {
+        "rtol_point": tol["rtol_boundary_df0_point"],
+        "rtol_inference": tol["rtol_boundary_df0_inference"],
+        "rtol_conf_int": tol["rtol_boundary_df0_conf_int"],
+        "atol": tol["atol"],
+    }
+
+
+def solver_tolerances(tol: dict) -> dict:
+    """`check_result`に渡す、非既定の`solver`の許容誤差（`tol`は`TOLERANCES`の1キー）。"""
+    rtol = tol["rtol_solver"]
+    return {
+        "rtol_point": rtol,
+        "rtol_inference": rtol,
+        "rtol_conf_int": rtol,
+        "atol": tol["atol"],
+    }
+
+
 def load_fixtures(path: Path) -> dict:
     return load_fixtures_with_cov(path)
 

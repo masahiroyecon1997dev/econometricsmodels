@@ -1,7 +1,8 @@
 """FE-GMM（`FEIV`）のフィクスチャ照合テストが共有するヘルパー。
 
 ケースの定義（`benchmark/panel/fe_iv_gmm_cases.py`）はフィクスチャの生成側と共通で、ここでは
-ケースから`FEIV`を組み立てて推定する部分と、フィクスチャのJSONから葉を引く部分を持つ。
+ケースから`FEIV`を組み立てて推定する部分を持つ。フィクスチャのJSONから葉を引く`leaf`等は、
+2SLSと共通の`_fe_iv_helpers.py`にある。
 """
 
 from __future__ import annotations
@@ -9,7 +10,6 @@ from __future__ import annotations
 import polars as pl
 from econometricsmodels import FEIV, FEIVOptions
 
-from benchmark.common import hac_auto_lag
 from benchmark.panel.fe_iv_gmm_cases import ITERATED_TOL, CStatCase, GmmCase
 
 
@@ -73,19 +73,3 @@ def fit_c_stat_case(case: CStatCase, *, gmm_type: str = "two_step"):
         variables=list(case.variables) or None,
         instruments=list(case.instruments) or None,
     )
-
-
-def expected_dk_bandwidth(case: GmmCase) -> int:
-    """ケースのDKバンド幅（明示値、`None`なら既定式`floor(4 (T/100)^(2/9))`）。"""
-    if case.base.cov.dk_bandwidth is not None:
-        return case.base.cov.dk_bandwidth
-    return hac_auto_lag(pl.read_csv(case.base.csv_path)["time"].n_unique())
-
-
-def leaf(fixtures: dict, case) -> dict:
-    """フィクスチャからケースの葉を引く（合成データは`synthetic`、実データは`wooldridge`の下）。"""
-    base = getattr(case, "base", case)
-    node = fixtures["wooldridge" if base.is_real else "synthetic"]
-    for key in case.path:
-        node = node[key]
-    return node

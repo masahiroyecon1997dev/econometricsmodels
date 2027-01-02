@@ -3,7 +3,7 @@
 2-way REを計算する参照実装は`plm`（`model = "random"`・`effect = "twoways"`・Swamy-Arora）
 だけで（`linearmodels.RandomEffects`は1-wayのみ）、plmとの照合が主になる
 （単一リファレンスの例外、`docs/guide/verification.md`）。構造・API・バリデーションの
-テストは`test_re_two_way.py`。
+テストは`test_re_two_way_{api,validation}.py`。
 
 1. **plm**（`re_two_way.json`、`benchmark/panel/fixtures/generate_re_two_way_fixtures.py`）:
    全`cov_type`（classical・HC1〜HC3・cluster・Driscoll-Kraay）×合成データのシナリオ
